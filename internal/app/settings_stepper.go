@@ -16,9 +16,10 @@ type stepperOpts struct {
 	key      string
 	label    func() string // Names the group for screen readers, including the current value. May be nil.
 	dec, inc func() string
-	value    func() int
+	value    func() int // Nil draws a joined pair of buttons, for a number shown elsewhere.
 	min, max int
-	off      func() bool // May be nil.
+	can      func(delta int) bool // Replaces the min and max check when set.
+	off      func() bool          // May be nil.
 	roll     *digitRoll
 	step     func(delta int)
 }
@@ -39,28 +40,52 @@ func stepper(o stepperOpts) {
 	if tk.HighContrast {
 		row.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
 	}
+	pair := o.value == nil
+	can := o.can
+	if can == nil {
+		can = func(delta int) bool {
+			if delta < 0 {
+				return o.value() > o.min
+			}
+			return o.value() < o.max
+		}
+	}
 	row.Children(func() {
-		button := func(key string, label func() string, glyph string, delta int, can func() bool) {
-			ui.ButtonBase().Key(o.key+key).Label(label).Disabled(func() bool { return off() || !can() }).Style(
+		button := func(key string, label func() string, glyph string, icon *ui.SVG, delta int) {
+			b := ui.ButtonBase().Key(o.key+key).Label(label).Disabled(func() bool { return off() || !can(delta) }).Style(
 				style.Width(28), style.Height(28), style.Radius(14),
 				style.Align(style.Center), style.Justify(style.Center),
 				style.Hover(style.Background(rowHover)),
 				style.Disabled(style.Opacity(0.4)),
-			).OnClick(act(func() { o.step(delta) })).Children(func() {
+			).OnClick(act(func() { o.step(delta) }))
+			if pair {
+				// Wider than the number form: these two are the whole control.
+				b.Style(style.Width(40), style.Height(32), style.Radius(16))
+				b.Tooltip(label())
+			}
+			b.Children(func() {
+				if pair {
+					ui.Icon(icon).Style(style.Width(16), style.Height(16))
+					return
+				}
 				ui.Text(glyph).Style(style.FontSize(fontBody), style.FontWeight(600))
 			})
 		}
-		button("-dec", o.dec, "−", -1, func() bool { return o.value() > o.min })
-		ui.DynamicOn(o.value, func(n int) {
-			rollingText(o.roll, strconv.Itoa(n), style.Of(style.FontSize(fontBody), style.FontWeight(700)), rollOpts{Centered: true, Fixed: true}).
-				Style(style.MinWidth(24), style.Padding(0, 4), style.TextAlign(style.Center), style.Opacity(func() float32 {
-					if off() {
-						return 0.4
-					}
-					return 1
-				}))
-		})
-		button("-inc", o.inc, "+", 1, func() bool { return o.value() < o.max })
+		button("-dec", o.dec, "−", iconMinus, -1)
+		if pair {
+			ui.Box().Style(style.Width(1), style.Height(16), style.Background(tk.Border), style.NoShrink(true))
+		} else {
+			ui.DynamicOn(o.value, func(n int) {
+				rollingText(o.roll, strconv.Itoa(n), style.Of(style.FontSize(fontBody), style.FontWeight(700)), rollOpts{Centered: true, Fixed: true}).
+					Style(style.MinWidth(24), style.Padding(0, 4), style.TextAlign(style.Center), style.Opacity(func() float32 {
+						if off() {
+							return 0.4
+						}
+						return 1
+					}))
+			})
+		}
+		button("-inc", o.inc, "+", iconPlus, 1)
 	})
 }
 

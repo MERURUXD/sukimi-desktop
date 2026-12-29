@@ -24,6 +24,7 @@ type kitButtonOpts struct {
 	Size       kitSize
 	Icon       *ui.SVG // Leading icon.
 	TrailIcon  *ui.SVG // Trailing icon, such as an expand arrow.
+	Lead       func()  // Draws the leading slot, 14 DIP square, in place of Icon; for one that changes without a rebuild.
 	On         bool    // Active state tints glass and adds a selected fill to Secondary or Ghost.
 	Toggle     bool    // Expose RoleToggleButton and Checked(On) for toggle controls; keep RoleButton for plain actions.
 	Loading    bool    // Loading displays a spinner and disables clicks.
@@ -63,7 +64,7 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 	case sizeLG:
 		padL, padR, gap = 20, 20, 8
 	}
-	if opts.Icon != nil || opts.Loading {
+	if opts.Icon != nil || opts.Lead != nil || opts.Loading {
 		padL -= 2
 	}
 	if opts.TrailIcon != nil {
@@ -181,6 +182,8 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 	b.Children(func() {
 		if opts.Loading {
 			spinnerColored(fg).Style(style.Width(iconSize), style.Height(iconSize), style.NoShrink(true))
+		} else if opts.Lead != nil {
+			opts.Lead()
 		} else if opts.Icon != nil {
 			op := float32(1)
 			if opts.Variant == btnGhost && !opts.On && !off {

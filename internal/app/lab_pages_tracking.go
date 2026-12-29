@@ -118,10 +118,12 @@ func (l *labState) tracks() *labTrackData {
 		tracker int
 		record  int
 	}{{trackSheetAll, 0, 0}, {trackSheetEdit, labMALID, 12}, {trackSheetSearch, labMALID, 0}, {trackSheetBgmInfo, 0, 0}} {
+		a.trackSheet = nil // Each specimen is a window of its own.
 		a.openTrackSheet(k.kind, bound.id, k.tracker, k.record)
 		td.sheets[i] = a.trackSheet
 	}
 	td.sheets[2].query = bound.title
+	a.trackSheet = nil
 	a.openTrackSheet(trackSheetBgmInfo, guess.id, 0, 0)
 	td.sheets[4] = a.trackSheet
 	a.trackSheet = nil
@@ -162,15 +164,12 @@ func (l *labState) trackingPage() {
 				capsuleTabs(&td.sheetIdx, m.LabTrackSheetAll(), m.LabTrackSheetEdit(), m.LabTrackSheetSearch(), m.LabTrackSheetBgm(), m.LabTrackSheetBgmGuess())
 			})
 			sh := td.sheets[td.sheetIdx]
-			sh.open = true
 			d := &detail{m: td.works[0]}
 			if td.sheetIdx == 4 {
 				d = &detail{m: td.works[1]}
 			}
 			v := a.trackView(d.m.id)
-			// Match widths in trackSheetsView.
-			width := [...]float32{440, 520, 540, 520, 520}[td.sheetIdx]
-			panel := ui.Column().Key("track-sheet-"+strconv.Itoa(td.sheetIdx)).Style(style.Width(width), style.MaxHeight(640)).IgnoreInput(true)
+			panel := ui.Column().Key("track-sheet-"+strconv.Itoa(td.sheetIdx)).Style(style.Width(trackWindowW), style.MaxHeight(640)).IgnoreInput(true)
 			panelGlass(panel.Style(style.Padding(20, 12, 20, 12), style.Radius(sheetR))).Children(func() {
 				switch sh.kind {
 				case trackSheetAll:
@@ -196,16 +195,16 @@ func (l *labState) trackPartsSpecimen(td *labTrackData) {
 	m := locales.In(c.Locale())
 	t := c.Theme()
 	accent, onAccent := coverAccent(td.works[0], t)
-	l.labSpecimen(m.LabTrackParts(), "scoreScale · trackProgressCard · trackDateSpan · starMeter · shareBar · tagChips · choiceChips", func() {
+	l.labSpecimen(m.LabTrackParts(), "scoreScale · trackProgress · trackDates · starMeter · shareBar · tagChips · choiceChips", func() {
 		ui.Column().Style(style.Width(480), style.Gap(space5)).Children(func() {
 			score := func(i int) string { return m.TrackingScore(strconv.Itoa(i)) }
 			scoreScale("lab-score10", 10, td.partScore, accent, onAccent, score, func(i int) { td.partScore = i })
 			scoreScale("lab-score5", 5, td.partStars, accent, onAccent, score, func(i int) { td.partStars = i })
-			trackProgressCard(&td.partProgress, "lab-progress", td.partRead, 96, 96, accent, func(delta float64) { td.partRead = max(0, min(96, td.partRead+delta)) })
-			trackProgressCard(new(progressMotion), "lab-progress-open", 12, 0, 0, accent, func(float64) {})
-			trackDateSpan("2025-03-14", "2025-11-02")
-			trackDateSpan("2025-03-14", "")
-			trackDateSpan("", "")
+			trackProgress(&td.partProgress, "lab-progress", td.partRead, 96, 96, accent, func(delta float64) { td.partRead = max(0, min(96, td.partRead+delta)) }, nil)
+			trackProgress(new(progressMotion), "lab-progress-open", 12, 0, 0, accent, func(float64) {}, nil)
+			trackDates("2025-03-14", "2025-11-02")
+			trackDates("2025-03-14", "")
+			trackDates("", "")
 			ui.Row().Style(style.Gap(space5), style.Wrap(true)).Children(func() {
 				for _, s := range []float64{9.6, 8.4, 6.1, 3.0} {
 					label := strconv.FormatFloat(s, 'f', 1, 64)

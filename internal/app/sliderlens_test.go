@@ -1348,7 +1348,7 @@ func TestTrackEditSheetDoesNotClipChoiceTabsLens(t *testing.T) {
 		Status: 1, LastChapterRead: 3, TotalChapters: 12,
 	}
 	d := &detail{m: &manga{id: 1, title: "虚构作品"}}
-	sh := &trackSheet{open: true, kind: trackSheetEdit, mangaID: 1, trackerID: 1, recordID: 1, status: 0}
+	sh := &trackSheet{win: &trackWindow{open: true}, kind: trackSheetEdit, mangaID: 1, trackerID: 1, recordID: 1, status: 0}
 	v := trackView{trackers: []backend.Tracker{tk}, records: []backend.Track{rec}}
 
 	var panelEl ui.Element

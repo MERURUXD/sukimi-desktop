@@ -2414,7 +2414,7 @@
   "trackingClearRating": "Clear rating",
   "trackingCommandFailed": "Tracking action did not finish: {detail}",
   "trackingConfirmAndBind": "Confirm and link tracker",
-  "trackingConfirmUnbind": "Unlink {service}?",
+  "trackingConfirmUnbind": "This title stops syncing to {service}. The record on {service} is kept unless you delete it.",
   "trackingCountThousands": "{count}k",
   "trackingCounter": "{chapter}",
   "trackingCounterTotal": "{chapter} / {total, number, ::group-off}",
