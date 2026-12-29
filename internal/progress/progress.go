@@ -32,7 +32,15 @@ type Write struct {
 	At      int64 // Reading time in Unix seconds for a resent write; zero means the time it is saved.
 }
 
-func At(c Chapter, page int, end bool) (Write, bool) {
+// At compares the reader position with the last write that will reach the
+// server. A debounced write can still be cleared, but queued writes cannot.
+func (s *Syncer) At(chapter int, c Chapter, page int, end bool) (Write, bool) {
+	for _, w := range slices.Backward(s.queue) {
+		if w.Chapter == chapter {
+			c.Page = w.Page
+			break
+		}
+	}
 	if page == c.Page && !end {
 		return Write{}, false
 	}
@@ -86,8 +94,7 @@ func (s *Syncer) Set(w Write) {
 // kept so routine page-sync cancellations do not discard a recorded finish.
 func (s *Syncer) Clear(chapter int) {
 	if s.pending != nil && s.pending.Chapter == chapter && !s.pending.Read {
-		s.stopTimer()
-		s.pending = nil
+		s.Drop(chapter)
 	}
 }
 

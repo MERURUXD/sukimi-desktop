@@ -369,3 +369,42 @@ func TestDetailFollowsChapterJustRead(t *testing.T) {
 		t.Error("Primary button still offers to start reading chapter 1")
 	}
 }
+
+func TestTurningBackWhileProgressIsInFlight(t *testing.T) {
+	h := progressHarness(t, 6)
+	id := apitest.ChapterID(6, 1)
+	h.read(zh.DetailReadWithChapter(zh.DetailReadStart(), "第 1 话"))
+	release := h.fake.Hold("SaveProgress")
+	defer release()
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("second page write in flight", func() bool { n, _ := h.fake.Held("SaveProgress"); return n == 1 })
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("first page", func() bool { return h.a.reader.pages[h.a.reader.index].num == 0 })
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("reader closed", func() bool { return h.a.screen == screenMain })
+	release()
+	h.until("writes settled", func() bool { return !h.a.progress().Pending() })
+	if c := h.fake.ChapterState(id); c.LastPage != 0 || c.Read || !h.hasSave(itoa(id)+":0") {
+		t.Fatalf("server position %d, read %t, writes %v", c.LastPage, c.Read, h.saves())
+	}
+	if c := (step{d: h.a.detail, id: id}).chapter(); c.lastPage != 0 {
+		t.Fatalf("detail retained page %d", c.lastPage)
+	}
+}
+
+func TestTurningBackAfterProgressFailure(t *testing.T) {
+	h := progressHarness(t, 6)
+	id := apitest.ChapterID(6, 1)
+	h.read(zh.DetailReadWithChapter(zh.DetailReadStart(), "第 1 话"))
+	h.fake.SetFailWrites(true)
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("second page failed", func() bool { return h.a.unsaved.has(id) })
+	h.fake.SetFailWrites(false)
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("first page", func() bool { return h.a.reader.pages[h.a.reader.index].num == 0 })
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("reader closed", func() bool { return h.a.screen == screenMain && !h.a.progress().Pending() })
+	if h.a.unsaved.has(id) || !h.hasSave(itoa(id)+":0") {
+		t.Fatalf("stale retry after turning back, writes %v", h.saves())
+	}
+}
