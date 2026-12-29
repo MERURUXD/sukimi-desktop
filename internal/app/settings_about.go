@@ -113,14 +113,14 @@ func (a *app) licensesSheet() {
 	m := locales.In(c.Locale())
 	openDialog(&a.licensesOpen, func(backdrop, panel ui.Element) {
 		sheetEnter(backdrop, panel, sheetDim(t))
-		panelGlass(panel.Style(style.Width(620), style.MaxHeight(560), style.Padding(20, 20, 24, 24), style.Gap(8), style.Radius(sheetR))).
+		panelGlass(panel.Style(style.Width(620), style.MaxHeight(sheetMaxHeightFunc(c.Size(), 560, 280)), style.Padding(20, 20, 24, 24), style.Gap(8), style.Radius(sheetR))).
 			Label(m.SettingsAboutLicensesTitle())
 		ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
 			ui.Text(m.SettingsAboutLicensesTitle()).Style(style.FontSize(fontTitle), style.FontWeight(700), style.Grow(1))
 			glassIconButton("settings-licenses-close", m.SettingsAboutLicensesCloseAria(), iconClose, 30, 12).
 				OnClick(act(func() { a.licensesOpen = false }))
 		})
-		ui.ScrollView().Style(style.Grow(1), style.Shrink(1), barLane(6, 20)).Children(func() {
+		ui.ScrollView().Style(style.Grow(1), style.Shrink(1), style.MinHeight(0), barLane(6, 20)).Children(func() {
 			ui.Column().Style(style.Gap(12)).Children(func() {
 				for _, p := range licenseParagraphs() {
 					ui.Text(p).Style(style.FontSize(fontSmall), style.LineHeight(18.0/fontSmall))

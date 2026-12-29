@@ -309,11 +309,13 @@ func (a *app) editTrackSheet(d *detail, sh *trackSheet, v trackView) {
 					syncButton(m.TrackingPush(), iconPush).OnClick(act(func() { a.pushTrackProgress(d.m.id) }))
 					syncButton(m.TrackingRefreshRecord(), iconRefresh).OnClick(act(func() { a.fetchTrack(d.m.id, rec.ID) }))
 				})
-				ui.Show(live(func() bool { return mt.result.message != nil }), func() {
-					ui.Text(live(func() string { return mt.result.message.text(m) })).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.Wrap(true))
-				})
 			})
 		})
+	})
+	// Outside the scroll view, so a sync result shows wherever the editor is scrolled.
+	ui.Show(live(func() bool { return mt.result.message != nil }), func() {
+		ui.Text(live(func() string { return mt.result.message.text(m) })).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.Wrap(true),
+			style.NoShrink(true), style.Margin(10, rowPadX, 0, rowPadX))
 	})
 	sheetFooter(rowPadX, 18,
 		[]sheetAction{{
