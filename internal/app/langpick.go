@@ -285,12 +285,12 @@ func langPickerBody(f *langFilter, def func() []string, counts func() []langCoun
 			})
 		})
 		ui.Row().Style(s.Gap(8), s.Margin(6, 0, 0, 0)).Children(func() {
-			allBtn = softButton(m.BrowseAllLanguages()).OnClick(act(func() {
+			allBtn = textButton(m.BrowseAllLanguages(), kitButtonOpts{Size: sizeSM}).OnClick(act(func() {
 				f.picked, f.chosen = nil, true
 				fire()
 			}))
 			if def != nil {
-				restoreBtn = softButton(m.BrowseLanguageRestoreDefault()).OnClick(act(func() {
+				restoreBtn = textButton(m.BrowseLanguageRestoreDefault(), kitButtonOpts{Size: sizeSM}).OnClick(act(func() {
 					f.picked, f.chosen = nil, false
 					fire()
 				}))
