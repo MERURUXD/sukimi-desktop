@@ -363,3 +363,39 @@ func TestUpdateCheckTellsAMissingBuildFromANetworkError(t *testing.T) {
 		}
 	}
 }
+
+func TestReplacedUpdateTimerCannotStartCheck(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	h.a.scheduleUpdateCheck(0)
+	select {
+	case old := <-h.posts:
+		h.a.scheduleUpdateCheck(time.Hour)
+		old()
+		if h.a.updater().phase != updIdle {
+			t.Fatal("stale timer started a background check")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timer did not post")
+	}
+}
+
+func TestUpdateChannelChangeRejectsEarlierResult(t *testing.T) {
+	h := newUpdateHarness(t, &fakeOffer{version: "old"})
+	h.a.checkDevUpdate(false)
+	select {
+	case old := <-h.posts:
+		h.a.setUpdateChannel(updateChannelOff)
+		h.a.setUpdateChannel(updateChannelDev)
+		h.feed.mu.Lock()
+		h.feed.offer = &fakeOffer{version: "new"}
+		h.feed.mu.Unlock()
+		h.a.checkDevUpdate(false)
+		old()
+		h.until("new check", nil, func() bool { return h.a.updater().phase == updAvailable })
+		if got := h.a.updater().offer.Version(); got != "new" {
+			t.Fatalf("accepted %q from superseded check", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("check did not post")
+	}
+}

@@ -272,35 +272,35 @@ func TestPowerClockRollbackClampsAutoSyncWait(t *testing.T) {
 	now = now.Add(-3 * time.Hour)
 	a.onScreenUnlock()
 
-	if got := r.writeDue.Sub(now); got != 10*time.Second {
+	if got := r.write.due.Sub(now); got != 10*time.Second {
 		t.Fatalf("writeDue remaining after rollback = %v, want 10s", got)
 	}
-	if r.writeWait != 10*time.Second {
-		t.Fatalf("writeWait after rollback = %v, want 10s", r.writeWait)
+	if r.write.wait != 10*time.Second {
+		t.Fatalf("writeWait after rollback = %v, want 10s", r.write.wait)
 	}
-	if got := r.tickDue.Sub(now); got != 30*time.Second {
+	if got := r.tick.due.Sub(now); got != 30*time.Second {
 		t.Fatalf("tickDue remaining after rollback = %v, want 30s", got)
 	}
-	if r.tickWait != 30*time.Second {
-		t.Fatalf("tickWait after rollback = %v, want 30s", r.tickWait)
+	if r.tick.wait != 30*time.Second {
+		t.Fatalf("tickWait after rollback = %v, want 30s", r.tick.wait)
 	}
 
 	// Normal forward progress shrinks remaining wait, and a later rollback stays clamped to that reduced bound.
 	now = now.Add(4 * time.Second)
 	a.onSystemResume()
-	if got := r.writeDue.Sub(now); got != 6*time.Second {
+	if got := r.write.due.Sub(now); got != 6*time.Second {
 		t.Fatalf("writeDue remaining after 4s forward = %v, want 6s", got)
 	}
-	if got := r.tickDue.Sub(now); got != 26*time.Second {
+	if got := r.tick.due.Sub(now); got != 26*time.Second {
 		t.Fatalf("tickDue remaining after 4s forward = %v, want 26s", got)
 	}
 
 	now = now.Add(-2 * time.Hour)
 	a.onSystemResume()
-	if got := r.writeDue.Sub(now); got != 6*time.Second {
+	if got := r.write.due.Sub(now); got != 6*time.Second {
 		t.Fatalf("writeDue remaining after second rollback = %v, want 6s", got)
 	}
-	if got := r.tickDue.Sub(now); got != 26*time.Second {
+	if got := r.tick.due.Sub(now); got != 26*time.Second {
 		t.Fatalf("tickDue remaining after second rollback = %v, want 26s", got)
 	}
 }
@@ -327,11 +327,11 @@ func TestPowerClockRollbackClampsUpdateCheckWait(t *testing.T) {
 	a.onScreenUnlock()
 
 	u := a.selfUpdate
-	if got := u.nextAt.Sub(now); got != updateFirstCheck {
+	if got := u.next.due.Sub(now); got != updateFirstCheck {
 		t.Fatalf("nextAt remaining after rollback = %v, want %v", got, updateFirstCheck)
 	}
-	if u.nextWait != updateFirstCheck {
-		t.Fatalf("nextWait after rollback = %v, want %v", u.nextWait, updateFirstCheck)
+	if u.next.wait != updateFirstCheck {
+		t.Fatalf("nextWait after rollback = %v, want %v", u.next.wait, updateFirstCheck)
 	}
 
 	// Schedule full interval (6h), advance 1h, then roll back 4h: remaining wait must stay clamped to 5h.
@@ -339,16 +339,16 @@ func TestPowerClockRollbackClampsUpdateCheckWait(t *testing.T) {
 	now = now.Add(time.Hour)
 	a.onSystemResume()
 	want := updateEvery - time.Hour
-	if got := u.nextAt.Sub(now); got != want {
+	if got := u.next.due.Sub(now); got != want {
 		t.Fatalf("nextAt remaining after 1h forward = %v, want %v", got, want)
 	}
 	now = now.Add(-4 * time.Hour)
 	a.onScreenUnlock()
-	if got := u.nextAt.Sub(now); got != want {
+	if got := u.next.due.Sub(now); got != want {
 		t.Fatalf("nextAt remaining after 4h rollback = %v, want %v", got, want)
 	}
-	if u.nextWait != want {
-		t.Fatalf("nextWait after 4h rollback = %v, want %v", u.nextWait, want)
+	if u.next.wait != want {
+		t.Fatalf("nextWait after 4h rollback = %v, want %v", u.next.wait, want)
 	}
 	if feed.checkCount() != 0 {
 		t.Fatalf("unexpected update check count during rollback clamping: %d", feed.checkCount())

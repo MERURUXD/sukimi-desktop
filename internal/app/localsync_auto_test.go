@@ -291,3 +291,20 @@ func TestLocalSyncAutoRecoversFromSettingsLoad(t *testing.T) {
 		t.Fatal("runner did not take the recovered record")
 	}
 }
+
+func TestLocalSyncIntervalKeepsPendingWork(t *testing.T) {
+	h := newAutoSyncHarness(t)
+	r := h.a.syncAuto
+	conn := syncConnection{URL: "https://fictional.invalid", Token: "fictional", Auto: true, Minutes: 1000}
+	h.a.syncSaved(r, conn, false)
+	h.a.localWrote(r)
+	conn.Minutes = 1200
+	h.a.syncSaved(r, conn, false)
+	h.round("pending local change after interval adjustment")
+	h.finish(errors.New("fictional offline"))
+	conn.Minutes = 1300
+	h.a.syncSaved(r, conn, false)
+	h.round("pending retry after interval adjustment")
+	h.finish(nil)
+	h.quiet("one round per deadline")
+}

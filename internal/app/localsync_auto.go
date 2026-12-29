@@ -35,29 +35,18 @@ type autoSync struct {
 	cancel  context.CancelFunc
 	// dirty records a synced local write since the current or last round
 	// began. Shiki computes the delta itself; this only schedules the round.
-	dirty      bool
-	writeAt    int // Token of the pending post-write round.
-	tickAt     int // Token of the pending interval or retry round.
-	writeTimer *time.Timer
-	tickTimer  *time.Timer
-	writeDue   time.Time     // Wall-clock target for the pending post-write round.
-	tickDue    time.Time     // Wall-clock target for the pending interval or retry round.
-	writeWait  time.Duration // Scheduled wait bound for writeDue when re-arming after clock rollback.
-	tickWait   time.Duration // Scheduled wait bound for tickDue when re-arming after clock rollback.
-	retries    int
-	lastOK     time.Time
-	failed     bool
+	dirty       bool
+	write, tick wallTimer // Debounced local writes and periodic pulls or retries.
+	retries     int
+	lastOK      time.Time
+	failed      bool
 	// paused waits for the user to confirm the destination again. Background
 	// rounds never send consent.
 	paused bool
 }
 
 func (c syncConnection) every() time.Duration {
-	n := c.Minutes
-	if n <= 0 {
-		n = syncDefaultMinutes
-	}
-	return time.Duration(n) * syncMinute
+	return time.Duration(c.interval()) * syncMinute
 }
 
 func (c syncConnection) interval() int {
@@ -98,18 +87,8 @@ func (a *app) syncRunner() *autoSync {
 }
 
 func (r *autoSync) clearTimers() {
-	r.writeAt++
-	r.tickAt++
-	if r.writeTimer != nil {
-		r.writeTimer.Stop()
-		r.writeTimer = nil
-	}
-	if r.tickTimer != nil {
-		r.tickTimer.Stop()
-		r.tickTimer = nil
-	}
-	r.writeDue, r.tickDue = time.Time{}, time.Time{}
-	r.writeWait, r.tickWait = 0, 0
+	r.write.stop()
+	r.tick.stop()
 }
 
 func (a *app) stopSyncRunner() {
@@ -129,11 +108,13 @@ func (a *app) stopSyncRunner() {
 // starts over. launch runs a round at once, as on startup or when enabled.
 func (a *app) syncSaved(r *autoSync, c syncConnection, launch bool) {
 	if c.URL != r.conn.URL || c.Token != r.conn.Token {
+		r.clearTimers()
+		r.dirty = false
 		r.paused, r.failed, r.retries, r.lastOK = false, false, 0, time.Time{}
 	}
 	r.conn, r.loaded = c, true
-	r.clearTimers()
 	if !r.auto() {
+		r.clearTimers()
 		if r.running && !r.manual {
 			r.cancel()
 		}
@@ -143,8 +124,13 @@ func (a *app) syncSaved(r *autoSync, c syncConnection, launch bool) {
 		a.autoSyncRun(r)
 		return
 	}
-	if !r.running {
-		a.syncTick(r, c.every())
+	if !r.running && !r.paused {
+		// Changing the pull interval must not postpone a local write or retry.
+		wait := c.every()
+		if r.retries > 0 && !r.tick.due.IsZero() {
+			wait = min(wait, r.tick.remaining(a.wallNow()))
+		}
+		a.syncTick(r, wait)
 	}
 }
 
@@ -175,57 +161,19 @@ func (a *app) syncSoon(r *autoSync) {
 }
 
 func (a *app) syncSoonAfter(r *autoSync, wait time.Duration) {
-	if r.writeTimer != nil {
-		r.writeTimer.Stop()
-		r.writeTimer = nil
-	}
-	if wait < 0 {
-		wait = 0
-	}
-	r.writeAt++
-	token := r.writeAt
-	r.writeDue = a.wallNow().Add(wait)
-	r.writeWait = wait
-	r.writeTimer = a.syncAfter(r, wait, func() {
-		if r.writeAt == token {
-			r.writeTimer, r.writeDue, r.writeWait = nil, time.Time{}, 0
-			// A reader opened during the delay holds the round. dirty stays set,
-			// so readerClosedSync schedules it again.
-			if a.reader == nil {
-				a.autoSyncRun(r)
-			}
-		}
-	})
-}
-
-func (a *app) syncTick(r *autoSync, wait time.Duration) {
-	if r.tickTimer != nil {
-		r.tickTimer.Stop()
-		r.tickTimer = nil
-	}
-	if wait < 0 {
-		wait = 0
-	}
-	r.tickAt++
-	token := r.tickAt
-	r.tickDue = a.wallNow().Add(wait)
-	r.tickWait = wait
-	r.tickTimer = a.syncAfter(r, wait, func() {
-		if r.tickAt == token {
-			r.tickTimer, r.tickDue, r.tickWait = nil, time.Time{}, 0
+	r.write.schedule(a, wait, func() {
+		// readerClosedSync picks up dirty writes held while reading.
+		if a.syncAuto == r && a.reader == nil {
 			a.autoSyncRun(r)
 		}
 	})
 }
 
-func (a *app) syncAfter(r *autoSync, wait time.Duration, fn func()) *time.Timer {
-	gen := a.gen
-	return time.AfterFunc(wait, func() {
-		a.post(func() {
-			if gen == a.gen && a.syncAuto == r {
-				fn()
-			}
-		})
+func (a *app) syncTick(r *autoSync, wait time.Duration) {
+	r.tick.schedule(a, wait, func() {
+		if a.syncAuto == r {
+			a.autoSyncRun(r)
+		}
 	})
 }
 
@@ -237,26 +185,19 @@ func (a *app) resumeAutoSync() {
 		return
 	}
 	now := a.wallNow()
-	writeOverdue := !r.writeDue.IsZero() && !now.Before(r.writeDue)
-	tickOverdue := !r.tickDue.IsZero() && !now.Before(r.tickDue)
+	writeOverdue := !r.write.due.IsZero() && !now.Before(r.write.due)
+	tickOverdue := !r.tick.due.IsZero() && !now.Before(r.tick.due)
 	if tickOverdue || (writeOverdue && a.reader == nil) {
 		a.autoSyncRun(r)
 		return
 	}
 	if writeOverdue {
-		// A reader opened during the delay holds the round. dirty stays set,
-		// so readerClosedSync schedules it again.
-		r.writeAt++
-		if r.writeTimer != nil {
-			r.writeTimer.Stop()
-			r.writeTimer = nil
-		}
-		r.writeDue, r.writeWait = time.Time{}, 0
-	} else if !r.writeDue.IsZero() {
-		a.syncSoonAfter(r, min(r.writeDue.Sub(now), r.writeWait, syncAfterWrite))
+		r.write.stop()
+	} else if !r.write.due.IsZero() {
+		a.syncSoonAfter(r, r.write.remaining(now))
 	}
-	if !r.tickDue.IsZero() {
-		a.syncTick(r, min(r.tickDue.Sub(now), r.tickWait, r.conn.every()))
+	if !r.tick.due.IsZero() {
+		a.syncTick(r, r.tick.remaining(now))
 	}
 }
 
@@ -290,6 +231,9 @@ func (a *app) syncRound(r *autoSync, c syncConnection, confirm, manual bool, pro
 			canceled := ctx.Err() != nil || errors.Is(err, context.Canceled)
 			cancel()
 			r.running, r.manual, r.cancel = false, false, nil
+			if a.syncAuto != r {
+				return
+			}
 			switch {
 			case err == nil:
 				r.lastOK, r.failed, r.retries, r.paused = time.Now(), false, 0, false

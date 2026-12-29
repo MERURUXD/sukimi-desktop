@@ -66,9 +66,8 @@ type selfUpdate struct {
 	cancel      context.CancelFunc
 	running     bool   // An Install goroutine has not reported back yet.
 	notified    string // The last version announced by a background check.
-	timer       *time.Timer
-	nextAt      time.Time     // Wall-clock target for the next scheduled background check.
-	nextWait    time.Duration // Scheduled wait bound for nextAt when re-arming after clock rollback.
+	next        wallTimer
+	cancelCheck context.CancelFunc
 }
 
 func (c *config) updateChannel() string {
@@ -107,6 +106,7 @@ func (a *app) setUpdateChannel(v string) {
 	a.cfg.UpdateChannel = v
 	a.saveConfig()
 	u := a.updater()
+	u.stopCheck()
 	if u.phase != updDownloading && u.phase != updReady {
 		u.phase, u.offer, u.err = updIdle, nil, nil
 	}
@@ -134,42 +134,30 @@ func (a *app) startUpdates() {
 
 func (a *app) scheduleUpdateCheck(after time.Duration) {
 	u := a.updater()
-	if u.timer != nil {
-		u.timer.Stop()
-		u.timer = nil
-	}
-	u.nextAt, u.nextWait = time.Time{}, 0
 	if !a.devUpdates() || !a.cfg.updateAutoCheck() || a.quitting != quitRunning {
+		u.next.stop()
 		return
 	}
-	if after < 0 {
-		after = 0
-	}
-	u.nextAt = a.wallNow().Add(after)
-	u.nextWait = after
-	u.timer = time.AfterFunc(after, func() { a.post(a.backgroundUpdateCheck) })
+	u.next.schedule(a, after, a.backgroundUpdateCheck)
 }
 
 func (a *app) resumeUpdateCheck() {
 	u := a.selfUpdate
-	if u == nil || u.nextAt.IsZero() || !a.devUpdates() || !a.cfg.updateAutoCheck() || a.quitting != quitRunning {
+	if u == nil || u.next.due.IsZero() || !a.devUpdates() || !a.cfg.updateAutoCheck() || a.quitting != quitRunning {
 		return
 	}
 	now := a.wallNow()
-	if !now.Before(u.nextAt) {
+	if !now.Before(u.next.due) {
 		a.backgroundUpdateCheck()
 		return
 	}
-	a.scheduleUpdateCheck(min(u.nextAt.Sub(now), u.nextWait))
+	a.scheduleUpdateCheck(u.next.remaining(now))
 }
 
 func (a *app) stopUpdates() {
 	if u := a.selfUpdate; u != nil {
-		if u.timer != nil {
-			u.timer.Stop()
-			u.timer = nil
-		}
-		u.nextAt, u.nextWait = time.Time{}, 0
+		u.next.stop()
+		u.stopCheck()
 		if u.cancel != nil {
 			u.cancel()
 		}
@@ -194,6 +182,13 @@ func (a *app) sayUpdateFound() {
 	}})
 }
 
+func (u *selfUpdate) stopCheck() {
+	if u.cancelCheck != nil {
+		u.cancelCheck()
+		u.cancelCheck = nil
+	}
+}
+
 // checkDevUpdate asks the Dev feed for a newer build. A background check never interrupts: it only updates About and,
 // outside the reader, announces each new build once.
 func (a *app) checkDevUpdate(background bool) {
@@ -205,11 +200,17 @@ func (a *app) checkDevUpdate(background bool) {
 	u.phase, u.err, u.installErr = updChecking, nil, false
 	touch()
 	feed := a.shell.updates
+	check, stop := context.WithCancel(context.Background())
+	u.cancelCheck = stop
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(check, 30*time.Second)
 		offer, err := feed.Check(ctx)
 		cancel()
 		a.post(func() {
+			if check.Err() != nil {
+				return
+			}
+			u.stopCheck()
 			if u.phase != updChecking {
 				return
 			}
