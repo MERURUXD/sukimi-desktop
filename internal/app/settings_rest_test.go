@@ -1095,3 +1095,20 @@ func TestCarryMarksResultSaidOffPage(t *testing.T) {
 		t.Fatalf("Mark transfer finished after leaving Backup without showing a toast for %s: %q", done, h.tt.Texts())
 	}
 }
+
+func TestUnconfirmedPolledRestoreDoesNotCarryMarks(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	client := &scriptedBackups{status: func() (backend.RestoreStatus, error) {
+		return backend.RestoreStatus{}, backend.ErrBackupRestoreUnconfirmed
+	}}
+	b := &backupView{ctrl: &backupController{client: client}, restoring: true}
+	h.a.backupView = b
+	f := &suwayomiImport{}
+	h.a.suwayomiImport = f
+	h.a.pollRestore(fakeRestoreJob{}, &suwayomiMarks{}, 0)
+	h.until("unconfirmed restore", func() bool { return !b.restoring })
+	if b.problem == nil || b.problem(zh) != zh.SettingsRestoreUnconfirmed() || b.notice != nil || !h.a.restoreMayWrite() || f.carrying || f.marks != nil || f.markErr != nil {
+		t.Fatal("unconfirmed job must keep edits blocked and skip mark migration")
+	}
+}

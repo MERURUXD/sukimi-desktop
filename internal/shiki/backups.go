@@ -7,9 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"slices"
 	"strconv"
-	"sync"
 	"sync/atomic"
 
 	"github.com/MERURUXD/shiki/api"
@@ -58,62 +56,55 @@ type restoreJob struct {
 	s     *Session
 	epoch int
 
-	mu sync.Mutex
-	id string // Empty until found if the answer to the import was lost.
-	// earlier lists the imports that existed before this one, and misses counts the lists it was not in.
-	earlier []string
-	misses  int
+	id      string // Only the submission response can establish ownership.
+	earlier map[string]string
+	misses  atomic.Int32
 }
 
-func (j *restoreJob) ID() string {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	return j.id
-}
+func (j *restoreJob) ID() string { return j.id }
 
 const jobBackupImport = "backup.import"
 
-// restoreLookups bounds how often a lost import is looked for. Shiki reads the file before it lists the job, so the first lists can lack it.
+// The server may still be reading the file when the first polls arrive.
 const restoreLookups = 4
 
 var errRestoreNotListed = errors.New("server does not list the restore yet")
 
-// find returns the job's ID, looking it up if the answer to the import was lost. Shiki runs one import per account at a time.
-func (j *restoreJob) find(ctx context.Context) (string, error) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	if j.id != "" {
-		return j.id, nil
-	}
-	ids, err := j.s.imports(ctx)
+// A new import can belong to another client. Wait for activity to settle
+// before refreshing the library, but never use it as proof of success.
+func (j *restoreJob) observe(ctx context.Context, c *client.Client) (backend.RestoreStatus, error) {
+	jobs, err := j.s.imports(ctx, c, j.epoch)
 	if err != nil {
-		return "", err
+		return backend.RestoreStatus{}, err
 	}
-	for _, id := range ids {
-		if !slices.Contains(j.earlier, id) {
-			j.id = id
-			return id, nil
+	found := false
+	for id, state := range jobs {
+		if _, old := j.earlier[id]; old {
+			continue
 		}
+		if state == api.JobRunning {
+			return backend.RestoreStatus{State: backend.RestoreIdle}, nil
+		}
+		found = true
 	}
-	if j.misses++; j.misses < restoreLookups {
-		return "", errRestoreNotListed
+	if !found && j.misses.Add(1) < restoreLookups {
+		return backend.RestoreStatus{}, errRestoreNotListed
 	}
-	return "", backend.ErrNotFound
+	return backend.RestoreStatus{}, backend.ErrBackupRestoreUnconfirmed
 }
 
-// imports lists the account's backup imports, newest first.
-func (s *Session) imports(ctx context.Context) ([]string, error) {
-	jobs, err := call(ctx, s, func(c *client.Client) ([]api.Job, error) { return c.Jobs(ctx) })
+func (s *Session) imports(ctx context.Context, c *client.Client, epoch int) (map[string]string, error) {
+	jobs, err := callOn(s, c, epoch, func(c *client.Client) ([]api.Job, error) { return c.Jobs(ctx) })
 	if err != nil {
 		return nil, err
 	}
-	var ids []string
+	out := make(map[string]string)
 	for _, j := range jobs {
 		if j.Kind == jobBackupImport && !j.Shared {
-			ids = append(ids, j.ID)
+			out[j.ID] = j.State
 		}
 	}
-	return ids, nil
+	return out, nil
 }
 
 // unanswered reports whether a request may have been carried out although it failed: no reply arrived, or only a proxy's.
@@ -176,11 +167,15 @@ func (s *Session) RestoreBackup(ctx context.Context, v backend.ValidatedBackup, 
 	if int64(len(data)) != vb.size || sha256.Sum256(data) != vb.sum {
 		return nil, backend.ErrBackupChanged
 	}
-	earlier, err := s.imports(ctx)
+	conn, epoch := s.conn()
+	if epoch != vb.epoch {
+		return nil, backend.ErrBackupSessionChanged
+	}
+	earlier, err := s.imports(ctx, conn, epoch)
 	if err != nil {
 		return nil, err
 	}
-	job, err := call(ctx, s, func(c *client.Client) (api.Job, error) {
+	job, err := callOn(s, conn, epoch, func(c *client.Client) (api.Job, error) {
 		opts := client.ImportOptions{PreferBackup: cf.opts.PreferBackup}
 		if a := cf.opts.SuwayomiAccount; a != nil {
 			account := int64(*a)
@@ -194,21 +189,27 @@ func (s *Session) RestoreBackup(ctx context.Context, v backend.ValidatedBackup, 
 		}
 		return nil, backupError(err)
 	}
+	if job.ID == "" || job.Kind != jobBackupImport || job.Shared {
+		return nil, backend.ErrBackupRestoreResult
+	}
 	return &restoreJob{s: s, epoch: vb.epoch, id: job.ID}, nil
 }
 
 func (s *Session) RestoreStatus(ctx context.Context, j backend.RestoreJob) (backend.RestoreStatus, error) {
 	job, _ := j.(*restoreJob)
-	if job == nil || job.s != s || job.epoch != s.current() {
+	conn, epoch := s.conn()
+	if job == nil || job.s != s || job.epoch != epoch {
 		return backend.RestoreStatus{}, backend.ErrBackupSessionChanged
 	}
-	id, err := job.find(ctx)
+	if job.id == "" {
+		return job.observe(ctx, conn)
+	}
+	got, err := callOn(s, conn, epoch, func(c *client.Client) (api.Job, error) { return c.Job(ctx, job.id) })
 	if err != nil {
 		return backend.RestoreStatus{}, err
 	}
-	got, err := call(ctx, s, func(c *client.Client) (api.Job, error) { return c.Job(ctx, id) })
-	if err != nil {
-		return backend.RestoreStatus{}, err
+	if got.ID != job.id || got.Kind != jobBackupImport || got.Shared {
+		return backend.RestoreStatus{}, backend.ErrBackupRestoreUnconfirmed
 	}
 	return restoreStatus(got)
 }
