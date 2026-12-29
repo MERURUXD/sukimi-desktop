@@ -907,6 +907,7 @@ func TestSignOutNeedsConfirm(t *testing.T) {
 		t.Fatalf("sign-in credentials were deleted without confirmation: %v", err)
 	}
 	h.clickSettingControl(zh.SettingsServerSignOut())
+	h.settle() // Outlast the repeated-click guard.
 	h.click(zh.SettingsServerConfirmSignOut())
 	h.until("sign-in screen", func() bool { return h.a.screen == screenLogin })
 	if _, err := h.store.Load(); err == nil {
@@ -1253,6 +1254,7 @@ func TestSignOutReportsTokenKept(t *testing.T) {
 	h.post(func() { h.a.conn = signOutKeepsToken{h.a.conn} })
 	h.openSettings(zh.SettingsTabServer())
 	h.clickSettingControl(zh.SettingsServerSignOut())
+	h.settle() // Outlast the repeated-click guard.
 	h.click(zh.SettingsServerConfirmSignOut())
 	h.until("sign-in screen", func() bool { return h.a.screen == screenLogin })
 	if want := zh.AuthSignOutTokenKept("拒绝访问"); !h.tt.HasText(want) {

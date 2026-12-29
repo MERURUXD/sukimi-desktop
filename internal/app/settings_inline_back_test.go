@@ -383,6 +383,7 @@ func TestSettingsInlineEscBack(t *testing.T) {
 		t.Run("tagRename_focusOnButton", func(t *testing.T) {
 			openSettingsTab(h, "library")
 			h.until("tag row visible", func() bool { return h.a.marksReady(marks.Tags) && h.tt.HasText("热血") })
+			hoverRow(h, "热血")
 			h.click(zh.LibraryRenameTag("热血"))
 			h.until("tag rename open", func() bool { return h.a.tagManage.editing == "热血" })
 			act(func() { h.a.tagManage.text = "热血草稿" })()
@@ -400,9 +401,10 @@ func TestSettingsInlineEscBack(t *testing.T) {
 		t.Run("tagDeleteConfirm", func(t *testing.T) {
 			openSettingsTab(h, "library")
 			h.until("tag row visible", func() bool { return h.a.marksReady(marks.Tags) && h.tt.HasText("热血") })
+			hoverRow(h, "热血")
 			h.click(zh.LibraryDeleteTagEverywhere("热血"))
 			h.until("tag delete confirm open", func() bool {
-				return h.a.tagManage.confirm == "热血" && h.tt.HasText(zh.LibraryDeleteAgain())
+				return h.a.tagManage.confirm == "热血" && h.tt.HasText(zh.LibraryDeleteTagPrompt("热血"))
 			})
 			assertTwoStepEsc(t, h, "library", "", func() bool { return h.a.tagManage.confirm != "" }, nil)
 		})

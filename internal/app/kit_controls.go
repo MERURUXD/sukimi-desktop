@@ -34,6 +34,9 @@ type kitButtonOpts struct {
 	Text       func() string // Dynamic text replaces the supplied label when present.
 	Accent     style.Color   // Custom Primary fill, such as a cover color; zero uses the theme accent.
 	OnAccent   style.Color   // Custom Primary ink; zero uses the theme's inverse text color.
+	Ink        style.Color   // Label and icon ink; zero follows the variant.
+	Weight     int           // Label weight; zero follows the variant.
+	QuietOff   bool          // A disabled Primary drops its solid fill instead of fading it into a gray block.
 	Shrink     bool          // Allow shrinking and visual truncation while retaining the full accessible label. Default width follows the text.
 }
 
@@ -161,6 +164,16 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 		b.Style(style.TextColor(fg))
 	}
 
+	if opts.Ink.A > 0 {
+		fg = opts.Ink
+	}
+	if opts.Weight > 0 {
+		weight = opts.Weight
+	}
+	if opts.QuietOff {
+		b.Style(style.Disabled(style.Background(tk.SurfaceSubtle)))
+	}
+
 	hovered := ui.NewSignal(false)
 	if opts.Icon != nil || opts.TrailIcon != nil {
 		b.OnHover(hovered.Set)
@@ -184,6 +197,14 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 		}
 		if opts.Text != nil || text != "" {
 			label.Style(style.FontSize(fontBody), style.FontWeight(weight), style.TextColor(fg), style.SingleLine(true))
+			if opts.QuietOff {
+				label.Style(style.TextColor(func() style.Color {
+					if off || opts.DisabledFn != nil && opts.DisabledFn() {
+						return tk.Ink
+					}
+					return fg
+				}))
+			}
 			if opts.Shrink {
 				label.Style(style.MinWidth(0), style.Shrink(1))
 			}

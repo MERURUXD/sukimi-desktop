@@ -38,6 +38,7 @@ func TestLayoutClearResultFollowsLocaleRoundTrip(t *testing.T) {
 	h := layoutSettings(t)
 	h.until("count of works with individual reader settings", func() bool { return h.tt.HasExactText(zh.ReaderMetaRemembered(2)) })
 	clickRowButton(h, zh.ReaderClear())
+	h.settle() // Outlast the repeated-click guard.
 	clickRowButton(h, zh.ReaderClearAll())
 	checkLocaleRoundTrip(h, "已清除，所有作品将使用上方的默认设置", "Cleared. All manga now use the defaults above.")
 	if got := h.fake.MetaClears(); got != 1 {
