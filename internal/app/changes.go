@@ -15,6 +15,8 @@ var changeDelay = time.Second
 type pendingChanges struct {
 	backend.Change
 	armed bool
+	// Meta remains queued for other views until the reader closes.
+	readerMeta bool
 	// policy holds the Settings and Library changes not yet passed to the
 	// download policy, which applies them while reading as well.
 	policy backend.Change
@@ -27,6 +29,12 @@ func (a *app) changed(ch backend.Change) {
 	p.Library = p.Library || ch.Library
 	p.AllManga = p.AllManga || ch.AllManga
 	p.Meta = p.Meta || ch.Meta
+	if ch.Meta && a.screen == screenReader {
+		// Chapter metadata is replaced as a whole. Block edits even during the
+		// coalescing window. Manga events alone include ordinary progress echoes.
+		p.readerMeta = true
+		a.readerMetaChanged()
+	}
 	p.Settings = p.Settings || ch.Settings
 	p.Trackers = p.Trackers || ch.Trackers
 	p.Sources = p.Sources || ch.Sources
@@ -57,6 +65,10 @@ func (a *app) changed(ch backend.Change) {
 // Defer while reading, when each page turn can produce its own echoed progress event. leaveReader applies the backlog.
 func (a *app) applyChanges() {
 	if a.screen == screenReader {
+		if a.changes.readerMeta {
+			a.changes.readerMeta = false
+			a.refreshReaderPageMarks()
+		}
 		// Read-ahead decisions follow the download scope, so refresh it now
 		// rather than with the backlog.
 		if pc := a.changes.policy; pc.Settings || pc.Library {
@@ -68,6 +80,7 @@ func (a *app) applyChanges() {
 	if a.changes.Change.IsZero() {
 		return
 	}
+	a.changes.readerMeta = false
 	ch := a.changes.Change
 	a.changes.Change, a.changes.policy = backend.Change{}, backend.Change{}
 	manga := ch.AllManga || len(ch.Manga) > 0

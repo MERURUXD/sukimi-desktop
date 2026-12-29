@@ -269,8 +269,10 @@ func (a *app) loadDetail(d *detail, fromSource bool) {
 				a.restoreBookmarks(d, bookmarkRevision)
 				a.restoreDetailDownloads(d, downloadRevision)
 			}
-			// A failed or unconfirmed page-bookmark write may make this response too old to trust. Fetch again rather than allowing a stale replacement write.
-			if err == nil && d.pageMarksStale && (shown || a.readerDetail() == d) {
+			// A notification can arrive during a failing read. Retry only if
+			// the failure predates invalidation, never on a fresh failure.
+			superseded := a.bookmarks.pagesDistrusted[id] > bookmarkRevision
+			if (err == nil || superseded) && d.pageMarksStale && (shown || a.readerDetail() == d) {
 				a.syncPageBookmarks(d)
 			}
 			if !d.refreshing {
@@ -304,7 +306,7 @@ func (a *app) mergeFreshChapters(d *detail, r backend.MangaDetail, bookmarkRevis
 
 // syncPageBookmarks starts a refresh if none is in flight; an existing snapshot or a previously failed read may leave the list untrusted.
 func (a *app) syncPageBookmarks(d *detail) {
-	if !d.refreshing {
+	if !d.refreshing && !a.bookmarks.waitingForPageWrites {
 		a.refreshDetail(d)
 	}
 }
