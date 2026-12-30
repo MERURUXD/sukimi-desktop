@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/shelves"
@@ -505,4 +506,48 @@ func TestShelfEditorFoldsOptions(t *testing.T) {
 	if _, ok := w.tt.AccessNamed(zh.ShelfOptionRemind()); ok {
 		t.Fatal("folded options still take input")
 	}
+}
+
+func TestShelfEditorDropConfirmGuardsRepeatClick(t *testing.T) {
+	w := manageShelves(t)
+
+	// 1. Pointer click on shelf-editor-drop within repeatClickTime is ignored; after repeatClickTime it closes.
+	w.click(zh.ShelfEdit("快追平"))
+	w.settle()
+	w.click(zh.ShelfOptions())
+	w.settle()
+	w.click(zh.ShelfOptionPin())
+	w.settle()
+	w.click(zh.CommonCancel())
+	w.tt.Frame()
+	if e := w.a.shelfEditor; e == nil || !e.open || !e.ask {
+		t.Fatalf("expected discard confirmation prompt: %+v", e)
+	}
+	w.tt.Advance(100 * time.Millisecond)
+	w.click(zh.ShelfEditDrop())
+	w.tt.Frame()
+	if e := w.a.shelfEditor; e == nil || !e.open {
+		t.Fatalf("rapid repeat pointer click closed shelf editor: %+v", e)
+	}
+	w.tt.Advance(repeatClickTime)
+	w.click(zh.ShelfEditDrop())
+	w.edited("dropped after repeatClickTime")
+
+	// 2. Keyboard activation confirms immediately without waiting repeatClickTime.
+	w.click(zh.ShelfEdit("快追平"))
+	w.settle()
+	w.click(zh.ShelfOptions())
+	w.settle()
+	w.click(zh.ShelfOptionPin())
+	w.settle()
+	w.click(zh.CommonCancel())
+	w.tt.Frame()
+	w.tt.Advance(50 * time.Millisecond)
+	// shelf-editor-keep is auto-focused; Tab moves to shelf-editor-drop.
+	w.tt.Key(0, ui.KeyTab)
+	if !w.tt.Focused(zh.ShelfEditDrop()) {
+		t.Fatal("Tab did not focus shelf-editor-drop")
+	}
+	w.tt.Key(0, ui.KeyEnter)
+	w.edited("dropped via keyboard")
 }

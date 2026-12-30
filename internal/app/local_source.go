@@ -320,7 +320,7 @@ func (a *app) folderRow(st *localComicsState, f *folderPanel, r backend.LocalRoo
 			ui.Text(m.LocalShelfKeep()).Style(style.Wrap(true), style.FontSize(fontBody))
 			ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 				textButton(m.CommonCancel(), kitButtonOpts{Size: sizeSM}).OnClick(act(func() { f.confirm = "" }))
-				kitButton(m.LocalShelfConfirm(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, DisabledFn: disabled}).OnClick(act(func() { f.confirm = ""; a.removeLocalRoot(id) }))
+				onConfirmClick(kitButton(m.LocalShelfConfirm(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, DisabledFn: disabled}), act(func() { f.confirm = ""; a.removeLocalRoot(id) }))
 			})
 		})
 	})

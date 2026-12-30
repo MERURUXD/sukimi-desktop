@@ -95,6 +95,7 @@ func TestLocalShelfFirstFolder(t *testing.T) {
 		t.Fatal("rescan duplicated or lost the book")
 	}
 	h.click(zh.LocalShelfRemove(root))
+	h.tt.Advance(repeatClickTime)
 	h.click(zh.LocalShelfConfirm())
 	h.until("empty again", func() bool { return len(p.items) == 0 && !p.loading && len(h.a.localComics.roots) == 0 })
 	h.tt.Key(0, ui.KeyEscape)
@@ -176,4 +177,76 @@ func TestLocalShelfAccessFeedback(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLocalShelfRemoveConfirmGuardsRepeatClick(t *testing.T) {
+	h := localShelfHarness(t)
+	rootA := filepath.Join(t.TempDir(), "shelf-a")
+	rootB := filepath.Join(t.TempDir(), "shelf-b")
+	for _, r := range []string{rootA, rootB} {
+		if err := os.MkdirAll(r, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	next := 0
+	roots := []string{rootA, rootB}
+	h.a.shell.openFile = func(mygo.OpenDialogOptions) ([]string, error) {
+		p := roots[next]
+		next++
+		return []string{p}, nil
+	}
+	h.click(zh.BrowseOpenSource(zh.LocalShelfTitle()))
+	h.until("empty shelf", func() bool { return h.tt.HasText(zh.LocalShelfEmpty()) })
+	h.a.localComics.pollInterval = time.Millisecond
+	h.tt.Advance(time.Second)
+
+	h.click(zh.LocalShelfAdd())
+	h.until("first root added", func() bool { return len(h.a.localComics.roots) == 1 && !h.a.localComics.busy() })
+	h.click(zh.LocalShelfFolders())
+	h.tt.Advance(time.Second)
+	h.until("folder panel ready", func() bool { return hasLabel(h, zh.LocalShelfAdd()) && !h.a.localComics.busy() })
+	h.click(zh.LocalShelfAdd())
+	h.until("two roots added", func() bool { return len(h.a.localComics.roots) == 2 && !h.a.localComics.busy() })
+	h.until("scans idle", func() bool {
+		if h.a.localComics.busy() {
+			return false
+		}
+		for _, r := range h.a.localComics.roots {
+			s := h.a.localComics.scan(r.ID)
+			if s == nil || s.active() {
+				return false
+			}
+		}
+		return true
+	})
+	h.settle()
+
+	// 1. Pointer click within repeatClickTime is ignored; after repeatClickTime it removes the root.
+	h.click(zh.LocalShelfRemove(rootA))
+	h.tt.Frame()
+	h.tt.Advance(100 * time.Millisecond)
+	h.click(zh.LocalShelfConfirm())
+	h.tt.Frame()
+	if len(h.a.localComics.roots) != 2 || len(h.a.localComics.removing) != 0 {
+		t.Fatalf("rapid repeat pointer click removed local root: roots=%d removing=%d", len(h.a.localComics.roots), len(h.a.localComics.removing))
+	}
+	h.tt.Advance(repeatClickTime)
+	h.click(zh.LocalShelfConfirm())
+	h.until("first root removed", func() bool { return len(h.a.localComics.roots) == 1 && !h.a.localComics.busy() })
+
+	// 2. Keyboard activation confirms immediately without waiting repeatClickTime.
+	h.click(zh.LocalShelfRemove(rootB))
+	h.tt.Frame()
+	h.tt.Advance(50 * time.Millisecond)
+	for range 12 {
+		if h.tt.Focused(zh.LocalShelfConfirm()) {
+			break
+		}
+		h.tt.Key(0, ui.KeyTab)
+	}
+	if !h.tt.Focused(zh.LocalShelfConfirm()) {
+		t.Fatal("could not focus local shelf confirm button via keyboard")
+	}
+	h.tt.Key(0, ui.KeyEnter)
+	h.until("second root removed by keyboard", func() bool { return len(h.a.localComics.roots) == 0 && !h.a.localComics.busy() })
 }

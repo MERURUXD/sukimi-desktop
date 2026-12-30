@@ -1073,39 +1073,10 @@ func (a *app) downloadsToggleButton(q *downloads, h float32) {
 	}))
 }
 
-// downloadArm is a bulk command chosen once and waiting to be chosen again.
-type downloadArm struct {
-	cmd   downloadCommand
-	until time.Time
-}
-
-// downloadArmed reports whether cmd was asked for within the confirmation window. Chapters that
-// left the set meanwhile are fine; one that joined it was not part of what the user read.
-func (a *app) downloadArmed(cmd downloadCommand) bool {
-	arm := a.downloadArm
-	return a.now.Before(arm.until) && arm.cmd.kind == cmd.kind &&
-		!slices.ContainsFunc(cmd.ids, func(id int) bool { return !slices.Contains(arm.cmd.ids, id) })
-}
-
-// downloadBulkItem is a menu item for a command that drops many chapters at once. Like removal from
-// the library, the first choice shows a notice and a second one, under the confirming label, runs it.
+// downloadBulkItem is a menu item for a command that drops many chapters at once.
+// The first choice switches the label in place without closing the menu; a second choice runs it.
 func (a *app) downloadBulkItem(label, confirm string, cmd downloadCommand) menuItem {
-	if a.downloadArmed(cmd) {
-		label = confirm
-	}
-	return menuItem{label: label, icon: iconTrash, danger: true, do: func() {
-		if !a.downloadArmed(cmd) {
-			a.downloadArm = downloadArm{cmd: cmd, until: a.now.Add(removeArm)}
-			a.sayArm(a.messages().DownloadsConfirmAgain(confirm), toastDelete)
-			return
-		}
-		if armedJustNow(a.now, a.downloadArm.until) {
-			a.downloadArm.until = a.now.Add(removeArm)
-			return
-		}
-		a.downloadArm = downloadArm{}
-		a.runDownload(cmd)
-	}}
+	return a.confirmItem(menuItem{label: label, icon: iconTrash, danger: true, do: func() { a.runDownload(cmd) }}, confirm, "")
 }
 
 // downloadsMoreItems puts the destructive actions last: the menu opens over its button, with the first item under the pointer.
