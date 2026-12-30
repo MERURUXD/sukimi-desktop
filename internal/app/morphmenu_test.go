@@ -38,7 +38,7 @@ func TestSortMenuGrowsFromButton(t *testing.T) {
 		_ = png.Encode(f, h.tt.Image())
 	}
 	closed := h.tt.Image()
-	h.click(zh.LibrarySort())
+	h.click(h.a.librarySortAria(zh))
 	h.tt.Advance(48 * time.Millisecond)
 	early := h.tt.Image()
 	save("48ms")
@@ -103,7 +103,7 @@ func TestSettingPickShrinksBackWhileSaving(t *testing.T) {
 func TestChoiceMenuDroppedWithItsButton(t *testing.T) {
 	heavyTest(t)
 	h := shelfHarness(t)
-	h.click(zh.LibrarySort())
+	h.click(h.a.librarySortAria(zh))
 	h.tt.Frame()
 	if h.a.menus["sort"] == nil {
 		t.Fatal("The sort menu did not open")
@@ -130,7 +130,7 @@ func TestChoiceMenuInterruptReopen(t *testing.T) {
 	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
 
-	h.click(zh.LibrarySort())
+	h.click(h.a.librarySortAria(zh))
 	h.tt.Advance(time.Second)
 	if h.a.menus["sort"] == nil || !h.a.menus["sort"].open {
 		t.Fatal("The sort menu did not open")
@@ -141,7 +141,7 @@ func TestChoiceMenuInterruptReopen(t *testing.T) {
 	if h.a.menus["sort"] == nil || h.a.menus["sort"].motion.closed() {
 		t.Fatal("The sort menu should still be playing its collapse animation partway through closing")
 	}
-	clickSpot(h, zh.LibrarySort())
+	clickSpot(h, h.a.librarySortAria(zh))
 	h.tt.Advance(time.Second)
 	if h.a.menus["sort"] == nil || !h.a.menus["sort"].open || h.a.menus["sort"].motion.phase != popOpen {
 		t.Fatalf("The sort menu did not settle after reopening partway through closing: %#v", h.a.menus["sort"])

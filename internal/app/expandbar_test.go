@@ -40,7 +40,7 @@ func searchLibrary(t *testing.T) *harness {
 
 func TestSearchRevealCoversButtons(t *testing.T) {
 	h := searchLibrary(t)
-	button, sort, check := h.rect(zh.LibrarySearch()), h.rect(zh.LibrarySort()), h.rect(zh.LibraryCheckUpdates())
+	button, sort, check := h.rect(zh.LibrarySearch()), h.rect(h.a.librarySortAria(zh)), h.rect(zh.LibraryCheckUpdates())
 	if button.W != ctrlH {
 		t.Errorf("closed search is %v wide, want a %v button", button.W, ctrlH)
 	}
@@ -67,7 +67,7 @@ func TestSearchRevealCoversButtons(t *testing.T) {
 	if !h.tt.Focused(zh.LibrarySearch()) {
 		t.Error("Escape should leave the focus on the search button")
 	}
-	if r := h.rect(zh.LibrarySort()); r != sort {
+	if r := h.rect(h.a.librarySortAria(zh)); r != sort {
 		t.Errorf("sort button moved from %+v to %+v", sort, r)
 	}
 	h.tt.Key(0, ui.KeyEnter)
@@ -80,7 +80,7 @@ func TestSearchRevealCoversButtons(t *testing.T) {
 
 func TestSearchRevealKeepsQueryBesideButtons(t *testing.T) {
 	h := searchLibrary(t)
-	sort := h.rect(zh.LibrarySort())
+	sort := h.rect(h.a.librarySortAria(zh))
 	h.search("虚构作品 12")
 	h.tt.Advance(time.Second)
 	h.tt.ClickAt(ui.Point{X: 900, Y: 680})
@@ -92,7 +92,7 @@ func TestSearchRevealKeepsQueryBesideButtons(t *testing.T) {
 	if field.W < 40 || field.X+field.W > sort.X {
 		t.Errorf("closed field with a query is %+v, want it readable left of the sort button %+v", field, sort)
 	}
-	if r := h.rect(zh.LibrarySort()); r != sort {
+	if r := h.rect(h.a.librarySortAria(zh)); r != sort {
 		t.Errorf("sort button moved from %+v to %+v", sort, r)
 	}
 	h.click(zh.LibraryMultiSelect())
@@ -127,13 +127,13 @@ func TestSearchRevealTabOrder(t *testing.T) {
 	h.tt.Key(0, ui.KeyEscape)
 	focused("closed", zh.LibrarySearch())
 	h.tt.Key(0, ui.KeyTab)
-	focused("Tab from the button", zh.LibrarySort())
+	focused("Tab from the button", h.a.librarySortAria(zh))
 	h.tt.Key(ui.Shift, ui.KeyTab)
 	focused("Shift+Tab from the sort button", zh.LibrarySearch())
 	h.tt.Key(0, ui.KeyEnter)
 	h.tt.Advance(time.Second)
 	h.tt.Key(0, ui.KeyTab)
-	focused("Tab from the open field", zh.LibrarySort())
+	focused("Tab from the open field", h.a.librarySortAria(zh))
 	if r := h.rect(zh.LibrarySearch()); r.W != ctrlH {
 		t.Errorf("the field should close behind the focus, got %+v", r)
 	}
@@ -141,7 +141,7 @@ func TestSearchRevealTabOrder(t *testing.T) {
 	h.tt.Key(0, ui.KeyTab)
 	focused("Tab from a query", zh.CommonClearSearch())
 	h.tt.Key(0, ui.KeyTab)
-	focused("Tab from the clear button", zh.LibrarySort())
+	focused("Tab from the clear button", h.a.librarySortAria(zh))
 }
 
 func TestSearchRevealSubmittedEscapeCollapsesNonEmpty(t *testing.T) {
@@ -576,7 +576,7 @@ func TestSearchRevealReverses(t *testing.T) {
 	if r := h.rect(zh.LibrarySearch()); r != button {
 		t.Errorf("search settled at %+v, want %+v", r, button)
 	}
-	h.click(zh.LibrarySort())
+	h.click(h.a.librarySortAria(zh))
 	h.until("sort menu", func() bool { return h.tt.HasText(librarySortLabel(zh, librarySorts[1].key)) })
 }
 

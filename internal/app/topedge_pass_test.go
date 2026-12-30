@@ -50,8 +50,9 @@ func passHarness(t *testing.T) (b *bookmarkHarness, it BookmarkGalleryItem) {
 // barLabel is the box of the choice of order in the floating bar. The title row has one too, out of view by now.
 func (b *bookmarkHarness) barLabel() image.Rectangle {
 	b.t.Helper()
+	want := zh.SettingsPickerAria(zh.GalleryArrange(), bookmarkArrangeLabel(zh, b.a.history))
 	for _, n := range b.tt.AccessAll() {
-		if n.Name == zh.GalleryArrange() && n.Bounds.Y >= 0 && n.Bounds.Y+n.Bounds.H <= dragH {
+		if n.Name == want && n.Bounds.Y >= 0 && n.Bounds.Y+n.Bounds.H <= dragH {
 			return rectBox(n.Bounds)
 		}
 	}

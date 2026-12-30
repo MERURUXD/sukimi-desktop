@@ -267,7 +267,7 @@ func TestHomeShelfCardFollowsShelf(t *testing.T) {
 		week.rev++
 	})()
 	w.tt.Frame()
-	if !w.tt.HasText(zh.HomeWeekPickShelf()) {
+	if !w.tt.HasText(zh.SettingsPickerAria(zh.HomeWeekPickShelf(), w.a.weekShelfPickerName(zh))) {
 		t.Fatalf("the week card offers no shelf: %q", w.tt.Texts())
 	}
 	act(func() { views[i].Name = "快看完" })()

@@ -1140,6 +1140,7 @@
   "librarySortDescending": "Descending",
   "librarySortMenu": "Sort by",
   "librarySortRead": "Recently read",
+  "librarySortSummary": "{sort}, {direction}",
   "librarySortTitle": "Title",
   "librarySortTooltip": "Sort: {sort}",
   "librarySortUnread": "Unread count",

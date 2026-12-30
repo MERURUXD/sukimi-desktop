@@ -417,7 +417,7 @@ func (f *pressFilm) save(name string) {
 
 func TestMenuPressVideo(t *testing.T) {
 	f := newPressFilm(t)
-	f.glide(f.spot(zh.LibrarySort()), 10)
+	f.glide(f.spot(f.a.librarySortAria(zh)), 10)
 	f.press()
 	f.rest(2)
 	f.release()
@@ -455,14 +455,14 @@ func TestButtonPressVideo(t *testing.T) {
 	}
 	f.release()
 	f.rest(16)
-	f.glide(f.spot(zh.LibrarySort()), 10)
+	f.glide(f.spot(f.a.librarySortAria(zh)), 10)
 	f.press()
 	f.rest(14)
 	f.glide(ui.Point{X: f.pos.X - 140, Y: f.pos.Y + 20}, 10)
 	f.rest(4)
 	f.release()
 	f.rest(16)
-	f.glide(f.spot(zh.LibrarySort()), 10)
+	f.glide(f.spot(f.a.librarySortAria(zh)), 10)
 	f.press()
 	f.rest(2)
 	f.release()

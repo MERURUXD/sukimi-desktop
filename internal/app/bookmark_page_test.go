@@ -302,7 +302,7 @@ func TestBookmarksGroupByMonthAndWork(t *testing.T) {
 	if !b.tt.HasText(zh.GalleryPages(3)) || !b.shows(b.label("雾港灯塔", 4, 7)) {
 		t.Errorf("the page does not show its bookmarks: %q", b.tt.Texts())
 	}
-	b.click(zh.GalleryArrange())
+	b.click(zh.SettingsPickerAria(zh.GalleryArrange(), zh.GalleryByTime()))
 	b.settle()
 	b.click(zh.GalleryByWork())
 	b.settle()
@@ -366,7 +366,7 @@ func TestHistoryIslandSwitchesPage(t *testing.T) {
 	b.a.history.list.state().ScrollTo(0, 600)
 	b.settle()
 	b.until("floating bar", func() bool { return h.bar.stuck(&h.list) })
-	b.click(zh.HistoryContents())
+	b.click(zh.SettingsPickerAria(zh.HistoryContents(), zh.HistoryTabBookmarks()))
 	b.settle()
 	for _, n := range b.tt.AccessAll() {
 		if n.Name == zh.NavHistory() && n.Role == ui.RoleMenuItemCheckBox {
@@ -801,7 +801,7 @@ func TestBookmarkPageShots(t *testing.T) {
 			shot("zoom")
 			b.tt.Key(0, ui.KeyEscape)
 			b.settle()
-			b.click(zh.GalleryArrange())
+			b.click(zh.SettingsPickerAria(zh.GalleryArrange(), zh.GalleryByTime()))
 			b.settle()
 			b.click(zh.GalleryByWork())
 			b.pictures()

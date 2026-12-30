@@ -76,7 +76,7 @@ func TestHomeShelfShots(t *testing.T) {
 	})()
 	w.settle()
 	shot("shelves")
-	w.click(zh.HomeWeekPickShelf())
+	w.click(zh.SettingsPickerAria(zh.HomeWeekPickShelf(), w.a.weekShelfPickerName(zh)))
 	shot("pick")
 	w.click("周末慢慢看")
 	shot("picked")

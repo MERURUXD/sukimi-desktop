@@ -326,7 +326,9 @@ func (a *app) weekShelfPicker(h float32, named bool, nameMaxW float32, compactGa
 		return cm != nil && cm.open
 	})
 	showName := named && nameMaxW > 0
-	btn := ui.ButtonBase().Key("weekShelf").Label(m.HomeWeekPickShelf()).Tooltip(m.HomeWeekPickShelf()).Style(
+	btn := ui.ButtonBase().Key("weekShelf").Label(live(func() string {
+		return m.SettingsPickerAria(m.HomeWeekPickShelf(), a.weekShelfPickerName(m))
+	})).Tooltip(m.HomeWeekPickShelf()).Style(
 		style.MinWidth(24), style.Height(h), style.Radius(h/2), style.Gap(4), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
 		style.Hover(style.Background(weekHover)),
 	)

@@ -624,7 +624,7 @@ func TestLibrarySortLabelNotClippedAt860(t *testing.T) {
 	act(func() { h.a.screen = screenMain })()
 	h.tt.Resize(float32(860), float32(720))
 	h.tt.Frame()
-	r, ok := h.tt.Find(zh.LibrarySort())
+	r, ok := h.tt.Find(h.a.librarySortAria(zh))
 	if !ok {
 		t.Fatal("Could not find the sort button")
 	}

@@ -24,7 +24,7 @@ func TestLibraryToolsStayInWindow(t *testing.T) {
 				h.tt.Resize(float32(w), 700)
 				right := float32(w - shelfRight)
 				h.tt.Advance(time.Second)
-				for _, label := range []string{m.LibrarySearch(), m.LibrarySort(), m.LibraryFilter(), m.LibraryMultiSelect(), m.LibraryCheckUpdates()} {
+				for _, label := range []string{m.LibrarySearch(), h.a.librarySortAria(m), m.LibraryFilter(), m.LibraryMultiSelect(), m.LibraryCheckUpdates()} {
 					r, ok := h.tt.Find(label)
 					if !ok || r.X < 0 || r.X+r.W > right {
 						t.Errorf("At window width %v, %q should fit entirely on the page (right edge at most %v); got %+v (found=%v)", w, label, right, r, ok)

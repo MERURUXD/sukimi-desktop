@@ -721,9 +721,10 @@ func TestHomeWeekHeaderFitsNarrowWidths(t *testing.T) {
 				if titleRect.W < wantTitleW-1 {
 					t.Errorf("title crushed: got W=%.1f, want >= %.1f (rect=%v, cardRight=%.1f)", titleRect.W, wantTitleW-1, titleRect, cardRight)
 				}
-				pickerRect, ok := h.tt.Find(msgs.HomeWeekPickShelf())
+				wantPicker := msgs.SettingsPickerAria(msgs.HomeWeekPickShelf(), h.a.weekShelfPickerName(msgs))
+				pickerRect, ok := h.tt.Find(wantPicker)
 				if !ok {
-					t.Fatalf("missing shelf picker %q; texts=%q", msgs.HomeWeekPickShelf(), h.tt.Texts())
+					t.Fatalf("missing shelf picker %q; texts=%q", wantPicker, h.tt.Texts())
 				}
 				if pickerRect.X+pickerRect.W > cardRight+0.5 {
 					t.Errorf("shelf picker overflows card right: picker=%v cardRight=%.1f", pickerRect, cardRight)

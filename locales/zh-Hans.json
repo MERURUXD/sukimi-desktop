@@ -2109,6 +2109,7 @@
   "librarySortDescending": "降序",
   "librarySortMenu": "排序方式",
   "librarySortRead": "最近阅读",
+  "librarySortSummary": "{sort}，{direction}",
   "librarySortTitle": "书名",
   "librarySortTooltip": "排序：{sort}",
   "librarySortUnread": "未读数",

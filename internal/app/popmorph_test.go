@@ -709,7 +709,7 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
 
-	h.click(zh.LibrarySort())
+	h.click(h.a.librarySortAria(zh))
 	shotAt(h, 16*time.Millisecond, "wide-sort-first.png")
 	shotAt(h, 64*time.Millisecond, "wide-sort-mid.png")
 	shotAt(h, time.Second, "wide-sort-settled.png")
@@ -994,7 +994,7 @@ func TestPopMorphGlyphHandsBackOnButtonPixels(t *testing.T) {
 	h.motionOn()
 	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
-	btn, ok := h.tt.Find(zh.LibrarySort())
+	btn, ok := h.tt.Find(h.a.librarySortAria(zh))
 	if !ok {
 		t.Fatal("Could not find the sort button")
 	}
@@ -1020,7 +1020,7 @@ func TestPopMorphGlyphHandsBackOnButtonPixels(t *testing.T) {
 	}
 	rest := textY(h.tt.Image())
 
-	h.click(zh.LibrarySort())
+	h.click(h.a.librarySortAria(zh))
 	h.tt.Advance(time.Second)
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Frame()

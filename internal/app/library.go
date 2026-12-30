@@ -1225,13 +1225,16 @@ func (a *app) islandChoiceButton(key, label, current string, items []menuChoice)
 func (a *app) islandChoiceButtonLive(key, label string, current func() string, items func() []menuChoice) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
+	m := locales.In(c.Locale())
 	hov := ui.NewSignal(false)
 	var hovBool bool
 	menuOpen := live(func() bool {
 		cm := a.menus[key]
 		return cm != nil && cm.open
 	})
-	btn := ui.ButtonBase().Key(key).Label(label).Tooltip(label).Style(
+	btn := ui.ButtonBase().Key(key).Label(live(func() string {
+		return m.SettingsPickerAria(label, current())
+	})).Tooltip(label).Style(
 		style.Height(barBtn), style.MinWidth(0), style.Shrink(1), style.MaxWidth(islandChoiceMaxW), style.Overflow(style.Clip),
 		style.Padding(0, 10, 0, 14), style.Gap(6), style.Radius(barBtn/2), style.Align(style.Center),
 		style.Background(func() style.Color {
@@ -1357,15 +1360,32 @@ func (a *app) libraryTools() {
 	a.shelfBar.claimSearch(&a.shelfList, in)
 }
 
+func librarySortSummary(m locales.Messages, sort string, desc bool) string {
+	dir := m.LibrarySortAscending()
+	if desc {
+		dir = m.LibrarySortDescending()
+	}
+	return m.LibrarySortSummary(librarySortLabel(m, librarySorts[sortIndex(sort)].key), dir)
+}
+
+func (a *app) librarySortAria(m locales.Messages) string {
+	return m.SettingsPickerAria(m.LibrarySort(), librarySortSummary(m, a.shelf.sort, a.shelf.desc))
+}
+
 // libraryActions are the controls that an open search covers.
 func (a *app) libraryActions() {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	sortLabel := live(func() string { return librarySortLabel(m, librarySorts[sortIndex(a.shelf.sort)].key) })
+	sortSummary := live(func() string { return librarySortSummary(m, a.shelf.sort, a.shelf.desc) })
 	var sortHov bool
 	sortHovSig := ui.NewSignal(false)
-	sort := ui.ButtonBase().Label(m.LibrarySort()).Tooltip(live(func() string { return m.LibrarySortTooltip(sortLabel()) })).Style(
+	sort := ui.ButtonBase().Label(live(func() string {
+		return m.SettingsPickerAria(m.LibrarySort(), sortSummary())
+	})).Tooltip(live(func() string {
+		return m.LibrarySortTooltip(sortSummary())
+	})).Style(
 		style.Height(ctrlH), style.NoShrink(true), style.Padding(0, 12), style.Gap(6), style.Radius(ctrlR), style.Align(style.Center),
 	)
 	sort.OnHover(func(in bool) {

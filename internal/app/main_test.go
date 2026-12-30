@@ -1118,14 +1118,14 @@ func TestLibrarySortIsRemembered(t *testing.T) {
 	if got := shownTitles(h)[:3]; !slices.Equal(got, []string{"虚构作品 1", "虚构作品 2", "虚构作品 3"}) {
 		t.Errorf("unexpected first title in default sort: %q", got)
 	}
-	h.click(zh.LibrarySort())
+	h.click(h.a.librarySortAria(zh))
 	h.click(zh.LibrarySortTitle())
 	h.until("by manga title", func() bool { return h.a.shelf.sort == "title" })
 	h.tt.Frame()
 	if got := shownTitles(h)[:3]; !slices.Equal(got, []string{"虚构作品 1", "虚构作品 2", "虚构作品 3"}) {
 		t.Errorf("first title in ascending title sort is %q; numeric order should put 2 before 10", got)
 	}
-	h.click(zh.LibrarySort())
+	h.click(h.a.librarySortAria(zh))
 	h.click(zh.LibrarySortDescending())
 	h.until("descending order", func() bool { return h.a.shelf.desc })
 	h.tt.Frame()
