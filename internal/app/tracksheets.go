@@ -16,7 +16,8 @@ const (
 	trackWindowW float32 = 520
 	// The window's padding and border, which its pages do not have for themselves.
 	trackPanelInset float32 = 42
-	trackResultsH   float32 = 232 // Four search results: the window holds its height while they come and go.
+	trackHitH       float32 = 56
+	trackCoverHitH  float32 = 60 // A search result with a cover.
 )
 
 type trackSheetRef struct {
@@ -504,6 +505,9 @@ func dateOr(m locales.Messages, s string) string {
 	return s
 }
 
+// trackResultsH fits four search results: the window holds its height while they come and go.
+func trackResultsH(rowH float32) float32 { return 4 * (rowH + 2) }
+
 type trackHit struct{ title, meta, right string }
 
 func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
@@ -535,6 +539,10 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 		sh.fresh = false
 		in.AutoFocus(ui.FocusOptions{PreventScroll: true})
 	}
+	rowH := trackHitH
+	if !bgmSearch {
+		rowH = trackCoverHitH
+	}
 	results := func() (hits []trackHit, loading bool, msg string) {
 		if bgmSearch {
 			b := a.bangumiData()
@@ -565,7 +573,7 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 		return hits, st.loading, st.message.text(locales.In(c.Locale()))
 	}
 	scrollEdgeAt(ui.ScrollView().Key("search-results").Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12)), sh.scrollState()).Children(func() {
-		ui.Column().Style(style.Gap(2), style.MinHeight(trackResultsH)).Label(locales.In(c.Locale()).TrackingSearchResults()).Children(func() {
+		ui.Column().Style(style.Gap(2), style.MinHeight(trackResultsH(rowH))).Label(locales.In(c.Locale()).TrackingSearchResults()).Children(func() {
 			ui.DynamicOn(live(func() string {
 				original := ""
 				if st := a.mangaTracking(d.m.id).searches[sh.trackerID]; !bgmSearch && st != nil {
@@ -595,7 +603,7 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 					hov := ui.NewSignal(false)
 					label := joinNonEmpty(locales.In(c.Locale()).LibraryListSeparator(), h.title, h.meta, h.right)
 					row := ui.ButtonBase().Key("hit-"+strconv.Itoa(i)).Label(label).Checked(on).Style(
-						style.Height(56), style.Padding(0, rowPadX), style.Gap(12), style.Radius(rowR), style.Align(style.Center),
+						style.Height(rowH), style.Padding(0, rowPadX), style.Gap(12), style.Radius(rowR), style.Align(style.Center),
 						style.Background(func() style.Color {
 							if !on() && hov.Get() {
 								return style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.12, 0.06))
@@ -608,6 +616,9 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 						ui.Show(on, func() {
 							rowSlide(&sh.pick, fillColor(t), rowR)
 						})
+						if st := a.mangaTracking(d.m.id).searches[sh.trackerID]; !bgmSearch && st != nil {
+							a.trackHitCover(&st.covers, st.items[i], i)
+						}
 						ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 							ui.Text(h.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 							ui.Show(func() bool { return h.meta != "" }, func() {

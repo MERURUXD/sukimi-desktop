@@ -32,12 +32,14 @@ type trackSearchState struct {
 	trackHits
 	query        string
 	searchCancel context.CancelFunc
+	covers       trackCovers
 }
 
 func (s *trackSearchState) cancelSearch() {
 	if s == nil {
 		return
 	}
+	s.covers.stop()
 	active := s.loading || s.searchCancel != nil
 	if s.searchCancel != nil {
 		s.searchCancel()

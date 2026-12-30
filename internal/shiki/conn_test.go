@@ -207,7 +207,7 @@ func TestTrackingRoundTrip(t *testing.T) {
 		"GET /api/v1/info":                          answer(api.ServerInfo{Name: "Shiki", APILevel: 12}),
 		"GET /api/v1/works?mangaId=42":              answer(api.Work{ID: 9, Revision: 1, PrimaryMangaID: 42, MangaIDs: []int64{41, 42}}),
 		"GET /api/v1/works/9/tracks":                answer(api.WorkTracks{Tracks: []api.WorkTrack{{Track: track, MangaIDs: []int64{41}}}}),
-		"GET /api/v1/trackers/2/search?q=%E9%9B%BE": answer(api.TrackSearchResults{Results: []api.TrackSearchResult{{RemoteID: 1 << 54, Title: "雾港"}}}),
+		"GET /api/v1/trackers/2/search?q=%E9%9B%BE": answer(api.TrackSearchResults{Results: []api.TrackSearchResult{{RemoteID: 1 << 54, Title: "雾港", CoverURL: "https://img.example/fog.webp"}}}),
 		"POST /api/v1/manga/41/tracks":              answer(track),
 		"PATCH /api/v1/tracks/5":                    answer(track),
 		"POST /api/v1/tracks/5/refresh":             answer(track),
@@ -228,7 +228,7 @@ func TestTrackingRoundTrip(t *testing.T) {
 		t.Fatalf("Returned records without requesting any titles: %v, %v", got, err)
 	}
 	found, err := se.SearchTracker(ctx, 2, "雾")
-	if err != nil || len(found) != 1 || found[0].RemoteID != "18014398509481984" {
+	if err != nil || len(found) != 1 || found[0].RemoteID != "18014398509481984" || found[0].CoverURL != "https://img.example/fog.webp" {
 		t.Fatalf("Search results: %+v, %v", found, err)
 	}
 	private := true

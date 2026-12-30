@@ -122,7 +122,7 @@ func searchTracker(ctx context.Context, client graphql.Client, tracker int, quer
 	out := make([]backend.TrackSearchResult, len(r.SearchTracker.TrackSearches))
 	for i, n := range r.SearchTracker.TrackSearches {
 		out[i] = backend.TrackSearchResult{RemoteID: n.RemoteId, Title: n.Title, PublishingType: n.PublishingType,
-			PublishingStatus: n.PublishingStatus, StartDate: n.StartDate, TotalChapters: n.TotalChapters}
+			PublishingStatus: n.PublishingStatus, StartDate: n.StartDate, CoverURL: n.CoverUrl, TotalChapters: n.TotalChapters}
 	}
 	return out, nil
 }
