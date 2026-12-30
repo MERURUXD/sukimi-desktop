@@ -524,9 +524,9 @@ func (a *app) offlineSeen(d *detail) {
 	if st == nil || !st.Tracks(d.m.id) {
 		return
 	}
-	m := offlineManga(d)
+	m, at := offlineManga(d), st.Stamp()
 	a.later(func() func() {
-		if err := st.PutManga(m, time.Now().Unix()); err != nil {
+		if err := st.PutMangaAt(m, time.Now().Unix(), at); err != nil {
 			return func() {
 				m := a.messages()
 				a.fail(m.OfflineManifestUpdateFailed(offlineErrorText(m, err)))
