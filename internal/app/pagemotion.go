@@ -153,7 +153,10 @@ func sideEnter(moved, toSettings bool) style.Attr {
 	return style.Of(style.Enter(style.Opacity(0), style.X(x)), ui.Animate(&ui.Transition{Animation: pageEnterAnim, Opacity: true, Pose: true}))
 }
 
-type settingsRoute struct{ tab, page string }
+type settingsRoute struct {
+	tab, page string
+	folders   string // What Storage measures. The page is built around these paths, so another folder rebuilds it.
+}
 
 // Keep sidebar travel vertical and drill-down horizontal. The outer page
 // already animates on entry, so skip the initial settings route.

@@ -422,9 +422,16 @@ func (a *app) settingsView() {
 		if sub {
 			p = a.settingsPage
 		}
-		return settingsRoute{tab: tab.id, page: p}
+		r := settingsRoute{tab: tab.id, page: p}
+		if tab.id == "storage" {
+			r.folders = a.storageFolders()
+		}
+		return r
 	}), func(r settingsRoute) {
 		enter := settingsEnter(previous, r)
+		if r.tab == "storage" && previous.tab == r.tab && !kitPrefs().ReduceMotion {
+			enter = style.Of() // The bar carries over between these pages.
+		}
 		previous = r
 		tab := a.shownSettingsTab()
 		page, sub := a.shownSettingsPage()
@@ -433,20 +440,33 @@ func (a *app) settingsView() {
 			key, title, view = tab.id+"/"+a.settingsPage, page.label(m), page.view
 		}
 		ui.ScrollView().Key("settings-"+key).Style(style.Width(style.Fill), style.Height(style.Fill), enter).Children(func() {
-			ui.Column().Style(style.Padding(a.pagePad(shelfTop, shelfRight, 64, 0))).Children(func() {
-				settingsTitle(title, tab.label(m), sub, act(func() { a.settingsPage = "" }))
+			column := ui.Column().Style(style.Padding(a.pagePad(shelfTop, shelfRight, 64, 0)))
+			column.Children(func() {
+				var trail func()
+				if tab.id == "storage" {
+					a.storageMount(r.page)
+					trail = func() { a.storageTotal(m) }
+				}
+				text := settingsTitle(title, tab.label(m), sub, trail, act(func() { a.settingsPage = "" }))
+				if tab.id == "storage" && sub {
+					a.storageTitle(text)
+				}
 				settingsColumn(func() {
 					a.settingsFresh = a.settingsSeen != key
 					a.settingsSeen = key
 					view(a)
 				})
 			})
+			if tab.id == "storage" {
+				a.storageFlight(column, m)
+			}
 		})
 	})
 }
 
 // settingsTitle renders the tab title. On a subpage, the back button comes first and identifies the parent tab to screen readers and in its tooltip.
-func settingsTitle(title, parent string, sub bool, back func()) {
+// trail, which may be nil, draws at the right end.
+func settingsTitle(title, parent string, sub bool, trail, back func()) (text ui.Element) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -460,8 +480,13 @@ func settingsTitle(title, parent string, sub bool, back func()) {
 				animIcon(iconBack, 18, iconAnimOpts{Hovered: hov.Get})
 			}).OnClick(back)
 		}
-		ui.Text(title).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.MinWidth(0))
+		text = ui.Text(title).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.MinWidth(0))
+		if trail != nil {
+			text.Style(style.Grow(1), style.Shrink(1), style.MaxLines(1)) // A second line would push down what the pages share.
+			trail()
+		}
 	})
+	return text
 }
 
 func (a *app) generalSettings() {
