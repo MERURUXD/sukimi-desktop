@@ -315,3 +315,263 @@ func TestJoinOrderAndHeightCentering(t *testing.T) {
 		t.Errorf("LTR right half color = %v, want second (blue)", c)
 	}
 }
+
+func TestCompareRejectsOffWhitePaperMargins(t *testing.T) {
+	const w, h = 240, 360
+	fill := func(c color.RGBA) *image.RGBA {
+		img := image.NewRGBA(image.Rect(0, 0, w, h))
+		for y := range h {
+			for x := range w {
+				img.SetRGBA(x, y, c)
+			}
+		}
+		return img
+	}
+
+	paper := color.RGBA{235, 235, 235, 255}
+	for _, rtl := range []bool{true, false} {
+		for _, q := range []int{0, 75} {
+			name := "ltr"
+			if rtl {
+				name = "rtl"
+			}
+			if q > 0 {
+				name += "_jpeg75"
+			} else {
+				name += "_lossless"
+			}
+			t.Run("asymmetric_outer_"+name, func(t *testing.T) {
+				p1 := fill(paper)
+				p2 := fill(paper)
+				// Bleed panels on the outer edges only; inner margins are pure #EBEBEB (235).
+				for y := 20; y < h-20; y++ {
+					for x := range 24 {
+						if rtl {
+							if y < h*2/3 {
+								p1.SetRGBA(w-1-x, y, color.RGBA{40, 40, 40, 255})
+							}
+							if y > h/3 {
+								p2.SetRGBA(x, y, color.RGBA{60, 60, 60, 255})
+							}
+						} else {
+							if y < h*2/3 {
+								p1.SetRGBA(x, y, color.RGBA{40, 40, 40, 255})
+							}
+							if y > h/3 {
+								p2.SetRGBA(w-1-x, y, color.RGBA{60, 60, 60, 255})
+							}
+						}
+					}
+				}
+				var i1, i2 image.Image = p1, p2
+				if q > 0 {
+					i1 = jpegRoundtrip(t, p1, q)
+					i2 = jpegRoundtrip(t, p2, q)
+				}
+				res := Compare(Extract(i1), Extract(i2), rtl)
+				if res.Match {
+					t.Fatalf("off-white paper inner margins should be rejected: %+v", res)
+				}
+			})
+		}
+	}
+
+	t.Run("non_overlapping_bleed_panels_rtl", func(t *testing.T) {
+		p1 := fill(paper)
+		p2 := fill(paper)
+		// Page 1 has dark bleed panel in top 25% of inner left edge; page 2 in bottom 25% of inner right edge.
+		for y := 0; y < h/4; y++ {
+			for x := range 40 {
+				p1.SetRGBA(x, y, color.RGBA{30, 30, 30, 255})
+			}
+		}
+		for y := h * 3 / 4; y < h; y++ {
+			for x := w - 40; x < w; x++ {
+				p2.SetRGBA(x, y, color.RGBA{45, 45, 45, 255})
+			}
+		}
+		res := Compare(Extract(p1), Extract(p2), true)
+		if res.Match {
+			t.Fatalf("non-overlapping bleed panels on off-white paper should be rejected: %+v", res)
+		}
+	})
+
+	t.Run("flat_gray_inner_borders", func(t *testing.T) {
+		p1 := fill(color.RGBA{190, 190, 190, 255})
+		p2 := fill(color.RGBA{190, 190, 190, 255})
+		// Asymmetric outer artwork so selfSymmetry does not reject it.
+		for y := 20; y < h-20; y++ {
+			for x := range 30 {
+				if y < h/2 {
+					p1.SetRGBA(w-1-x, y, color.RGBA{30, 30, 30, 255})
+				} else {
+					p2.SetRGBA(x, y, color.RGBA{250, 250, 250, 255})
+				}
+			}
+		}
+		res := Compare(Extract(p1), Extract(p2), true)
+		if res.Match {
+			t.Fatalf("flat gray inner borders should be rejected by variance guard: %+v", res)
+		}
+	})
+}
+
+func TestCompareMatchesContinuousSpreadOnOffWhitePaper(t *testing.T) {
+	const w, h = 240, 360
+	paper := color.RGBA{235, 235, 235, 255}
+	paint := func(x, y int) color.RGBA {
+		// Off-white margins at top/bottom, asymmetric outer dark edge, continuous diagonal halftone across seam.
+		if y < 24 || y >= h-24 {
+			return paper
+		}
+		if x < 30 {
+			return color.RGBA{40, 40, 40, 255}
+		}
+		v := 115.0 + 85.0*math.Sin(float64(y)/22.0+float64(x)/48.0)
+		if (x/2+y/2)%2 == 0 {
+			v += 28
+		} else {
+			v -= 28
+		}
+		u := clampU8(min(235.0, v))
+		return color.RGBA{u, u, u, 255}
+	}
+	first, second := splitSpread(w, h, 2, paint, true)
+	res := Compare(Extract(first), Extract(second), true)
+	if !res.Match {
+		t.Fatalf("continuous halftone spread on off-white paper should match: %+v", res)
+	}
+}
+
+func TestCompareMatchesUniformScreentoneSpread(t *testing.T) {
+	// Regular checkerboard screentone has identical 4x4 block averages along the seam,
+	// so only pixel-level variance reveals the continuous texture.
+	const w, h = 240, 360
+	paint := func(x, y int) color.RGBA {
+		if x < 30 {
+			return color.RGBA{40, 40, 40, 255}
+		}
+		if (x/2+y/2)%2 == 0 {
+			return color.RGBA{0, 0, 0, 255}
+		}
+		return color.RGBA{255, 255, 255, 255}
+	}
+	first, second := splitSpread(w, h, 0, paint, true)
+	res := Compare(Extract(first), Extract(second), true)
+	if !res.Match {
+		t.Fatalf("uniform-density screentone spread should match: %+v", res)
+	}
+}
+
+func TestCompareMatchesLightFullBleedSpread(t *testing.T) {
+	// Light full-bleed artwork with no exposed paper background: adaptive paper thresholds
+	// must not erase the genuine textured seam.
+	const w, h = 240, 360
+	paint := func(x, y int) color.RGBA {
+		if x < 30 {
+			return color.RGBA{40, 40, 40, 255}
+		}
+		u := clampU8(225.0 + 5.0*math.Sin(float64(y)/22.0+float64(x)/48.0))
+		return color.RGBA{u, u, u, 255}
+	}
+	first, second := splitSpread(w, h, 0, paint, true)
+	res := Compare(Extract(first), Extract(second), true)
+	if !res.Match {
+		t.Fatalf("light full-bleed spread should match: %+v", res)
+	}
+}
+
+func TestCompareMatchesIsoluminantColorSpread(t *testing.T) {
+	// Near-isoluminant color bands have constant luminance at both block and pixel scales,
+	// so the texture guard must inspect RGB variation.
+	const w, h = 240, 360
+	paint := func(x, y int) color.RGBA {
+		if x < 30 {
+			return color.RGBA{40, 40, 40, 255}
+		}
+		if (y/20)%2 == 0 {
+			return color.RGBA{220, 90, 90, 255}
+		}
+		return color.RGBA{90, 130, 225, 255}
+	}
+	first, second := splitSpread(w, h, 0, paint, true)
+	res := Compare(Extract(first), Extract(second), true)
+	if !res.Match {
+		t.Fatalf("isoluminant color spread should match: %+v", res)
+	}
+}
+
+func TestCompareRejectsLightDecorativeBordersOnOffWhitePaper(t *testing.T) {
+	// Separate pages on off-white paper (luma 235) with light decorative borders must still
+	// trigger self-symmetry rejection when measureStrips falls back to default thresholds.
+	const w, h = 240, 360
+	p1 := image.NewRGBA(image.Rect(0, 0, w, h))
+	p2 := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		inV := clampU8(230.0 + 5.0*math.Sin(float64(y)/12.0))
+		out1 := clampU8(230.0 + 5.0*math.Cos(float64(y)/12.0))
+		out2 := clampU8(230.0 - 5.0*math.Cos(float64(y)/12.0))
+		for x := range w {
+			// RTL: p1 inner=left, outer=right; p2 inner=right, outer=left.
+			switch {
+			case x < 12:
+				p1.SetRGBA(x, y, color.RGBA{inV, inV, inV, 255})
+				p2.SetRGBA(x, y, color.RGBA{out2, out2, out2, 255})
+			case x >= w-12:
+				p1.SetRGBA(x, y, color.RGBA{out1, out1, out1, 255})
+				p2.SetRGBA(x, y, color.RGBA{inV, inV, inV, 255})
+			default:
+				p1.SetRGBA(x, y, color.RGBA{235, 235, 235, 255})
+				p2.SetRGBA(x, y, color.RGBA{235, 235, 235, 255})
+			}
+		}
+	}
+	res := Compare(Extract(p1), Extract(p2), true)
+	if res.Match {
+		t.Fatalf("light decorative borders on off-white paper should be rejected: %+v", res)
+	}
+}
+
+func TestCompareMatchesAsymmetricBackgroundSpread(t *testing.T) {
+	// Two halves with different bright backgrounds away from a continuous seam must still match
+	// without asymmetric ink masks lowering overlap.
+	const w, h = 240, 360
+	paint := func(x, y int) color.RGBA {
+		switch {
+		case x < 30:
+			return color.RGBA{40, 40, 40, 255}
+		case x >= 220 && x < 260:
+			u := clampU8(225.0 + 5.0*math.Sin(float64(y)/22.0))
+			return color.RGBA{u, u, u, 255}
+		case x >= 260:
+			return color.RGBA{235, 235, 235, 255}
+		default:
+			return color.RGBA{255, 255, 255, 255}
+		}
+	}
+	first, second := splitSpread(w, h, 0, paint, true)
+	res := Compare(Extract(first), Extract(second), true)
+	if !res.Match {
+		t.Fatalf("asymmetric background spread should match: %+v", res)
+	}
+}
+
+func TestCompareMatchesVerticalLineScreentoneSpread(t *testing.T) {
+	// Vertical-line screentones have constant block averages and constant outermost-column pixels
+	// along Y, so only within-block horizontal pixel variance reveals the texture.
+	const w, h = 240, 360
+	paint := func(x, y int) color.RGBA {
+		if x < 30 {
+			return color.RGBA{40, 40, 40, 255}
+		}
+		if (x/2)%2 == 0 {
+			return color.RGBA{0, 0, 0, 255}
+		}
+		return color.RGBA{190, 190, 190, 255}
+	}
+	first, second := splitSpread(w, h, 2, paint, true)
+	res := Compare(Extract(first), Extract(second), true)
+	if !res.Match {
+		t.Fatalf("vertical-line screentone spread should match: %+v", res)
+	}
+}

@@ -27,14 +27,15 @@ type Edges struct {
 }
 
 type edgeStrip struct {
-	h      int
-	luma0  []uint8   // Outermost 1px column at the edge.
-	luma1  []uint8   // Second 1px column inward from the edge.
-	bLuma0 []float32 // Outermost 4x4 block column luminance.
-	bLuma1 []float32 // Second 4x4 block column luminance.
-	bR0    []float32 // Outermost 4x4 block column RGB for color continuity.
-	bG0    []float32
-	bB0    []float32
+	h        int
+	blockVar float64   // Mean within-block pixel variance (max over luma/R/G/B) of the outermost 4x4 block column.
+	luma0    []uint8   // Outermost 1px column at the edge.
+	luma1    []uint8   // Second 1px column inward from the edge.
+	bLuma0   []float32 // Outermost 4x4 block column luminance.
+	bLuma1   []float32 // Second 4x4 block column luminance.
+	bR0      []float32 // Outermost 4x4 block column RGB for color continuity.
+	bG0      []float32
+	bB0      []float32
 }
 
 // Result reports the seam continuity comparison between two adjacent pages in reading order.
@@ -110,17 +111,25 @@ func extractStrip(img image.Image, b image.Rectangle, isLeft bool) edgeStrip {
 	}
 
 	const invBlock = float32(1.0 / float64(blockSize*blockSize))
+	const invBlock64 = 1.0 / float64(blockSize*blockSize)
+	var sumVarL, sumVarR, sumVarG, sumVarB float64
 	for by := range bh {
 		var sl0, sr0, sg0, sb0, sl1 float64
+		var sl0Sq, sr0Sq, sg0Sq, sb0Sq float64
 		y0 := b.Min.Y + by*blockSize
 		for dy := range blockSize {
 			sy := y0 + dy
 			for dx := range blockSize {
 				r, g, bl := at(colX(dx), sy)
-				sl0 += 0.299*r + 0.587*g + 0.114*bl
+				l := 0.299*r + 0.587*g + 0.114*bl
+				sl0 += l
 				sr0 += r
 				sg0 += g
 				sb0 += bl
+				sl0Sq += l * l
+				sr0Sq += r * r
+				sg0Sq += g * g
+				sb0Sq += bl * bl
 
 				r2, g2, b2 := at(colX(blockSize+dx), sy)
 				sl1 += 0.299*r2 + 0.587*g2 + 0.114*b2
@@ -131,6 +140,16 @@ func extractStrip(img image.Image, b image.Rectangle, isLeft bool) edgeStrip {
 		s.bR0[by] = float32(sr0) * invBlock
 		s.bG0[by] = float32(sg0) * invBlock
 		s.bB0[by] = float32(sb0) * invBlock
+		if by >= 2 && by < bh-2 {
+			ml, mr, mg, mb := sl0*invBlock64, sr0*invBlock64, sg0*invBlock64, sb0*invBlock64
+			sumVarL += max(0, sl0Sq*invBlock64-ml*ml)
+			sumVarR += max(0, sr0Sq*invBlock64-mr*mr)
+			sumVarG += max(0, sg0Sq*invBlock64-mg*mg)
+			sumVarB += max(0, sb0Sq*invBlock64-mb*mb)
+		}
+	}
+	if bh > 4 {
+		s.blockVar = max(max(sumVarL, sumVarR), max(sumVarG, sumVarB)) / float64(bh-4)
 	}
 	return s
 }
@@ -328,7 +347,8 @@ func measureStrips(a, b edgeStrip) stripMetric {
 		fineOverlap = float64(bestFineBoth) / float64(bestFineActive)
 	}
 
-	if m.mRat < 1.20 && m.gRat < 1.45 && m.overlap >= 0.55 &&
+	hasTexture := stripHasTexture(a) && stripHasTexture(b)
+	if hasTexture && m.mRat < 1.20 && m.gRat < 1.45 && m.overlap >= 0.55 &&
 		fineActiveFrac >= m.bothInkFrac*0.35 && fineOverlap >= 0.50 {
 		sCoarse := max(0.0, 1.25-m.mRat)
 		sFine := max(0.0, 1.45-m.gRat)
@@ -337,6 +357,59 @@ func measureStrips(a, b edgeStrip) stripMetric {
 		m.contScore = (0.6*sCoarse + 0.4*sFine) * m.overlap * inkWeight * corrBonus
 	}
 	return m
+}
+
+// stripHasTexture checks within-block pixel variance (covering horizontal/vertical/diagonal/chromatic
+// micro-textures such as vertical-line screentones), coarse block variance across luminance and RGB
+// channels, and falls back to 1px-scale luminance variance so uniform-density screentones still count
+// as textured while flat margins do not.
+func stripHasTexture(s edgeStrip) bool {
+	if s.blockVar >= 16.0 {
+		return true
+	}
+	if len(s.bLuma0) > 4 {
+		lo, hi := 2, len(s.bLuma0)-2
+		if sliceVarF32(s.bLuma0[lo:hi]) >= 4.0 ||
+			sliceVarF32(s.bR0[lo:hi]) >= 4.0 ||
+			sliceVarF32(s.bG0[lo:hi]) >= 4.0 ||
+			sliceVarF32(s.bB0[lo:hi]) >= 4.0 {
+			return true
+		}
+	}
+	if len(s.luma0) <= 8 {
+		return false
+	}
+	edge := s.luma0[4 : len(s.luma0)-4]
+	n := float64(len(edge))
+	var sum float64
+	for _, v := range edge {
+		sum += float64(v)
+	}
+	mean := sum / n
+	var variance float64
+	for _, v := range edge {
+		d := float64(v) - mean
+		variance += d * d
+	}
+	return variance/n >= 16.0
+}
+
+func sliceVarF32(vals []float32) float64 {
+	if len(vals) == 0 {
+		return 0
+	}
+	n := float64(len(vals))
+	var sum float64
+	for _, v := range vals {
+		sum += float64(v)
+	}
+	mean := sum / n
+	var variance float64
+	for _, v := range vals {
+		d := float64(v) - mean
+		variance += d * d
+	}
+	return variance / n
 }
 
 // edgeInkNear checks the outermost 2px columns within ±2px vertically so binary halftone dots
