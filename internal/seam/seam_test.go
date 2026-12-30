@@ -555,3 +555,23 @@ func TestCompareMatchesAsymmetricBackgroundSpread(t *testing.T) {
 		t.Fatalf("asymmetric background spread should match: %+v", res)
 	}
 }
+
+func TestCompareMatchesVerticalLineScreentoneSpread(t *testing.T) {
+	// Vertical-line screentones have constant block averages and constant outermost-column pixels
+	// along Y, so only within-block horizontal pixel variance reveals the texture.
+	const w, h = 240, 360
+	paint := func(x, y int) color.RGBA {
+		if x < 30 {
+			return color.RGBA{40, 40, 40, 255}
+		}
+		if (x/2)%2 == 0 {
+			return color.RGBA{0, 0, 0, 255}
+		}
+		return color.RGBA{190, 190, 190, 255}
+	}
+	first, second := splitSpread(w, h, 2, paint, true)
+	res := Compare(Extract(first), Extract(second), true)
+	if !res.Match {
+		t.Fatalf("vertical-line screentone spread should match: %+v", res)
+	}
+}
