@@ -189,3 +189,200 @@ func TestReaderPreviewKeepsFewThumbs(t *testing.T) {
 		t.Error("The newest thumbnail was dropped")
 	}
 }
+
+// Pressing Escape while the progress preview is visible dismisses only the preview, suppresses same-page jitter until the pointer
+// moves to another page or leaves the progress, and lets a second Escape exit the reader.
+func TestReaderPreviewEscapeDismissesBeforeClosing(t *testing.T) {
+	heavyTest(t)
+	h := previewReader(t, "ltr", 20, 2, "")
+	r := h.a.reader
+
+	p3 := pointAtPage(h, 3)
+	h.tt.MoveTo(p3)
+	h.tt.Frame()
+	if got := r.previewPage(); got != 3 {
+		t.Fatalf("hovered page 4: previewPage() = %d, want 3", got)
+	}
+
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Frame()
+	if got := r.previewPage(); got != -1 {
+		t.Fatalf("after first Escape: previewPage() = %d, want -1", got)
+	}
+	if h.a.screen != screenReader || h.a.reader == nil {
+		t.Fatalf("first Escape exited reader: screen=%v readerNil=%v", h.a.screen, h.a.reader == nil)
+	}
+
+	// Micro-movement on the same page must not immediately reopen the preview.
+	h.tt.MoveTo(ui.Point{X: p3.X + 1, Y: p3.Y})
+	h.tt.Frame()
+	if got := r.previewPage(); got != -1 {
+		t.Fatalf("same-page pointer jitter reopened preview: previewPage() = %d, want -1", got)
+	}
+
+	// Moving to a different page clears suppression and opens its preview.
+	p4 := pointAtPage(h, 4)
+	h.tt.MoveTo(p4)
+	h.tt.Frame()
+	if got := r.previewPage(); got != 4 {
+		t.Fatalf("moving to page 5 after Escape: previewPage() = %d, want 4", got)
+	}
+
+	// Dismissing again, then leaving the progress bar and re-entering the same page clears suppression.
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Frame()
+	if got := r.previewPage(); got != -1 {
+		t.Fatalf("after Escape on page 5: previewPage() = %d, want -1", got)
+	}
+	h.tt.MoveTo(ui.Point{X: 430, Y: 200})
+	h.tt.Frame()
+	h.tt.MoveTo(p4)
+	h.tt.Frame()
+	if got := r.previewPage(); got != 4 {
+		t.Fatalf("re-entering page 5 after leaving progress: previewPage() = %d, want 4", got)
+	}
+
+	// Escape once closes preview; Escape a second time exits the reader.
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Frame()
+	if got := r.previewPage(); got != -1 || h.a.screen != screenReader || h.a.reader == nil {
+		t.Fatalf("dismissing preview before exit: previewPage()=%d screen=%v readerNil=%v", got, h.a.screen, h.a.reader == nil)
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Frame()
+	if h.a.screen == screenReader && h.a.reader != nil && h.a.motion == nil {
+		t.Fatalf("second Escape did not exit reader: screen=%v readerNil=%v", h.a.screen, h.a.reader == nil)
+	}
+}
+
+// Touch Bar virtual Escape (readerEscape) dismisses an open preview before exiting the reader.
+func TestReaderPreviewTouchBarEscapeDismissesOnlyPreview(t *testing.T) {
+	heavyTest(t)
+	h := previewReader(t, "ltr", 20, 2, "")
+	r := h.a.reader
+
+	h.tt.MoveTo(pointAtPage(h, 3))
+	h.tt.Frame()
+	if got := r.previewPage(); got != 3 {
+		t.Fatalf("hovered page 4: previewPage() = %d, want 3", got)
+	}
+
+	act(func() { h.a.readerEscape(r) })()
+	h.tt.Frame()
+	if got := r.previewPage(); got != -1 {
+		t.Fatalf("after Touch Bar Escape: previewPage() = %d, want -1", got)
+	}
+	if h.a.screen != screenReader || h.a.reader == nil {
+		t.Fatalf("Touch Bar Escape exited reader: screen=%v readerNil=%v", h.a.screen, h.a.reader == nil)
+	}
+
+	// A second Touch Bar Escape exits the reader once the preview is closed.
+	act(func() { h.a.readerEscape(r) })()
+	h.tt.Frame()
+	if h.a.screen == screenReader && h.a.reader != nil && h.a.motion == nil {
+		t.Fatalf("second Touch Bar Escape did not exit reader: screen=%v readerNil=%v", h.a.screen, h.a.reader == nil)
+	}
+}
+
+// Keyboard focus across short-chapter progress segments previews the focused page without fetching images or turning pages,
+// dismisses on Escape or blur, and coordinates cleanly with pointer hover.
+func TestReaderPreviewKeyboardFocusSegments(t *testing.T) {
+	heavyTest(t)
+	h := previewReader(t, "ltr", 20, 2, "")
+	r := h.a.reader
+	h.tt.Resize(1200, 700)
+	h.tt.Frame()
+	revealDock(h)
+	h.tt.MoveTo(ui.Point{X: 430, Y: 200})
+	h.tt.Frame()
+
+	beforeReq := h.fake.ImageRequests()
+	startIdx := r.index
+
+	// Tab to the segmented progress bar (page 1).
+	for range 12 {
+		h.tt.Key(0, ui.KeyTab)
+		h.tt.Frame()
+		if h.tt.Focused(zh.ReaderJumpToPage(1)) {
+			break
+		}
+	}
+	if !h.tt.Focused(zh.ReaderJumpToPage(1)) {
+		t.Fatalf("Tab did not focus %q", zh.ReaderJumpToPage(1))
+	}
+	if got := r.previewPage(); got != 0 {
+		t.Fatalf("focused page 1 segment: previewPage() = %d, want 0", got)
+	}
+
+	// Move right 3 times to focus page 4.
+	for range 3 {
+		h.tt.Key(0, ui.KeyRight)
+		h.tt.Frame()
+	}
+	if !h.tt.Focused(zh.ReaderJumpToPage(4)) {
+		t.Fatalf("3x ArrowRight did not focus %q", zh.ReaderJumpToPage(4))
+	}
+	if got := r.previewPage(); got != 3 {
+		t.Fatalf("focused page 4 segment: previewPage() = %d, want 3", got)
+	}
+	h.until("thumbnail for focused page 4", func() bool { return previewThumb(h, 3) != nil })
+	if r.index != startIdx {
+		t.Fatalf("keyboard focus changed current page: got %d, want %d", r.index, startIdx)
+	}
+	if n := h.fake.ImageRequests() - beforeReq; n != 0 {
+		t.Fatalf("keyboard focus triggered %d image requests, want 0", n)
+	}
+
+	// Pointer entering and leaving the progress bar must not wipe out the active keyboard focus preview.
+	h.tt.MoveTo(pointAtPage(h, 1))
+	h.tt.Frame()
+	if got := r.previewPage(); got != 1 {
+		t.Fatalf("pointer hover over page 2 while page 4 focused: previewPage() = %d, want 1", got)
+	}
+	h.tt.MoveTo(ui.Point{X: 430, Y: 200})
+	h.tt.Frame()
+	if got := r.previewPage(); got != 3 {
+		t.Fatalf("pointer leaving progress wiped out keyboard focus preview: previewPage() = %d, want 3", got)
+	}
+
+	// Moving focus out of the segment group while pointer is hovering another page must not close the hover preview.
+	h.tt.MoveTo(pointAtPage(h, 1))
+	h.tt.Frame()
+	if got := r.previewPage(); got != 1 {
+		t.Fatalf("pointer hover over page 2: previewPage() = %d, want 1", got)
+	}
+	h.tt.Key(0, ui.KeyTab)
+	h.tt.Frame()
+	if got := r.previewPage(); got != 1 {
+		t.Fatalf("blurring segment closed active hover preview: previewPage() = %d, want 1", got)
+	}
+
+	// Leave pointer hover, then Tab back into segments and Tab out: blur closes keyboard focus preview.
+	h.tt.MoveTo(ui.Point{X: 430, Y: 200})
+	h.tt.Frame()
+	if got := r.previewPage(); got != -1 {
+		t.Fatalf("leaving progress without focus kept preview: previewPage() = %d, want -1", got)
+	}
+	h.tt.Key(ui.Shift, ui.KeyTab)
+	h.tt.Frame()
+	if got := r.previewPage(); got < 0 {
+		t.Fatalf("Shift+Tab back into segments did not show preview: previewPage() = %d", got)
+	}
+	h.tt.Key(0, ui.KeyTab)
+	h.tt.Frame()
+	if got := r.previewPage(); got != -1 {
+		t.Fatalf("blurring segments did not hide keyboard preview: previewPage() = %d, want -1", got)
+	}
+
+	// Pressing Escape while focused on a segment closes only the preview without exiting the reader.
+	h.tt.Key(ui.Shift, ui.KeyTab)
+	h.tt.Frame()
+	if got := r.previewPage(); got < 0 {
+		t.Fatalf("Shift+Tab back into segments did not show preview: previewPage() = %d", got)
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Frame()
+	if got := r.previewPage(); got != -1 || h.a.screen != screenReader || h.a.reader == nil {
+		t.Fatalf("Escape on focused segment preview: previewPage()=%d screen=%v readerNil=%v", got, h.a.screen, h.a.reader == nil)
+	}
+}
