@@ -9,6 +9,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/anilist"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
 	"github.com/MERURUXD/sukimi-desktop/internal/hanzi"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
@@ -32,8 +33,10 @@ type similarHunt struct {
 	cancel context.CancelFunc
 }
 
-// similarQueries are the titles to search for, the one in the reader's language first. Sources rarely know more than these.
-func similarQueries(title string, m *anilist.Media, sourceLang string) []string {
+const similarChineseQueries = 2 // Chinese titles to try, besides their other script.
+
+// similarQueries are the titles that a source in sourceLang is likely to know. The language of the interface has no say.
+func similarQueries(chinese []string, m *anilist.Media, sourceLang string) []string {
 	var out []string
 	add := func(titles ...string) {
 		for _, t := range titles {
@@ -42,17 +45,26 @@ func similarQueries(title string, m *anilist.Media, sourceLang string) []string 
 			}
 		}
 	}
-	switch langGroup(sourceLang) {
-	case "en":
-		add(m.English, m.Romaji)
+	addChinese := func() {
+		for _, t := range chinese[:min(len(chinese), similarChineseQueries)] {
+			add(hanzi.Spellings(t)...)
+		}
+	}
+	lang, _, _ := strings.Cut(langGroup(sourceLang), "-")
+	switch lang {
+	case "zh":
+		addChinese()
+		add(m.Native, m.English)
 	case "ja":
 		add(m.Native)
+	case "all":
+		add(m.English, m.Romaji, m.Native)
+		addChinese()
 	default:
-		add(hanzi.Spellings(title)...)
-		add(m.Native, m.English)
+		add(m.English, m.Romaji)
 	}
 	if len(out) == 0 {
-		add(title)
+		add(m.Native, m.Romaji, m.English)
 	}
 	return out
 }
@@ -74,10 +86,28 @@ func (a *app) startSimilarHunt(p *similarPage, m *anilist.Media, custom string, 
 	h.ctx, h.cancel = context.WithCancel(p.ctx)
 	p.hunts[m.ID] = h
 	a.pruneStrays()
-	title, media, near := a.similarTitle(a.locale(), m), *m, cmp.Or(p.origin.sourceID, p.origin.m.source)
+	data, media, near := a.similarStore(), *m, cmp.Or(p.origin.sourceID, p.origin.m.source)
 	sess, ctx := a.conn, h.ctx
-	a.later(func() func() {
+	// Chinese sources need the Chinese title, which the page only looks up for a Chinese interface.
+	var names *bangumi.Store
+	run := a.later
+	if h.custom == "" && data.names[m.ID] == "" && m.Native != "" {
+		if store, err := a.publicBangumiStore(); err == nil {
+			names, run = store, a.bangumiLater
+		}
+	}
+	run(func() func() {
 		r, err := sess.Sources(ctx)
+		var hits []*searchHit
+		var lang, name string
+		if err == nil {
+			hits, lang = similarHuntTargets(sourcesOf(r), near, all)
+			if names != nil && slices.ContainsFunc(hits, func(hit *searchHit) bool { return langGroup(hit.src.lang) == "zh" }) {
+				nameCtx, cancel := context.WithTimeout(ctx, originalLookupTimeout)
+				name, _ = chineseName(nameCtx, names, media.Native) // Other titles are left to search for.
+				cancel()
+			}
+		}
 		return func() {
 			if ctx.Err() != nil {
 				return
@@ -86,10 +116,11 @@ func (a *app) startSimilarHunt(p *similarPage, m *anilist.Media, custom string, 
 				h.srcState = loadState{err: func(m locales.Messages) string { return m.MigrationSourcesLoadFailed(errorDetail(m, err)) }}
 				return
 			}
+			data.setName(p, media.ID, name)
 			h.srcState = loadState{loaded: true}
-			h.hits, h.lang = similarHuntTargets(sourcesOf(r), near, h.all)
+			h.hits, h.lang = hits, lang
 			for _, hit := range h.hits {
-				a.huntSimilar(p, h, hit, title, media)
+				a.huntSimilar(p, h, hit, media)
 			}
 		}
 	})
@@ -129,8 +160,8 @@ func similarHuntTargets(sources []source, nearID string, all bool) (hits []*sear
 	return hits, lang
 }
 
-func (a *app) huntSimilar(p *similarPage, h *similarHunt, hit *searchHit, title string, media anilist.Media) {
-	queries := similarQueries(title, &media, hit.src.lang)
+func (a *app) huntSimilar(p *similarPage, h *similarHunt, hit *searchHit, media anilist.Media) {
+	queries := similarQueries(a.similarStore().chineseTitles(&media), &media, hit.src.lang)
 	if h.custom != "" {
 		queries = hanzi.Spellings(h.custom)
 	}
@@ -217,11 +248,10 @@ func (a *app) resumeSimilarHunt(p *similarPage, h *similarHunt, m *anilist.Media
 	}
 	waiting := h.stopped
 	h.stopped = false
-	title := a.similarTitle(a.locale(), m)
 	for _, hit := range h.hits {
 		if hit.state == searchFail || waiting && hit.state == searchWait {
 			hit.state, hit.err = searchWait, nil
-			a.huntSimilar(p, h, hit, title, *m)
+			a.huntSimilar(p, h, hit, *m)
 		}
 	}
 }

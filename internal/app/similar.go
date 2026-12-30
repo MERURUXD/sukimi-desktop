@@ -11,6 +11,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/anilist"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
 	"github.com/MERURUXD/sukimi-desktop/internal/hanzi"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
@@ -37,7 +38,7 @@ type similarData struct {
 	matched map[int]similarMatch       // By manga ID.
 	names   map[int64]string           // Chinese titles by AniList ID; empty when Bangumi has none.
 	keys    map[int64][]string         // Normalized titles by AniList ID.
-	covers  trackCovers
+	covers  similarCovers
 	library similarLibrary
 }
 
@@ -48,6 +49,7 @@ type similarMatch struct {
 
 // similarLibrary finds library entries by normalized title.
 type similarLibrary struct {
+	rev   int // Of the library, which changes with every entry added or removed.
 	first *manga
 	n     int
 	at    map[string]*manga
@@ -138,6 +140,7 @@ func (a *app) openSimilar(d *detail) {
 		return
 	default:
 		p.stop()
+		a.similarStore().covers.stop()
 		p = &similarPage{origin: d, from: d.from, trail: []*similarStep{step}, hunts: map[int64]*similarHunt{},
 			names: make(chan struct{}, searchParallel), slots: make(chan struct{}, searchParallel)}
 		p.ctx, p.cancel = context.WithCancel(a.sessionCtx)
@@ -189,6 +192,7 @@ func (a *app) similarBack() {
 	}
 	if a.section != sectionSimilar {
 		p.stop()
+		a.similarStore().covers.stop() // Ask again for covers that failed when the page next opens.
 		a.similar = nil
 		a.pruneStrays()
 	}
@@ -387,23 +391,58 @@ func (a *app) nameSimilar(p *similarPage, got *anilist.Similar) {
 			case <-ctx.Done():
 				return forget
 			}
-			results, err := store.Search(ctx, media.Native)
-			if err != nil && len(results) == 0 {
+			name, err := chineseName(ctx, store, media.Native)
+			if err != nil {
 				return forget
 			}
-			subject, sure := matchTitle(results, media.Native)
-			if !sure || strings.TrimSpace(subject.NameCN) == "" {
-				return nil
-			}
-			return func() {
-				data.names[media.ID] = strings.TrimSpace(subject.NameCN)
-				delete(data.keys, media.ID)
-				if h := p.hunts[media.ID]; h != nil {
-					h.keys = append(h.keys, titleKey(subject.NameCN))
-				}
-			}
+			return func() { data.setName(p, media.ID, name) }
 		})
 	}
+}
+
+// chineseName returns the Chinese title of a work, or "" when Bangumi has none that is certain.
+func chineseName(ctx context.Context, store *bangumi.Store, native string) (string, error) {
+	results, err := store.Search(ctx, native)
+	if err != nil && len(results) == 0 {
+		return "", err
+	}
+	subject, sure := matchTitle(results, native)
+	if !sure {
+		return "", nil
+	}
+	return strings.TrimSpace(subject.NameCN), nil
+}
+
+func (d *similarData) setName(p *similarPage, id int64, name string) {
+	if name == "" {
+		return
+	}
+	d.names[id] = name
+	delete(d.keys, id)
+	if h := p.hunts[id]; h != nil {
+		h.keys = append(h.keys, titleKey(name))
+	}
+}
+
+// chineseTitles are the known Chinese titles of a work, whatever the language of the interface: Bangumi's first, then
+// AniList's synonyms with the Simplified ones ahead.
+func (d *similarData) chineseTitles(m *anilist.Media) []string {
+	var simplified, other []string
+	for _, s := range m.Synonyms {
+		if s = strings.TrimSpace(s); !translatedQuery(s) || s == m.Native {
+			continue
+		}
+		if hanzi.Simplified(s) == s {
+			simplified = append(simplified, s)
+		} else {
+			other = append(other, s)
+		}
+	}
+	out := append(simplified, other...)
+	if name := d.names[m.ID]; name != "" {
+		out = slices.Insert(out, 0, name)
+	}
+	return out
 }
 
 // chineseLocale includes the empty locale, which stands for the source catalog.
@@ -414,21 +453,10 @@ func (a *app) similarTitle(locale string, m *anilist.Media) string {
 	if !chineseLocale(locale) {
 		return cmp.Or(m.English, m.Romaji, m.Native)
 	}
-	if a.similarInfo != nil {
-		if name := a.similarInfo.names[m.ID]; name != "" {
-			return name
-		}
+	if titles := a.similarStore().chineseTitles(m); len(titles) > 0 {
+		return titles[0]
 	}
-	chinese := ""
-	for _, s := range m.Synonyms {
-		if s = strings.TrimSpace(s); translatedQuery(s) && s != m.Native {
-			if hanzi.Simplified(s) == s {
-				return s
-			}
-			chinese = cmp.Or(chinese, s)
-		}
-	}
-	return cmp.Or(chinese, m.Native, m.Romaji, m.English)
+	return cmp.Or(m.Native, m.Romaji, m.English)
 }
 
 // similarKeys are the normalized titles of a work, for comparison with library entries and source results.
@@ -449,8 +477,8 @@ func (d *similarData) similarKeys(m *anilist.Media) []string {
 // similarEntry returns the library entry of a recommended work: one with the same title, or one found for it in a source.
 func (a *app) similarEntry(m *anilist.Media) *manga {
 	d := a.similarStore()
-	if l := &d.library; len(a.mangas) != l.n || l.n > 0 && l.first != a.mangas[0] {
-		*l = similarLibrary{n: len(a.mangas), at: make(map[string]*manga, len(a.mangas))}
+	if l := &d.library; l.at == nil || a.libraryRev != l.rev || len(a.mangas) != l.n || l.n > 0 && l.first != a.mangas[0] {
+		*l = similarLibrary{rev: a.libraryRev, n: len(a.mangas), at: make(map[string]*manga, len(a.mangas))}
 		for i, m := range a.mangas {
 			if i == 0 {
 				l.first = m

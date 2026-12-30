@@ -419,6 +419,7 @@ func (a *app) similarCover(media *anilist.Media, lib *manga, w, h, radius float3
 	}
 	data := a.similarStore()
 	near := box.InView(ui.InViewOptions{Margin: style.Pad(miniCoverNear)})
+	data.covers.trackNear(media.Cover, near.Get)
 	image := func() *ui.Bitmap {
 		if cover := data.covers.byURL[media.Cover]; cover != nil {
 			return cover.image
@@ -428,7 +429,7 @@ func (a *app) similarCover(media *anilist.Media, lib *manga, w, h, radius float3
 	box.Children(func() {
 		ui.Show(live(func() bool {
 			if near.Get() && a.similarInfo == data {
-				a.wantPublicCover(&data.covers, media.Cover, similarCoverPx)
+				a.wantSimilarCover(data, media.Cover)
 			}
 			return image() != nil
 		}), func() {

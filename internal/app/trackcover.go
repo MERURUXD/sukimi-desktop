@@ -18,7 +18,6 @@ import (
 const (
 	trackCoverW, trackCoverH float32 = 36, 48
 	trackCoverPx                     = 144 // Three times the drawn height, sharp on any display.
-	similarCoverPx                   = 560
 	trackCoverBytes                  = 4 << 20
 	trackCoverTimeout                = 15 * time.Second
 	trackCoverJobs                   = 4
@@ -68,6 +67,11 @@ func (a *app) wantTrackCover(tc *trackCovers, address string) {
 
 // wantPublicCover requests a cover from a public image host, scaled down to px.
 func (a *app) wantPublicCover(tc *trackCovers, address string, px int) {
+	a.wantPublicCoverThen(tc, address, px, nil)
+}
+
+// wantPublicCoverThen also runs done on the UI thread once the image is there.
+func (a *app) wantPublicCoverThen(tc *trackCovers, address string, px int, done func()) {
 	if tc.byURL[address] != nil {
 		return
 	}
@@ -97,7 +101,12 @@ func (a *app) wantPublicCover(tc *trackCovers, address string, px int) {
 		if err != nil {
 			return nil
 		}
-		return func() { cover.image = bmp }
+		return func() {
+			cover.image = bmp
+			if done != nil {
+				done()
+			}
+		}
 	})
 }
 

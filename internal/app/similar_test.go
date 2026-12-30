@@ -835,3 +835,144 @@ func TestSimilarHuntKeepsPartialFailureRetryable(t *testing.T) {
 	retry(2)
 	check("every title answered", 0, 1, 1)
 }
+
+func TestSimilarQueriesFollowTheSource(t *testing.T) {
+	m := &anilist.Media{Native: "灯台守の手紙", Romaji: "Toudaimori no Tegami", English: "Letters to the Keeper"}
+	chinese := []string{"灯塔守的信", "守灯人的信", "第三个译名"}
+	for _, tc := range []struct {
+		lang string
+		want []string
+	}{
+		{"zh-Hans", []string{"灯塔守的信", "燈塔守的信", "守灯人的信", "守燈人的信", m.Native, m.English}},
+		{"en", []string{m.English, m.Romaji}},
+		{"fr", []string{m.English, m.Romaji}},
+		{"ja", []string{m.Native}},
+		{"all", []string{m.English, m.Romaji, m.Native, "灯塔守的信", "燈塔守的信", "守灯人的信", "守燈人的信"}},
+	} {
+		if got := similarQueries(chinese, m, tc.lang); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %q, want %q", tc.lang, got, tc.want)
+		}
+	}
+}
+
+// Chinese sources know a work by its Chinese title, whatever the interface shows.
+func TestSimilarHuntUsesChineseTitlesInEnglish(t *testing.T) {
+	for _, tc := range []struct{ name, synonym string }{{"synonym", "灯塔守的信"}, {"Bangumi", ""}} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newSimilarHarness(t, 1280, 800)
+			s.ani.works = slices.Clone(fakeSimilarWorks)
+			s.ani.works[2].chinese = tc.synonym
+			asked := fakePublicBangumi(t, s.harness, func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = io.WriteString(w, `{"data":[`+subjectJSON(30, "灯台守の手紙", "灯塔守的信")+`]}`)
+			})
+			s.a.bangumiStore = nil
+			s.conn.browse = func(_ context.Context, src, q string) ([]backend.Manga, error) {
+				if src == "1" && q == "灯塔守的信" {
+					return []backend.Manga{{ID: 901, Title: q, SourceID: src}}, nil
+				}
+				return nil, nil
+			}
+			s.a.shell.locale = func() string { return "en" }
+			act(func() { s.a.openSimilar(s.a.detail) })()
+			s.until("recommendations", func() bool { return s.a.similar.step().state.loaded })
+			s.settleBangumi()
+			before := asked.Load()
+			act(func() {
+				step := s.a.similar.step()
+				for _, it := range s.a.similarItems(step) {
+					if it.media.ID == 3 {
+						s.a.startSimilarHunt(s.a.similar, it.media, "", false)
+					}
+				}
+			})()
+			if asked.Load() != before {
+				t.Error("an English page looked up Chinese titles before the search")
+			}
+			s.until("search finished", func() bool {
+				h := s.a.similar.hunts[3]
+				return h.srcState.loaded && h.count().waiting == 0
+			})
+			if same, _ := s.a.similar.hunts[3].found(); len(same) != 1 {
+				t.Errorf("the work was not found; searched %q", s.conn.searches())
+			}
+		})
+	}
+}
+
+// A refresh can swap one entry for another and leave the number and the first entry as they were.
+func TestSimilarLibraryMarksFollowRefresh(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	s.open()
+	marked := func(id int64) bool {
+		for _, it := range s.a.similarItems(s.a.similar.step()) {
+			if it.media.ID == id {
+				return it.lib != nil
+			}
+		}
+		t.Fatalf("work %d is not listed", id)
+		return false
+	}
+	if !marked(2) || marked(3) {
+		t.Fatal("wrong marks before the refresh")
+	}
+	fresh := slices.Clone(s.a.mangas)
+	i := slices.IndexFunc(fresh, func(m *manga) bool { return m.title == "虚构作品 2" })
+	if i == 0 {
+		t.Fatal("the fixture must keep the first entry")
+	}
+	fresh[i] = &manga{id: 903, title: "灯塔守的信"}
+	act(func() { s.a.acceptLibrarySnapshot(fresh, s.a.categories, nil, 0, 0) })()
+	if marked(2) || !marked(3) {
+		t.Errorf("after the refresh: removed work marked %v, added work marked %v", marked(2), marked(3))
+	}
+}
+
+func TestSimilarCoversStayWithinBudget(t *testing.T) {
+	c := &similarCovers{trackCovers: trackCovers{byURL: map[string]*trackCover{}}}
+	img := image.NewNRGBA(image.Rect(0, 0, 1024, 1024)) // 4 MiB each.
+	const n = 40
+	for i := range n {
+		address := strconv.Itoa(i)
+		c.byURL[address] = &trackCover{image: ui.NewBitmap(img)}
+		c.near(address, true)
+		if i >= 2 { // The first two stay in view.
+			c.near(address, false)
+		}
+		c.trim()
+	}
+	if got := len(c.byURL); got != similarCoverBudget/(4<<20) {
+		t.Errorf("%d covers kept", got)
+	}
+	for _, address := range []string{"0", "1", strconv.Itoa(n - 1)} {
+		if c.byURL[address] == nil {
+			t.Errorf("cover %s was dropped", address)
+		}
+	}
+	if c.byURL["2"] != nil {
+		t.Error("the cover out of view the longest was kept")
+	}
+}
+
+// Covers register while their tiles are near the view and let go when the page closes.
+func TestSimilarCoversFollowTiles(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	s.open()
+	near := func() (n int) {
+		for _, u := range s.a.similarInfo.covers.use {
+			n += u.near
+		}
+		return n
+	}
+	if near() < 5 {
+		t.Fatalf("%d covers in view", near())
+	}
+	act(func() { s.a.similarInfo.covers.byURL["https://covers.invalid/failed"] = &trackCover{} })()
+	act(s.a.similarBack)()
+	s.settle()
+	if near() != 0 {
+		t.Errorf("%d covers still count as in view", near())
+	}
+	if s.a.similarInfo.covers.byURL["https://covers.invalid/failed"] != nil {
+		t.Error("a failed cover is never asked for again")
+	}
+}
