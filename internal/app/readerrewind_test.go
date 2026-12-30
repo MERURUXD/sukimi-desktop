@@ -1505,3 +1505,251 @@ func TestLookBackCompletionScreenClearsResumeBack(t *testing.T) {
 		t.Fatalf("final chapter state = (read=%v, lastPage=%d), want (true, 2)", read, lastPage)
 	}
 }
+
+// Retrying a failed look-back load from the failure capsule (retryCross) must
+// restore the look-back intent for both startRewind and pickListed.
+func TestLookBackRetryCrossPreservesStartIntent(t *testing.T) {
+	for _, via := range []string{"startRewind", "pickListed"} {
+		t.Run(via, func(t *testing.T) {
+			h := rewindHarness(t, 90*24*time.Hour)
+			h.until("offer", func() bool { return h.a.reader.resume.kind == resumeAsk })
+			h.settle()
+
+			ch4, ch5 := apitest.ChapterID(2, 4), apitest.ChapterID(2, 5)
+			h.fake.SetFailOperation("ChapterPages", true)
+
+			act(func() {
+				r := h.a.reader
+				to := step{r.d, ch4}
+				if via == "startRewind" {
+					h.a.startRewind(to)
+					return
+				}
+				h.a.pickRewind()
+				r.pop = popNone
+				h.a.pickListed(to)
+			})()
+
+			h.until("failed look-back capsule shown", func() bool {
+				return len(h.a.reader.fetching) == 0 && h.a.reader.cross.kind == crossFailed
+			})
+			if h.a.reader.rewind != nil || h.a.reader.rewindPending != nil {
+				t.Fatalf("%s failure left rewind=%+v pending=%+v", via, h.a.reader.rewind, h.a.reader.rewindPending)
+			}
+
+			writes := progressWrites(h)
+			h.fake.SetFailOperation("ChapterPages", false)
+			act(h.a.retryCross)()
+
+			h.until("retryCross entered chapter 4", func() bool {
+				return len(h.a.reader.fetching) == 0 && h.chapterNow() == "第 4 话"
+			})
+			h.settle()
+
+			r := h.a.reader
+			if r.rewind == nil {
+				t.Fatalf("%s retryCross lost r.rewind", via)
+			}
+			if o := r.rewind.Origin; o.Chapter != ch5 || o.Page != 3 {
+				t.Fatalf("%s retryCross origin = %+v, want chapter %d page 3", via, o, ch5)
+			}
+			if r.resume.kind != resumeStarted {
+				t.Fatalf("%s retryCross resume.kind = %v, want resumeStarted", via, r.resume.kind)
+			}
+			if got, ok := h.a.rewindStore().Get(h.a.rewindKey(), 2); !ok || got != *r.rewind {
+				t.Fatalf("%s retryCross saved look-back = %+v %v, want %+v", via, got, ok, *r.rewind)
+			}
+			// Turning pages inside the look-back must remain protected and not write progress.
+			h.tt.Key(0, ui.KeyPageDown)
+			h.until("chapter 4 page 2", func() bool { return h.tt.HasText("2 / 5") })
+			h.settle()
+			if got := progressWrites(h); got != writes {
+				t.Fatalf("%s retryCross look-back wrote progress %d times", via, got-writes)
+			}
+		})
+	}
+}
+
+// Retrying a failed returnFromRewind load via retryCross must land on the saved
+// original page and end the look-back instead of landing on page 1.
+func TestLookBackRetryCrossPreservesReturnIntent(t *testing.T) {
+	h := rewindHarness(t, 90*24*time.Hour)
+	h.until("offer", func() bool { return h.a.reader.resume.kind == resumeAsk })
+	ch4, ch5 := apitest.ChapterID(2, 4), apitest.ChapterID(2, 5)
+	// Mark chapter 5 read so joinReplace cannot accidentally rely on c.inProgress()
+	// to land on page 4 without r.returning.
+	act(func() {
+		r := h.a.reader
+		i := r.d.indexOf(ch5)
+		r.d.chapters[i].read = true
+		r.d.chapters[i].lastPage = 0
+		h.a.startRewind(step{r.d, ch4})
+	})()
+	h.until("looking back at chapter 4", func() bool { return h.chapterNow() == "第 4 话" && h.a.reader.rewind != nil })
+	h.settle()
+
+	h.fake.SetFailOperation("ChapterPages", true)
+	act(h.a.returnFromRewind)()
+	h.until("failed return capsule shown", func() bool {
+		return len(h.a.reader.fetching) == 0 && h.a.reader.cross.kind == crossFailed
+	})
+	if h.a.reader.returning != nil || h.a.reader.rewind == nil {
+		t.Fatalf("after failed return: returning=%+v rewind=%+v", h.a.reader.returning, h.a.reader.rewind)
+	}
+
+	h.fake.SetFailOperation("ChapterPages", false)
+	act(h.a.retryCross)()
+	h.until("retryCross returned to chapter 5", func() bool {
+		return len(h.a.reader.fetching) == 0 && h.chapterNow() == "第 5 话"
+	})
+	h.settle()
+
+	r := h.a.reader
+	if got := r.pages[r.index].num; got != 3 {
+		t.Fatalf("retryCross return landed on page index %d, want 3 (4 / 5)", got)
+	}
+	if r.rewind != nil {
+		t.Fatalf("retryCross return left r.rewind active: %+v", r.rewind)
+	}
+	if _, ok := h.a.rewindStore().Get(h.a.rewindKey(), 2); ok {
+		t.Fatal("retryCross return left look-back persisted in rewindStore")
+	}
+	if r.resume.kind != resumeReturned {
+		t.Fatalf("retryCross return resume.kind = %v, want resumeReturned", r.resume.kind)
+	}
+}
+
+// Retrying a failed continueRewind load via retryCross must land on the saved
+// look-back page while keeping the look-back active.
+func TestLookBackRetryCrossPreservesContinueIntent(t *testing.T) {
+	h := rewindHarness(t, 90*24*time.Hour)
+	ch3, ch5 := apitest.ChapterID(2, 3), apitest.ChapterID(2, 5)
+	entry := rewind.Entry{
+		Origin: rewind.Spot{Manga: 2, Chapter: ch5, Page: 3, Name: "第 5 话"},
+		At:     rewind.Spot{Manga: 2, Chapter: ch3, Page: 2, Name: "第 3 话"},
+	}
+	act(func() {
+		h.a.reader.rewind = &entry
+		h.a.saveRewind()
+		h.a.note(resumeBack)
+	})()
+	h.settle()
+
+	h.fake.SetFailOperation("ChapterPages", true)
+	act(h.a.continueRewind)()
+	h.until("failed continue capsule shown", func() bool {
+		return len(h.a.reader.fetching) == 0 && h.a.reader.cross.kind == crossFailed
+	})
+	if h.a.reader.continuing != nil {
+		t.Fatalf("failed continueRewind left r.continuing set: %+v", h.a.reader.continuing)
+	}
+
+	h.fake.SetFailOperation("ChapterPages", false)
+	act(h.a.retryCross)()
+	h.until("retryCross entered chapter 3", func() bool {
+		return len(h.a.reader.fetching) == 0 && h.chapterNow() == "第 3 话"
+	})
+	h.settle()
+
+	r := h.a.reader
+	if got := r.pages[r.index].num; got != 2 {
+		t.Fatalf("retryCross continue landed on page index %d, want 2 (3 / 5)", got)
+	}
+	if r.rewind == nil {
+		t.Fatal("retryCross continue cleared r.rewind")
+	}
+}
+
+// Boundary cases for retryCross intent snapshots: consecutive failures keep the
+// intent, jumping to another chapter clears the stale capsule without polluting
+// the new jump, and ending the look-back before retrying a failed return does
+// not resurrect r.returning.
+func TestLookBackRetryCrossEdgeCases(t *testing.T) {
+	t.Run("consecutiveFailures", func(t *testing.T) {
+		h := rewindHarness(t, 90*24*time.Hour)
+		h.until("offer", func() bool { return h.a.reader.resume.kind == resumeAsk })
+		ch4, ch5 := apitest.ChapterID(2, 4), apitest.ChapterID(2, 5)
+
+		h.fake.SetFailOperation("ChapterPages", true)
+		act(func() { h.a.startRewind(step{h.a.reader.d, ch4}) })()
+		h.until("first failure", func() bool {
+			return len(h.a.reader.fetching) == 0 && h.a.reader.cross.kind == crossFailed
+		})
+
+		// Retry once while ChapterPages is still failing.
+		seq := h.a.reader.cross.seq
+		act(h.a.retryCross)()
+		h.until("second failure", func() bool {
+			return len(h.a.reader.fetching) == 0 && h.a.reader.cross.kind == crossFailed && h.a.reader.cross.seq > seq
+		})
+		if h.a.reader.rewindPending != nil || h.a.reader.rewind != nil {
+			t.Fatalf("second failure left rewind=%+v pending=%+v", h.a.reader.rewind, h.a.reader.rewindPending)
+		}
+
+		// Third attempt succeeds and must still establish the look-back.
+		h.fake.SetFailOperation("ChapterPages", false)
+		act(h.a.retryCross)()
+		h.until("third attempt entered chapter 4", func() bool {
+			return len(h.a.reader.fetching) == 0 && h.chapterNow() == "第 4 话"
+		})
+		if r := h.a.reader; r.rewind == nil || r.rewind.Origin.Chapter != ch5 || r.rewind.Origin.Page != 3 {
+			t.Fatalf("after consecutive failures r.rewind = %+v, want origin chapter %d page 3", r.rewind, ch5)
+		}
+	})
+
+	t.Run("switchChapterAfterFailure", func(t *testing.T) {
+		h := rewindHarness(t, 90*24*time.Hour)
+		h.until("offer", func() bool { return h.a.reader.resume.kind == resumeAsk })
+		ch3, ch4 := apitest.ChapterID(2, 3), apitest.ChapterID(2, 4)
+
+		h.fake.SetFailOperation("ChapterPages", true)
+		act(func() { h.a.startRewind(step{h.a.reader.d, ch4}) })()
+		h.until("failed look-back capsule", func() bool {
+			return len(h.a.reader.fetching) == 0 && h.a.reader.cross.kind == crossFailed
+		})
+
+		// Jump to a different chapter instead of retrying; old intent must not pollute it.
+		h.fake.SetFailOperation("ChapterPages", false)
+		act(func() { h.a.goChapter(step{h.a.reader.d, ch3}) })()
+		h.until("jumped to chapter 3", func() bool {
+			return len(h.a.reader.fetching) == 0 && h.chapterNow() == "第 3 话"
+		})
+		h.settle()
+		if r := h.a.reader; r.rewind != nil || r.rewindPending != nil {
+			t.Fatalf("jumping elsewhere after failed look-back left rewind=%+v pending=%+v", r.rewind, r.rewindPending)
+		}
+		if h.a.reader.cross.kind == crossFailed {
+			t.Fatal("stale crossFailed capsule survived jumping to another chapter")
+		}
+	})
+
+	t.Run("returnRetryAfterRewindEnded", func(t *testing.T) {
+		h := rewindHarness(t, 90*24*time.Hour)
+		h.until("offer", func() bool { return h.a.reader.resume.kind == resumeAsk })
+		ch4 := apitest.ChapterID(2, 4)
+		act(func() { h.a.startRewind(step{h.a.reader.d, ch4}) })()
+		h.until("looking back at chapter 4", func() bool { return h.chapterNow() == "第 4 话" && h.a.reader.rewind != nil })
+		h.settle()
+
+		h.fake.SetFailOperation("ChapterPages", true)
+		act(h.a.returnFromRewind)()
+		h.until("failed return capsule", func() bool {
+			return len(h.a.reader.fetching) == 0 && h.a.reader.cross.kind == crossFailed
+		})
+
+		// End the look-back while the failure capsule is still visible, then retry.
+		act(func() {
+			h.a.endRewind()
+			h.a.reader.resume = resumeNote{}
+		})()
+		h.fake.SetFailOperation("ChapterPages", false)
+		act(h.a.retryCross)()
+		h.until("entered chapter 5", func() bool {
+			return len(h.a.reader.fetching) == 0 && h.chapterNow() == "第 5 话"
+		})
+		h.settle()
+		if r := h.a.reader; r.rewind != nil || r.returning != nil || r.resume.kind == resumeReturned {
+			t.Fatalf("ended look-back was resurrected: rewind=%+v returning=%+v resume=%v", r.rewind, r.returning, r.resume.kind)
+		}
+	})
+}

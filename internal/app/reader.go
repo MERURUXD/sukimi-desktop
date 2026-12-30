@@ -682,15 +682,57 @@ const (
 	joinReplace         // Replace the page list and start at a saved in-progress page when available, or the first page.
 )
 
-func (r *reader) discardJump(s step) {
+// crossIntent holds pending look-back and landing targets for a chapter load so
+// a paged failure can clear them immediately and restore them if the user retries.
+type crossIntent struct {
+	rewindPending *rewind.Entry
+	continuing    *rewind.Spot
+	landing       *rewind.Spot
+	returning     *rewind.Spot
+}
+
+func (r *reader) takeJumpIntent(s step) crossIntent {
+	var in crossIntent
 	if r.rewindPending != nil && r.rewindPending.At.Chapter == s.id {
+		in.rewindPending = r.rewindPending
 		r.rewindPending = nil
 	}
-	for _, spot := range []**rewind.Spot{&r.landing, &r.continuing, &r.returning} {
-		if *spot != nil && (*spot).Chapter == s.id {
-			*spot = nil
-		}
+	if r.continuing != nil && r.continuing.Chapter == s.id {
+		in.continuing = r.continuing
+		r.continuing = nil
 	}
+	if r.landing != nil && r.landing.Chapter == s.id {
+		in.landing = r.landing
+		r.landing = nil
+	}
+	if r.returning != nil && r.returning.Chapter == s.id {
+		in.returning = r.returning
+		r.returning = nil
+	}
+	return in
+}
+
+func (in crossIntent) restore(r *reader) {
+	if in.rewindPending != nil && r.rewind == nil {
+		e := *in.rewindPending
+		r.rewindPending = &e
+	}
+	if in.landing != nil {
+		sp := *in.landing
+		r.landing = &sp
+	}
+	if in.continuing != nil && (in.rewindPending != nil || in.landing != nil || r.rewind != nil) {
+		sp := *in.continuing
+		r.continuing = &sp
+	}
+	if in.returning != nil && r.rewind != nil {
+		sp := *in.returning
+		r.returning = &sp
+	}
+}
+
+func (r *reader) discardJump(s step) {
+	_ = r.takeJumpIntent(s)
 }
 
 func (a *app) fetchChapter(r *reader, s step, how int) {
@@ -763,23 +805,12 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 				if gone {
 					how = joinAppend
 				}
-				if r.rewindPending != nil && r.rewindPending.At.Chapter == s.id {
-					r.rewindPending = nil
-					if r.continuing != nil && r.continuing.Chapter == s.id {
-						r.continuing = nil
-					}
-				}
-				if r.landing != nil && r.landing.Chapter == s.id {
-					r.landing = nil
-				}
-				if r.returning != nil && r.returning.Chapter == s.id {
-					r.returning = nil
-				}
+				intent := r.takeJumpIntent(s)
 				if how == joinAppend && revived != r.revived {
 					a.fetchChapter(r, s, how)
 					return
 				}
-				a.crossFail(s, how, re, rerouting, err)
+				a.crossFail(s, how, re, rerouting, intent, err)
 				return
 			}
 			if r.miss.to == s {
