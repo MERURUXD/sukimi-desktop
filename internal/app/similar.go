@@ -204,6 +204,7 @@ type similarSeek struct {
 	title    string
 	known    int64 // The user's choice, or an entry looked up before.
 	sure     bool
+	noAdult  bool // An adult work is no guess to show: only an equal title or the user leads to it.
 	original *originalLookup
 }
 
@@ -290,8 +291,8 @@ func (s similarSeek) search(ctx context.Context) (anilist.Media, bool, error) {
 				return h, true, nil
 			}
 		}
-		if first.ID == 0 && len(hits) > 0 {
-			first = hits[0]
+		if i := slices.IndexFunc(hits, func(h anilist.Media) bool { return !s.noAdult || !h.Adult }); first.ID == 0 && i >= 0 {
+			first = hits[i]
 		}
 	}
 	if first.ID == 0 {
@@ -307,7 +308,7 @@ func (a *app) loadSimilar(p *similarPage, step *similarStep) {
 	data := a.similarStore()
 	step.version++
 	step.missing = false
-	seek := similarSeek{client: data.client, conn: a.conn, known: step.seed.ID, sure: step.sure}
+	seek := similarSeek{client: data.client, conn: a.conn, known: step.seed.ID, sure: step.sure, noAdult: a.hidesNSFW()}
 	if step.m != nil {
 		seek.manga, seek.title = step.m.id, step.m.title
 		if match, ok := data.matched[step.m.id]; ok {
@@ -434,6 +435,11 @@ func (a *app) similarTitle(locale string, m *anilist.Media) string {
 	return cmp.Or(m.Native, m.Romaji, m.English)
 }
 
+// similarConcealed reports whether the NSFW settings keep a work off the page, by AniList's word or the library's.
+func (a *app) similarConcealed(m *anilist.Media, lib *manga) bool {
+	return a.hidesNSFW() && (m.Adult || lib != nil && a.isNSFW(lib))
+}
+
 // similarItems lists what the step recommends, without works the user or the NSFW settings hide.
 func (a *app) similarItems(step *similarStep) []similarItem {
 	got := a.similarStore().results[step.seed.ID]
@@ -444,11 +450,8 @@ func (a *app) similarItems(step *similarStep) []similarItem {
 	add := func(list []anilist.Media, series bool) {
 		for i := range list {
 			m := &list[i]
-			if slices.Contains(a.cfg.SimilarHidden, m.ID) || m.Adult && a.nsfwHides() && !a.nsfwRevealed {
-				continue
-			}
 			lib := a.similarEntry(m)
-			if lib != nil && a.nsfwHides() && !a.nsfwRevealed && a.isNSFW(lib) {
+			if slices.Contains(a.cfg.SimilarHidden, m.ID) || a.similarConcealed(m, lib) {
 				continue
 			}
 			out = append(out, similarItem{media: m, lib: lib, series: series})

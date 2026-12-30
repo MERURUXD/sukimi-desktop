@@ -6160,6 +6160,14 @@
   "similarFixSearch": "在 AniList 上找书名",
   "similarFixFind": "查找",
   "similarFixEmpty": "没找到，换原名或英文名试试",
+  "@similarFixHidden": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "similarFixHidden": "已开启「隐藏 NSFW 内容」，有 {count, number} 条结果未显示",
   "@similarFixUse": {
     "placeholders": {
       "title": {

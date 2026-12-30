@@ -42635,6 +42635,18 @@ func (msgs Messages) SimilarFixEmpty() string {
 	return Catalog.Format(msgs.locale, "similarFixEmpty", nil)
 }
 
+// SimilarFixHidden says "已开启「隐藏 NSFW 内容」，有 {count, number} 条结果未显示"
+// in the language the app shows.
+func SimilarFixHidden(count int) string {
+	return Catalog.Say("similarFixHidden", map[string]any{"count": count})
+}
+
+// SimilarFixHidden says "已开启「隐藏 NSFW 内容」，有 {count, number} 条结果未显示"
+// in the language of msgs.
+func (msgs Messages) SimilarFixHidden(count int) string {
+	return Catalog.Format(msgs.locale, "similarFixHidden", map[string]any{"count": count})
+}
+
 // SimilarFixUse says "改用《{title}》"
 // in the language the app shows.
 func SimilarFixUse(title string) string {

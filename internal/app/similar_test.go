@@ -527,6 +527,49 @@ func TestSimilarFollowsNSFWSettings(t *testing.T) {
 	}
 }
 
+// Choosing another work follows the same settings, whether AniList or the library calls it one to hide.
+func TestSimilarFixFollowsNSFWSettings(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 900)
+	s.open()
+	step := s.a.similar.step()
+	works := slices.Clone(s.a.similarStore().results[1].Recommendations)
+	i := slices.IndexFunc(works, func(m anilist.Media) bool { return m.Adult })
+	adult, marked, plain := works[i], works[0], works[1]
+	name := func(m anilist.Media) string { return zh.SimilarFixUse(s.a.similarTitle("zh-Hans", &m)) }
+	act(func() {
+		s.a.cfg.NSFWHide, s.a.cfg.NSFWBlur = "on", "off"
+		s.a.marks.adult = map[string]bool{s.a.similarEntry(&marked).source: true}
+		s.a.marks.rev++
+		step.fix = &similarFix{state: loadState{loaded: true}, hits: []anilist.Media{adult, marked, plain}}
+	})()
+	s.settle()
+	if s.hasNamed(name(adult)) || s.hasNamed(name(marked)) || !s.hasNamed(name(plain)) || !s.tt.HasText(zh.SimilarFixHidden(2)) {
+		t.Errorf("while adult works are hidden: %q", s.tt.Texts())
+	}
+	act(func() { s.a.nsfwRevealed = true })()
+	s.settle()
+	if !s.hasNamed(name(adult)) || !s.hasNamed(name(marked)) || s.tt.HasText(zh.SimilarFixHidden(2)) {
+		t.Errorf("while they are revealed: %q", s.tt.Texts())
+	}
+}
+
+// Without an equal title the first hit is a guess, which must not name an adult work while they are hidden.
+func TestSimilarGuessLeavesOutAdultWorks(t *testing.T) {
+	works := []fakeWork{{id: 1, native: "架空 甲", chinese: "某部作品 甲", adult: true}, {id: 2, native: "架空 乙", chinese: "某部作品 乙"}}
+	client, err := anilist.NewClient(startMemServer(t, &fakeAniList{works: works}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for title, want := range map[string][2]int64{"某部作品": {1, 2}, "某部作品 甲": {1, 1}} {
+		for i, noAdult := range []bool{false, true} {
+			got, _, err := similarSeek{client: client, title: title, noAdult: noAdult}.search(context.Background())
+			if err != nil || got.ID != want[i] {
+				t.Errorf("%s, adult works hidden %v: work %d, %v; want %d", title, noAdult, got.ID, err, want[i])
+			}
+		}
+	}
+}
+
 func TestSimilarIdentifiesWork(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

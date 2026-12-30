@@ -4903,6 +4903,7 @@
   "similarFixSearch": "Search titles on AniList",
   "similarFixFind": "Search",
   "similarFixEmpty": "No results. Try the original or English title",
+  "similarFixHidden": "{count, plural, one {# result} other {# results}} hidden while “Hide NSFW content” is on",
   "similarFixUse": "Use “{title}”",
   "similarMissing": "AniList doesn’t have this title",
   "similarMissingHint": "Try the original or English title above.",

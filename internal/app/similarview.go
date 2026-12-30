@@ -307,12 +307,16 @@ func (a *app) similarFixView(p *similarPage, step *similarStep, cancelable bool)
 		type found struct {
 			loading, loaded bool
 			failure         string
-			version         int
+			version, hidden int
 		}
+		concealed := func(media *anilist.Media) bool { return a.similarConcealed(media, a.similarEntry(media)) }
 		ui.DynamicOn(live(func() found {
 			f := found{loading: fix.state.loading, loaded: fix.state.loaded, version: fix.version}
 			if fix.state.err != nil {
 				f.failure = fix.state.err(m)
+			}
+			for i := range fix.hits {
+				f.hidden += b2i(concealed(&fix.hits[i]))
 			}
 			return f
 		}), func(f found) {
@@ -326,6 +330,9 @@ func (a *app) similarFixView(p *similarPage, step *similarStep, cancelable bool)
 			}
 			for i := range fix.hits {
 				media := &fix.hits[i]
+				if concealed(media) {
+					continue
+				}
 				title := a.similarTitle(c.Locale(), media)
 				b := ui.ButtonBase().Key("fix-"+strconv.FormatInt(media.ID, 10)).Label(m.SimilarFixUse(title)).Style(
 					style.Gap(12), style.Align(style.Center), style.Padding(6, rowPadX), style.Radius(rowR), style.Hover(style.Background(rowHover)))
@@ -337,6 +344,9 @@ func (a *app) similarFixView(p *similarPage, step *similarStep, cancelable bool)
 						ui.Text(similarByline(media)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 					})
 				})
+			}
+			if f.hidden > 0 {
+				ui.Text(m.SimilarFixHidden(f.hidden)).Role(ui.RoleStatus).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
 			}
 		})
 	})
