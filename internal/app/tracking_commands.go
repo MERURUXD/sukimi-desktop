@@ -119,6 +119,9 @@ func (a *app) nextTrackCommand(id int) {
 			for _, u := range result.unread {
 				a.saved(u, result.saved, func(ch *chapter) { ch.read = true })
 			}
+			if result.changed > 0 {
+				a.loadSimilarLinks()
+			}
 			a.nextTrackCommand(id)
 			a.evictTracking(id)
 			a.settleQuit()

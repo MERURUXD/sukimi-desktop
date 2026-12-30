@@ -224,6 +224,12 @@ func TestTrackingRoundTrip(t *testing.T) {
 	if got, err := se.TrackedMangas(ctx, []int{41, 42}); err != nil || !slices.Equal(got, []int{41, 42}) {
 		t.Fatalf("Previously linked records: %v, %v", got, err)
 	}
+	if got, err := se.TracksOf(ctx, []int{41, 42}); err != nil || len(got) != 1 || got[0].MangaID != 41 || got[0].RemoteID != "18014398509481984" {
+		t.Fatalf("Bindings of several titles: %+v, %v", got, err)
+	}
+	if got, err := se.TracksOf(ctx, nil); err != nil || len(got) != 0 {
+		t.Fatalf("Returned bindings without requesting any titles: %v, %v", got, err)
+	}
 	if got, err := se.TrackedMangas(ctx, nil); err != nil || got != nil {
 		t.Fatalf("Returned records without requesting any titles: %v, %v", got, err)
 	}

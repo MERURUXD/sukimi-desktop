@@ -1,0 +1,243 @@
+package app
+
+import (
+	"context"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/anilist"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
+)
+
+// A recommended work is in the library when an entry there is bound to it on AniList, MyAnimeList or Bangumi, or carries
+// one of its titles. Entries are often named after a translation that no site knows, so the bindings come first.
+
+// Names of the trackers whose entries can be told from an AniList work.
+const (
+	siteAniList = "anilist"
+	siteMAL     = "myanimelist"
+	siteBangumi = "bangumi"
+)
+
+func trackerSite(name string) string {
+	name = strings.ToLower(name)
+	for _, site := range []string{siteAniList, siteMAL, siteBangumi} {
+		if strings.Contains(name, site) {
+			return site
+		}
+	}
+	return ""
+}
+
+func siteKey(site string, id int64) string { return site + ":" + strconv.FormatInt(id, 10) }
+
+// similarLinks are the bindings of the library entries, by manga ID.
+type similarLinks struct {
+	asked, version int // The latest request, and the one that the bindings are from.
+	of             map[int][]similarLink
+	bangumi        bool // Some entry is bound to Bangumi.
+}
+
+type similarLink struct{ key, title string }
+
+// similarLibrary finds library entries by binding or normalized title.
+type similarLibrary struct {
+	rev   int // Of the library, which changes with every entry added or removed.
+	links int // Version of the bindings.
+	first *manga
+	n     int
+	at    map[string]*manga
+	bound map[string]*manga // By siteKey.
+}
+
+// similarSubject is what Bangumi knows of a work, all of it empty when nothing there is certain to be the work.
+type similarSubject struct {
+	name    string // In Chinese.
+	aliases []string
+	ids     []int64 // Every entry under the work's title, since the editions of one work have their own.
+}
+
+// bangumiSubject looks up a work by its original title.
+func bangumiSubject(ctx context.Context, store *bangumi.Store, native string) (similarSubject, error) {
+	results, err := store.Search(ctx, native)
+	if err != nil && len(results) == 0 {
+		return similarSubject{}, err
+	}
+	best, sure := matchTitle(results, native)
+	if !sure {
+		return similarSubject{}, nil
+	}
+	out := similarSubject{name: strings.TrimSpace(best.NameCN), aliases: best.Aliases, ids: []int64{best.ID}}
+	for _, s := range results {
+		if s.ID != best.ID && subjectNamed(s, native, titleKey) {
+			out.ids = append(out.ids, s.ID)
+		}
+	}
+	return out, nil
+}
+
+// loadSimilarLinks reads the bindings of the whole library while the page is open. Without them titles still tell.
+func (a *app) loadSimilarLinks() {
+	p := a.similar
+	if p == nil || a.conn == nil || p.ctx.Err() != nil || len(a.mangas) == 0 {
+		return
+	}
+	data := a.similarStore()
+	data.links.asked++
+	version, s, ctx := data.links.asked, a.conn, p.ctx
+	ids := make([]int, len(a.mangas))
+	for i, m := range a.mangas {
+		ids[i] = m.id
+	}
+	a.later(func() func() {
+		trackers, err := s.Trackers(ctx)
+		var tracks []backend.Track
+		if err == nil {
+			tracks, err = s.TracksOf(ctx, ids)
+		}
+		return func() {
+			if err != nil || ctx.Err() != nil || data.links.asked != version {
+				return
+			}
+			data.links = similarLinksOf(trackers, tracks)
+			data.links.asked, data.links.version = version, version
+			for _, step := range p.trail { // Bindings to Bangumi call for its entries of the works.
+				if got := data.results[step.seed.ID]; got != nil && step.state.loaded {
+					a.nameSimilar(p, got)
+				}
+			}
+		}
+	})
+}
+
+func similarLinksOf(trackers []backend.Tracker, tracks []backend.Track) similarLinks {
+	sites := map[int]string{}
+	for _, t := range trackers {
+		sites[t.ID] = trackerSite(t.Name)
+	}
+	l := similarLinks{of: map[int][]similarLink{}}
+	for _, t := range tracks {
+		site := sites[t.TrackerID]
+		id, err := strconv.ParseInt(t.RemoteID, 10, 64)
+		if site == "" || err != nil || id <= 0 {
+			continue
+		}
+		l.of[t.MangaID] = append(l.of[t.MangaID], similarLink{siteKey(site, id), titleKey(t.Title)})
+		l.bangumi = l.bangumi || site == siteBangumi
+	}
+	return l
+}
+
+func (a *app) similarIndex() *similarLibrary {
+	d := a.similarStore()
+	l := &d.library
+	if l.at != nil && a.libraryRev == l.rev && d.links.version == l.links && len(a.mangas) == l.n && (l.n == 0 || l.first == a.mangas[0]) {
+		return l
+	}
+	*l = similarLibrary{rev: a.libraryRev, links: d.links.version, n: len(a.mangas),
+		at: make(map[string]*manga, len(a.mangas)), bound: map[string]*manga{}}
+	add := func(to map[string]*manga, key string, m *manga) {
+		if key != "" && to[key] == nil {
+			to[key] = m
+		}
+	}
+	for i, m := range a.mangas {
+		if i == 0 {
+			l.first = m
+		}
+		add(l.at, titleKey(m.title), m)
+	}
+	if len(a.cfg.SimilarWorks) > 0 { // Entries the user picked on this page before.
+		for _, m := range a.mangas {
+			if id := a.cfg.SimilarWorks[a.similarKey(m)]; id > 0 {
+				add(l.bound, siteKey(siteAniList, id), m)
+			}
+		}
+	}
+	for _, m := range a.mangas { // The library's own titles come before those of the bindings.
+		for _, link := range d.links.of[m.id] {
+			add(l.bound, link.key, m)
+			add(l.at, link.title, m)
+		}
+	}
+	return l
+}
+
+// similarEntry returns the library entry of a recommended work.
+func (a *app) similarEntry(m *anilist.Media) *manga {
+	d, l := a.similarStore(), a.similarIndex()
+	keys := []string{siteKey(siteAniList, m.ID)}
+	if m.MALID > 0 {
+		keys = append(keys, siteKey(siteMAL, m.MALID))
+	}
+	for _, id := range d.subjects[m.ID].ids {
+		keys = append(keys, siteKey(siteBangumi, id))
+	}
+	for _, key := range keys {
+		if lib := l.bound[key]; lib != nil {
+			return lib
+		}
+	}
+	// Works that the page itself was opened for.
+	chosen := 0
+	for id, match := range d.matched {
+		if match.sure && match.id == m.ID && a.mangaByID(id) != nil && (chosen == 0 || id < chosen) {
+			chosen = id
+		}
+	}
+	if chosen != 0 {
+		return a.mangaByID(chosen)
+	}
+	for _, key := range d.similarKeys(m) {
+		if lib := l.at[key]; lib != nil {
+			return lib
+		}
+	}
+	if a.similar != nil {
+		if h := a.similar.hunts[m.ID]; h != nil {
+			for _, hit := range h.hits {
+				for _, item := range hit.items {
+					if item.id == h.opened && a.inLibrary(item) {
+						return a.mangaByID(item.id)
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// similarKeys are the normalized titles of a work, for comparison with library entries and source results.
+func (d *similarData) similarKeys(m *anilist.Media) []string {
+	if keys, ok := d.keys[m.ID]; ok {
+		return keys
+	}
+	keys := []string{}
+	for _, t := range slices.Concat(m.Titles(), d.subjects[m.ID].titles()) {
+		if key := titleKey(t); key != "" && !slices.Contains(keys, key) {
+			keys = append(keys, key)
+		}
+	}
+	d.keys[m.ID] = keys
+	return keys
+}
+
+func (s similarSubject) titles() []string { return append([]string{s.name}, s.aliases...) }
+
+// setSubject takes what Bangumi said of a work into the page's comparisons, a running source search included.
+func (d *similarData) setSubject(p *similarPage, id int64, s similarSubject) {
+	if len(s.ids) == 0 {
+		return
+	}
+	d.subjects[id] = s
+	delete(d.keys, id)
+	if h := p.hunts[id]; h != nil {
+		for _, t := range s.titles() {
+			if key := titleKey(t); key != "" {
+				h.keys = append(h.keys, key)
+			}
+		}
+	}
+}

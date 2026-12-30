@@ -292,3 +292,23 @@ func TestCancellationTimeoutAndTransportFailure(t *testing.T) {
 		t.Fatalf("Transport failure should preserve its cause: %v", err)
 	}
 }
+
+func TestSearchReadsAliases(t *testing.T) {
+	box := map[string]string{
+		"list":     `[{"key":"中文名","value":"架空"},{"key":"别名","value":[{"v":"另一译名"},{"k":"英文名","v":" Other "},{"v":""}]}]`,
+		"text":     `[{"key":"别名","value":"另一译名"}]`,
+		"none":     `null`,
+		"unusable": `{"别名":"另一译名"}`,
+		"odd":      `[{"key":"别名","value":{"a":1}}]`,
+	}
+	want := map[string]string{"list": "另一译名|Other", "text": "另一译名"}
+	for name, info := range box {
+		client := newClient(t, func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = io.WriteString(w, `{"data":[{"id":7,"type":1,"name":"架空の本","platform":"漫画","infobox":`+info+`}]}`)
+		})
+		got, err := client.Search(context.Background(), "架空の本")
+		if err != nil || len(got) != 1 || strings.Join(got[0].Aliases, "|") != want[name] {
+			t.Errorf("%s: %+v, %v", name, got, err)
+		}
+	}
+}

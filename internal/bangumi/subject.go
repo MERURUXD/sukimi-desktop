@@ -32,6 +32,7 @@ type Subject struct {
 	ID         int64
 	Name       string
 	NameCN     string
+	Aliases    []string
 	Platform   string
 	Series     bool
 	Rating     Rating

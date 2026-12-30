@@ -321,6 +321,7 @@ func (a *app) acceptLibrarySnapshot(mangas []*manga, cats []category, adult map[
 	a.indexTags()
 	a.pruneCategoryRefs()
 	a.validateShelfKey()
+	a.loadSimilarLinks()
 }
 
 func (a *app) pruneCategoryRefs() {

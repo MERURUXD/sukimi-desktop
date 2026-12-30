@@ -189,6 +189,42 @@ type rawSubject struct {
 		Name  string `json:"name"`
 		Count int    `json:"count"`
 	} `json:"tags"`
+	Infobox json.RawMessage `json:"infobox"`
+}
+
+// aliases reads the other titles from the infobox, which readers edit by hand: a value is a text or a list, and whatever
+// else it holds is no reason to lose the subject.
+func (r rawSubject) aliases() []string {
+	var box []struct {
+		Key   string          `json:"key"`
+		Value json.RawMessage `json:"value"`
+	}
+	if json.Unmarshal(r.Infobox, &box) != nil {
+		return nil
+	}
+	var out []string
+	add := func(s string) {
+		if s = strings.TrimSpace(s); s != "" {
+			out = append(out, s)
+		}
+	}
+	for _, e := range box {
+		if e.Key != "别名" {
+			continue
+		}
+		var one string
+		var many []struct {
+			V string `json:"v"`
+		}
+		if json.Unmarshal(e.Value, &one) == nil {
+			add(one)
+		} else if json.Unmarshal(e.Value, &many) == nil {
+			for _, v := range many {
+				add(v.V)
+			}
+		}
+	}
+	return out
 }
 
 func (r rawSubject) subject() (Subject, error) {
@@ -203,7 +239,7 @@ func (r rawSubject) subject() (Subject, error) {
 		}
 		rating.Counts[i] = count
 	}
-	subject := Subject{ID: r.ID, Name: r.Name, NameCN: r.NameCN, Platform: r.Platform, Series: r.Series, Rating: rating,
+	subject := Subject{ID: r.ID, Name: r.Name, NameCN: r.NameCN, Aliases: r.aliases(), Platform: r.Platform, Series: r.Series, Rating: rating,
 		Collection: Collection{Wish: r.Collection.Wish, Doing: r.Collection.Doing, Collect: r.Collection.Collect, OnHold: r.Collection.OnHold, Dropped: r.Collection.Dropped}}
 	// Match the website: take the first eight tags before dropping blank names so later tags cannot change the displayed order.
 	for i, tag := range r.Tags {

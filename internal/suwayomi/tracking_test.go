@@ -105,6 +105,10 @@ func TestTrackingReadStateAndFixtureIsolation(t *testing.T) {
 	if err != nil || len(selected.TrackRecords.Nodes) != 1 || selected.TrackRecords.Nodes[0].Id != 11 || selected.TrackRecords.Nodes[0].MangaId != 1 {
 		t.Fatalf("Incorrect filter for batch tracking: %v", err)
 	}
+	bound, err := s.TracksOf(ctx, []int{1, 3})
+	if err != nil || len(bound) != 1 || bound[0].MangaID != 1 || bound[0].TrackerID != wantRecord.TrackerId || bound[0].RemoteID != wantRecord.RemoteId || bound[0].Title != wantRecord.Title {
+		t.Fatalf("Incorrect bindings of several titles: %+v, %v", bound, err)
+	}
 	empty, err := TrackedMangaIds(ctx, s, []int{})
 	if err != nil || len(empty.TrackRecords.Nodes) != 0 {
 		t.Fatalf("An empty filter returned records: %v", err)

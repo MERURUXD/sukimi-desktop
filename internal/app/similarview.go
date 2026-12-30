@@ -32,10 +32,11 @@ func similarRoom(w float32) float32 {
 	return shelfRight
 }
 
-func (a *app) similarCols(w float32) int {
-	n := int((w - a.pageLeft() - similarRoom(w) + similarGapX) / (150 + similarGapX))
+// similarCols is how many covers fit in a row of a window win wide.
+func similarCols(win, row float32) int {
+	n := int((row + similarGapX) / (150 + similarGapX))
 	least := 3
-	if w < similarPaneFrom {
+	if win < similarPaneFrom {
 		least = 4 // Smaller covers, of which the preview leaves more in view.
 	}
 	return min(max(n, least), similarMaxCols)
@@ -49,6 +50,15 @@ type similarRow struct {
 	items [similarMaxCols]similarItem
 }
 
+func (r similarRow) ids() (out []string) {
+	for _, it := range r.items[:r.cols] {
+		if it.media != nil {
+			out = append(out, strconv.FormatInt(it.media.ID, 10))
+		}
+	}
+	return out
+}
+
 const (
 	similarRowHead = iota
 	similarRowTiles
@@ -56,9 +66,7 @@ const (
 	similarRowFoot
 )
 
-func (a *app) similarRows(p *similarPage, cols int) []similarRow {
-	step := p.step()
-	shown, _ := similarFiltered(a.similarItems(step), step)
+func (p *similarPage) rows(shown []similarItem, cols int) []similarRow {
 	out := []similarRow{{key: "head", kind: similarRowHead}}
 	split := slices.IndexFunc(shown, func(it similarItem) bool { return it.series })
 	if split < 0 {
@@ -66,8 +74,9 @@ func (a *app) similarRows(p *similarPage, cols int) []similarRow {
 	}
 	tiles := func(key string, items []similarItem) {
 		for i := 0; i < len(items); i += cols {
-			r := similarRow{key: key + strconv.Itoa(i/cols), kind: similarRowTiles, cols: cols}
+			r := similarRow{kind: similarRowTiles, cols: cols}
 			copy(r.items[:cols], items[i:])
+			r.key = key + p.place.key(r.ids())
 			out = append(out, r)
 		}
 	}
@@ -87,9 +96,22 @@ func (a *app) similarView() {
 	}
 	c := ui.Current()
 	size := c.Size()
+	room, rowW, colCount := a.similarGrid(size)
+	cells, deal := glides[int64]{}, a.newSimilarDeal(c)
+	var last []similarRow
 	rows := ui.NewMemoFunc(func() []similarRow {
 		epoch.Get()
-		return a.similarRows(p, a.similarCols(size.Get().Width))
+		step, cols := p.step(), colCount(room())
+		shown, _ := similarFiltered(a.similarItems(step), step)
+		deal.deal(cols)
+		deal.show(shown)
+		var top []string
+		if i := p.list.top(); i >= 0 && i < len(last) {
+			top = last[i].ids()
+		}
+		p.place.hold(cols, top)
+		last = p.rows(shown, cols)
+		return last
 	}, slices.Equal)
 	ui.Box().Style(style.Grow(1)).Children(func() {
 		list := ui.List(rows.Get, func(r similarRow) string { return r.key }, func(r similarRow, _ ui.ListRow) {
@@ -102,12 +124,12 @@ func (a *app) similarView() {
 			case similarRowHead:
 				ui.Column().Style(pad(shelfTop, 16), style.Gap(14)).Children(func() { a.similarHead(p) })
 			case similarRowTiles:
-				ui.Row().Style(pad(0, 16), style.Gap(similarGapX), style.Align(style.Start)).Children(func() {
+				a.pageRow(rowW, similarGapX, 16, func() {
 					for _, it := range r.items[:r.cols] {
 						if it.media == nil {
 							ui.Box().Style(style.Grow(1), style.Basis(0))
 						} else {
-							a.similarTile(p, it)
+							cells.glide(deal.moving(), a.dealMotion(), it.media.ID, a.similarTile(p, it))
 						}
 					}
 				})
@@ -128,6 +150,44 @@ func (a *app) similarView() {
 		list.TrackScroll(p.list.state())
 		p.list.bind(func(i int, al style.Alignment) { list.ScrollTo(i, al) }, func() (int, int) { return list.Visible() })
 	})
+}
+
+// similarGrid is the room of the covers with the sidebar at rest, the width of their rows on the way there, and the number
+// of columns for a room.
+func (a *app) similarGrid(size ui.Reader[ui.Size]) (room, row func() float32, cols func(float32) int) {
+	room = ui.NewMemo(live(func() float32 {
+		w := size.Get().Width
+		return max(a.pageRoom(w)+shelfRight-similarRoom(w), 0)
+	})).Get
+	cols = func(w float32) int { return similarCols(size.Get().Width, w) }
+	return room, a.rowRoom(room, cols), cols
+}
+
+// similarDeal also notes when other works show, so that the covers which stay glide to their new places and the rest fade in.
+type similarDeal struct {
+	*gridDeal
+	seen  bool
+	shown []int64
+	since time.Time
+}
+
+func (a *app) newSimilarDeal(c *ui.Context) *similarDeal {
+	return &similarDeal{gridDeal: a.newGridDeal(c)}
+}
+
+func (d *similarDeal) show(items []similarItem) {
+	ids := make([]int64, len(items))
+	for i, it := range items {
+		ids[i] = it.media.ID
+	}
+	if d.seen && !slices.Equal(ids, d.shown) {
+		d.since = d.now()
+	}
+	d.seen, d.shown = true, ids
+}
+
+func (d *similarDeal) moving() bool {
+	return d.a.sideMoving() || d.gridDeal.moving() || !d.a.reduceMotion && !d.since.IsZero() && d.now().Sub(d.since) < dealGlide.Duration
 }
 
 func (a *app) similarHead(p *similarPage) {
@@ -392,14 +452,19 @@ func (a *app) similarSkeleton(m locales.Messages) {
 		spinner().Style(style.Width(14), style.Height(14))
 		ui.Text(m.SimilarLoading()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted))
 	})
-	ui.DynamicOn(func() int { return a.similarCols(size.Get().Width) }, func(cols int) {
-		for range 2 {
-			ui.Row().AccessHidden(true).Style(style.Width(style.Fill), style.Gap(similarGapX)).Children(func() {
-				for range cols {
-					ui.Column().Style(style.Grow(1), style.Basis(0), style.Gap(8)).Children(func() {
+	room, rowW, colCount := a.similarGrid(size)
+	cells, deal := glides[int]{}, a.newGridDeal(ui.Current())
+	ui.DynamicOn(func() int { return colCount(room()) }, func(cols int) {
+		deal.deal(cols)
+		for row := range 2 {
+			ui.Row().AccessHidden(true).Style(style.Width(rowW), style.NoShrink(true), style.Gap(similarGapX)).Children(func() {
+				for i := range cols {
+					cell := ui.Column().Style(style.Grow(1), style.Basis(0), style.Gap(8))
+					cell.Children(func() {
 						ui.Box().Style(style.AspectRatio(3.0/4), style.Radius(coverR), style.Background(style.Palette.Surface))
 						ui.Box().Style(style.Height(14), style.Width(style.Percent(70)), style.Radius(miniR), style.Background(style.Palette.Surface))
 					})
+					cells.addDealt(a, deal, row*cols+i, cell)
 				}
 			})
 		}
@@ -450,7 +515,7 @@ func (a *app) similarBlur(media *anilist.Media, lib *manga) *ui.Animated {
 	return k
 }
 
-func (a *app) similarTile(p *similarPage, it similarItem) {
+func (a *app) similarTile(p *similarPage, it similarItem) ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	title := live(func() string { return a.similarTitle(c.Locale(), it.media) })
@@ -507,6 +572,7 @@ func (a *app) similarTile(p *similarPage, it similarItem) {
 			}
 		})
 	})
+	return card
 }
 
 // similarBar draws what floats over the page: the way back, the island, and the preview of the selected work.
@@ -542,6 +608,14 @@ func (a *app) similarBar() {
 		islandBackToTop(func() { p.bar.scrollTop(&p.list) })
 	})
 	size := c.Size()
+	// The preview itself fades in when it takes over an empty place or the other form. Between works only its content does.
+	const (
+		previewUnknown = iota
+		previewNone
+		previewPane
+		previewDock
+	)
+	was := previewUnknown
 	type preview struct {
 		step *similarStep
 		it   similarItem
@@ -555,13 +629,19 @@ func (a *app) similarBar() {
 		wide := size.Get().Width >= similarPaneFrom
 		return preview{step, it, wide, !wide && it.media != nil && it.lib == nil && p.hunts[it.media.ID] != nil}
 	}), func(v preview) {
+		now := previewNone
+		var pane ui.Element
 		switch {
 		case v.it.media == nil:
 		case v.wide:
-			a.similarPane(p, v.step, v.it)
+			now, pane = previewPane, a.similarPane(p, v.step, v.it)
 		default:
-			a.similarDock(p, v.step, v.it, v.hunt)
+			now, pane = previewDock, a.similarDock(p, v.step, v.it, v.hunt)
 		}
+		if now != previewNone && was != previewUnknown && was != now {
+			pane.Style(fadeEnter(similarSwap))
+		}
+		was = now
 	})
 }
 

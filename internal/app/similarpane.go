@@ -11,7 +11,7 @@ import (
 )
 
 // similarPane previews the selected work beside the covers.
-func (a *app) similarPane(p *similarPage, step *similarStep, it similarItem) {
+func (a *app) similarPane(p *similarPage, step *similarStep, it similarItem) ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	pane := ui.Column().Key("similar-pane").Role(ui.RoleComplementary).Label(m.SimilarPreview()).Style(
@@ -34,10 +34,11 @@ func (a *app) similarPane(p *similarPage, step *similarStep, it similarItem) {
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() { a.similarActions(p, step, it, true) })
 		})
 	})
+	return pane
 }
 
 // similarDock is the preview along the bottom of a window too narrow for the pane.
-func (a *app) similarDock(p *similarPage, step *similarStep, it similarItem, hunting bool) {
+func (a *app) similarDock(p *similarPage, step *similarStep, it similarItem, hunting bool) ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	h := float32(similarDockH)
@@ -65,6 +66,7 @@ func (a *app) similarDock(p *similarPage, step *similarStep, it similarItem, hun
 			})
 		})
 	})
+	return dock
 }
 
 func (a *app) similarFacts(media *anilist.Media, lines int) {

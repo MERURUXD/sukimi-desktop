@@ -115,62 +115,47 @@ const trackingLookupConcurrency = 6
 
 // boundOf batches tracking lookups and adds bound IDs to bound, returning previously unseen IDs in response order.
 func (s *Session) boundOf(ctx context.Context, manga []int, bound map[int]bool) ([]int, error) {
-	if len(manga) == 0 {
-		return nil, nil
-	}
-	// Batch manga IDs by encoded query length so a full library stays within server and reverse proxy request limits.
-	var first []int
-	var chunks [][]int
-	for chunk := range queryBatches("manga", manga, strconv.Itoa) {
-		if first == nil {
-			first = chunk
-			continue
-		}
-		if chunks == nil {
-			chunks = [][]int{first, chunk}
-			continue
-		}
-		chunks = append(chunks, chunk)
-	}
-	if first == nil {
-		return nil, nil
-	}
-	if chunks == nil {
-		got, err := call(ctx, s, func(c *client.Client) ([]api.Track, error) { return c.Tracks(ctx, ids64(first)...) })
-		if err != nil {
-			return nil, err
-		}
-		var out []int
-		for _, t := range got {
-			if id := int(t.MangaID); !bound[id] {
-				bound[id] = true
-				out = append(out, id)
-			}
-		}
-		return out, nil
-	}
-
-	results := make([][]api.Track, len(chunks))
-	if err := runBounded(ctx, len(chunks), trackingLookupConcurrency, func(reqCtx context.Context, i int) error {
-		got, err := call(reqCtx, s, func(c *client.Client) ([]api.Track, error) { return c.Tracks(reqCtx, ids64(chunks[i])...) })
-		if err != nil {
-			return err
-		}
-		results[i] = got
-		return nil
-	}); err != nil {
+	got, err := s.tracksOf(ctx, manga)
+	if err != nil {
 		return nil, err
 	}
 	var out []int
-	for _, got := range results {
-		for _, t := range got {
-			if id := int(t.MangaID); !bound[id] {
-				bound[id] = true
-				out = append(out, id)
-			}
+	for _, t := range got {
+		if id := int(t.MangaID); !bound[id] {
+			bound[id] = true
+			out = append(out, id)
 		}
 	}
 	return out, nil
+}
+
+func (s *Session) TracksOf(ctx context.Context, manga []int) ([]backend.Track, error) {
+	got, err := s.tracksOf(ctx, manga)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]backend.Track, len(got))
+	for i, t := range got {
+		out[i] = trackOf(t)
+	}
+	return out, nil
+}
+
+// tracksOf batches manga IDs by encoded query length so a full library stays within server and reverse proxy request limits.
+func (s *Session) tracksOf(ctx context.Context, manga []int) ([]api.Track, error) {
+	if len(manga) == 0 {
+		return nil, nil // Shiki would list all bindings.
+	}
+	chunks := slices.Collect(queryBatches("manga", manga, strconv.Itoa))
+	results := make([][]api.Track, len(chunks))
+	if err := runBounded(ctx, len(chunks), trackingLookupConcurrency, func(reqCtx context.Context, i int) error {
+		got, err := call(reqCtx, s, func(c *client.Client) ([]api.Track, error) { return c.Tracks(reqCtx, ids64(chunks[i])...) })
+		results[i] = got
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	return slices.Concat(results...), nil
 }
 
 // Below workLookupLibraryMin, individual lookups cost less because the library work list includes card summaries.

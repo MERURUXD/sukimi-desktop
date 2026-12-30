@@ -107,6 +107,24 @@ func (s *Session) TrackedMangas(ctx context.Context, manga []int) ([]int, error)
 	return out, nil
 }
 
+func (s *Session) TracksOf(ctx context.Context, manga []int) ([]backend.Track, error) {
+	if len(manga) == 0 {
+		return nil, nil
+	}
+	r, err := MangasTracks(ctx, strict{s}, manga)
+	if err != nil {
+		return nil, err
+	}
+	if r.TrackRecords.Nodes == nil {
+		return nil, backend.ErrIncomplete
+	}
+	out := make([]backend.Track, 0, len(r.TrackRecords.Nodes))
+	for _, n := range r.TrackRecords.Nodes {
+		out = append(out, backend.Track{ID: n.Id, MangaID: n.MangaId, TrackerID: n.TrackerId, RemoteID: n.RemoteId, Title: n.Title})
+	}
+	return out, nil
+}
+
 func (s *Session) SearchTracker(ctx context.Context, tracker int, query string) ([]backend.TrackSearchResult, error) {
 	return searchTracker(ctx, strict{s}, tracker, query)
 }

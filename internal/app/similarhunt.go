@@ -130,7 +130,7 @@ func (a *app) startSimilarHunt(p *similarPage, m *anilist.Media, custom string, 
 	// Chinese sources need the Chinese title, which the page only looks up for a Chinese interface.
 	var names *bangumi.Store
 	run := a.later
-	if h.custom == "" && data.names[m.ID] == "" && m.Native != "" {
+	if h.custom == "" && data.subjects[m.ID].name == "" && m.Native != "" {
 		if store, err := a.publicBangumiStore(); err == nil {
 			names, run = store, a.bangumiLater
 		}
@@ -138,12 +138,13 @@ func (a *app) startSimilarHunt(p *similarPage, m *anilist.Media, custom string, 
 	run(func() func() {
 		r, err := sess.Sources(ctx)
 		var hits []*searchHit
-		var lang, name string
+		var lang string
+		var subject similarSubject
 		if err == nil {
 			hits, lang = similarHuntTargets(sourcesOf(r), near, all)
 			if names != nil && slices.ContainsFunc(hits, func(hit *searchHit) bool { return langGroup(hit.src.lang) == "zh" }) {
 				nameCtx, cancel := context.WithTimeout(ctx, originalLookupTimeout)
-				name, _ = chineseName(nameCtx, names, media.Native) // Other titles are left to search for.
+				subject, _ = bangumiSubject(nameCtx, names, media.Native) // Other titles are left to search for.
 				cancel()
 			}
 		}
@@ -155,7 +156,7 @@ func (a *app) startSimilarHunt(p *similarPage, m *anilist.Media, custom string, 
 				h.srcState = loadState{err: func(m locales.Messages) string { return m.MigrationSourcesLoadFailed(errorDetail(m, err)) }}
 				return
 			}
-			data.setName(p, media.ID, name)
+			data.setSubject(p, media.ID, subject)
 			h.srcState = loadState{loaded: true}
 			h.hits, h.lang = hits, lang
 			for _, hit := range h.hits {
