@@ -291,11 +291,16 @@ func measureStrips(a, b edgeStrip) stripMetric {
 	}
 
 	// Fine-scale 1px gradient ratio rejects decorative filigree frames that look similar only at coarse scale.
+	// Requiring minimum edge-ink coverage and two-sided overlap prevents sparse JPEG ringing along
+	// a white margin gap from passing the fine check.
 	h := min(a.h, b.h)
+	fineSamples := (h - 8 + 1) / 2
+	minFineActive := max(8, fineSamples/30)
 	bestFine := math.Inf(1)
+	var bestFineActive, bestFineBoth int
 	for fdy := -2; fdy <= 2; fdy++ {
 		var fs, fi float64
-		fc := 0
+		fc, fBoth := 0, 0
 		for y := 4; y < h-4; y += 2 {
 			y2 := y + fdy
 			al, bl := float64(a.luma0[y]), float64(b.luma0[y2])
@@ -303,17 +308,28 @@ func measureStrips(a, b edgeStrip) stripMetric {
 				fs += math.Abs(al - bl)
 				fi += 0.5 * (math.Abs(al-float64(a.luma1[y])) + math.Abs(bl-float64(b.luma1[y2])))
 				fc++
+				if edgeInkNear(a, y) && edgeInkNear(b, y2) {
+					fBoth++
+				}
 			}
 		}
-		if fc > 0 {
+		if fc >= minFineActive {
 			if r := (fs / float64(fc)) / (fi/float64(fc) + 4.0); r < bestFine {
 				bestFine = r
+				bestFineActive = fc
+				bestFineBoth = fBoth
 			}
 		}
 	}
 	m.gRat = bestFine
+	fineActiveFrac := float64(bestFineActive) / float64(fineSamples)
+	var fineOverlap float64
+	if bestFineActive > 0 {
+		fineOverlap = float64(bestFineBoth) / float64(bestFineActive)
+	}
 
-	if m.mRat < 1.20 && m.gRat < 1.45 && m.overlap >= 0.55 {
+	if m.mRat < 1.20 && m.gRat < 1.45 && m.overlap >= 0.55 &&
+		fineActiveFrac >= m.bothInkFrac*0.35 && fineOverlap >= 0.50 {
 		sCoarse := max(0.0, 1.25-m.mRat)
 		sFine := max(0.0, 1.45-m.gRat)
 		inkWeight := min(1.0, m.inkFrac/0.18)
@@ -321,6 +337,17 @@ func measureStrips(a, b edgeStrip) stripMetric {
 		m.contScore = (0.6*sCoarse + 0.4*sFine) * m.overlap * inkWeight * corrBonus
 	}
 	return m
+}
+
+// edgeInkNear checks the outermost 2px columns within ±2px vertically so binary halftone dots
+// that skip a single 1px column still count as overlapping, while ≥2px white margins do not.
+func edgeInkNear(s edgeStrip, y int) bool {
+	for dy := -2; dy <= 2; dy++ {
+		if float64(s.luma0[y+dy]) < fineCutoff || float64(s.luma1[y+dy]) < fineCutoff {
+			return true
+		}
+	}
+	return false
 }
 
 func selfSymmetry(e *Edges) float64 {

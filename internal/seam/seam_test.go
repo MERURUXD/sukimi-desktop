@@ -1,8 +1,10 @@
 package seam
 
 import (
+	"bytes"
 	"image"
 	"image/color"
+	"image/jpeg"
 	"math"
 	"testing"
 )
@@ -174,6 +176,107 @@ func TestCompareRejectsBlankAndWidePages(t *testing.T) {
 	wide := image.NewRGBA(image.Rect(0, 0, 400, 300))
 	if res := Compare(Extract(wide), Extract(wide), true); res.Match {
 		t.Errorf("already-wide pages should not match: %+v", res)
+	}
+}
+
+func jpegRoundtrip(t *testing.T, img image.Image, q int) image.Image {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: q}); err != nil {
+		t.Fatalf("jpeg encode: %v", err)
+	}
+	out, _, err := image.Decode(&buf)
+	if err != nil {
+		t.Fatalf("jpeg decode: %v", err)
+	}
+	return out
+}
+
+func TestCompareRejectsWhiteGapBetweenBleedPages(t *testing.T) {
+	const w, h = 240, 360
+	makeBleedWithMargins := func(m1, m2 int) (*image.RGBA, *image.RGBA) {
+		p1 := image.NewRGBA(image.Rect(0, 0, w, h))
+		p2 := image.NewRGBA(image.Rect(0, 0, w, h))
+		for y := range h {
+			for x := range w {
+				// RTL: p1.Left (x < m1) and p2.Right (w-1-x < m2) are white inner margins;
+				// unrelated full-bleed artwork starts immediately behind the margins.
+				if y < h*6/10 && x >= m1 {
+					v := clampU8(80 + 50*math.Sin(float64(y)/11.0))
+					p1.SetRGBA(x, y, color.RGBA{v, v, v, 255})
+				} else {
+					p1.SetRGBA(x, y, color.RGBA{255, 255, 255, 255})
+				}
+				if y < h*6/10 && (w-1-x) >= m2 {
+					v := clampU8(90 + 40*math.Cos(float64(y)/17.0))
+					p2.SetRGBA(x, y, color.RGBA{v, v, v, 255})
+				} else {
+					p2.SetRGBA(x, y, color.RGBA{255, 255, 255, 255})
+				}
+			}
+		}
+		return p1, p2
+	}
+
+	t.Run("3px_4px_gap_with_sparse_ringing", func(t *testing.T) {
+		p1, p2 := makeBleedWithMargins(3, 4)
+		// Sparse JPEG-like ringing pixels (~234 luma) on the otherwise white outermost edge.
+		for y := 24; y < 200; y += 22 {
+			p1.SetRGBA(0, y, color.RGBA{234, 234, 234, 255})
+			p2.SetRGBA(w-1, y+1, color.RGBA{235, 235, 235, 255})
+		}
+		res := Compare(Extract(p1), Extract(p2), true)
+		if res.Match {
+			t.Fatalf("3+4px white-gap pages with sparse ringing should be rejected: %+v", res)
+		}
+	})
+
+	for _, tc := range []struct {
+		name   string
+		m1, m2 int
+		jpegQ  int
+	}{
+		{"1px_1px_lossless", 1, 1, 0},
+		{"1px_1px_jpeg75", 1, 1, 75},
+		{"2px_2px_lossless", 2, 2, 0},
+		{"2px_2px_jpeg75", 2, 2, 75},
+		{"0px_3px_asymmetric_lossless", 0, 3, 0},
+		{"0px_3px_asymmetric_jpeg75", 0, 3, 75},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p1, p2 := makeBleedWithMargins(tc.m1, tc.m2)
+			var i1, i2 image.Image = p1, p2
+			if tc.jpegQ > 0 {
+				i1 = jpegRoundtrip(t, p1, tc.jpegQ)
+				i2 = jpegRoundtrip(t, p2, tc.jpegQ)
+			}
+			res := Compare(Extract(i1), Extract(i2), true)
+			if res.Match {
+				t.Fatalf("%s white-gap pages should be rejected: %+v", tc.name, res)
+			}
+		})
+	}
+}
+
+func TestCompareMatchesBinary45DegHalftoneSpread(t *testing.T) {
+	// Binary 45-degree dot screen whose dots skip a single 1px column at the seam,
+	// with vertical shading bands (and asymmetric outer edges) like a real manga spread.
+	paint := func(x, y int) color.RGBA {
+		if x < 40 {
+			return color.RGBA{40, 40, 40, 255}
+		}
+		if (y/40)%2 == 1 {
+			return color.RGBA{255, 255, 255, 255}
+		}
+		if (x+y)%4 == 0 && (x-y+1000)%4 == 0 {
+			return color.RGBA{0, 0, 0, 255}
+		}
+		return color.RGBA{255, 255, 255, 255}
+	}
+	first, second := splitSpread(240, 360, 2, paint, true)
+	res := Compare(Extract(first), Extract(second), true)
+	if !res.Match {
+		t.Fatalf("binary 45-degree halftone spread should match: %+v", res)
 	}
 }
 
