@@ -262,44 +262,61 @@ func (a *app) pickButton(key, label, shown string, off bool, items []menuChoice)
 	return a.pickButtonAt(key, label, shown, off, style.AnchorTopEnd, items)
 }
 
+func pickButtonFace(b ui.Element) uiTokens {
+	tk := kitTokens()
+	prefs := kitPrefs()
+	bg := tk.SurfaceSubtle
+	hover := bg.Mix(tk.SurfaceSelected, 0.65)
+	if !prefs.ReduceMotion {
+		b.Style(ui.Animate(&kitColorTransition))
+	}
+	stateFill(b, bg, hover, hover.Mix(tk.SurfacePressed, 0.8))
+	b.Style(style.TextColor(tk.Ink))
+	if tk.HighContrast {
+		b.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
+	}
+	pressSqueeze(b, prefs.ReduceMotion, 0.02)
+	return tk
+}
+
 // at selects the trigger corner: menus in the right column open to the left, and menus for left-aligned fields open to the right.
 func (a *app) pickButtonAt(key, label, shown string, off bool, at style.Anchor, items []menuChoice) ui.Element {
 	c := ui.Current()
-	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	hov := ui.NewSignal(false)
 	var hovBool bool
-	b := glassButton(ui.ButtonBase().Key(key).Label(m.SettingsPickerAria(label, shown)).Disabled(off).Style(
+	b := ui.ButtonBase().Key(key).Label(m.SettingsPickerAria(label, shown)).Disabled(off).Style(
 		style.Height(32), style.MaxWidth(240), style.Padding(0, 12, 0, 14), style.Gap(6),
 		style.Radius(16), style.NoShrink(true), style.Align(style.Center),
 		style.Disabled(style.Opacity(0.45)),
-	), t, false)
+	)
+	tk := pickButtonFace(b)
 	b.OnHover(func(in bool) { hovBool = in; hov.Set(in) })
 	b.Children(func() {
-		ui.Text(shown).Style(style.FontSize(fontBody), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
-		animIcon(iconChevronsUpDown, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6, Disabled: off})
+		ui.Text(shown).Style(style.FontSize(fontBody), style.TextColor(tk.Ink), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+		animIcon(iconChevronsUpDown, 14, iconAnimOpts{Hovered: hov.Get, Color: tk.Ink, Opacity: 0.6, Disabled: off})
 	})
 	glyph := func() {
 		ui.Row().Style(style.Width(glyphWidth(b)), style.Padding(0, 12, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {
-			ui.Text(shown).Style(style.FontSize(fontBody), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+			ui.Text(shown).Style(style.FontSize(fontBody), style.TextColor(tk.Ink), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 			ui.Icon(iconChevronsUpDown).Style(style.Width(14), style.Height(14), style.Opacity(0.6), style.NoShrink(true))
 		})
 	}
-	a.choiceMenu(key, b, at, label, popSource{glass: true, hovered: &hovBool, glyph: glyph}, items)
+	a.choiceMenu(key, b, at, label, popSource{glass: false, tint: tk.SurfaceSubtle, hovered: &hovBool, glyph: glyph}, items)
 	return b
 }
 
 func (a *app) pickButtonAtLive(key, label string, shown func() string, off func() bool, at style.Anchor, items func() []menuChoice) ui.Element {
 	c := ui.Current()
-	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	hov := ui.NewSignal(false)
 	var hovBool bool
-	b := glassButton(ui.ButtonBase().Key(key).Label(func() string { return m.SettingsPickerAria(label, shown()) }).Style(
+	b := ui.ButtonBase().Key(key).Label(func() string { return m.SettingsPickerAria(label, shown()) }).Style(
 		style.Height(32), style.MaxWidth(240), style.Padding(0, 12, 0, 14), style.Gap(6),
 		style.Radius(16), style.NoShrink(true), style.Align(style.Center),
 		style.Disabled(style.Opacity(0.45)),
-	), t, false)
+	)
+	tk := pickButtonFace(b)
 	disabledNow := false
 	if off != nil {
 		b.Disabled(off)
@@ -307,16 +324,16 @@ func (a *app) pickButtonAtLive(key, label string, shown func() string, off func(
 	}
 	b.OnHover(func(in bool) { hovBool = in; hov.Set(in) })
 	b.Children(func() {
-		ui.Text(shown).Style(style.FontSize(fontBody), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
-		animIcon(iconChevronsUpDown, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6, Disabled: disabledNow})
+		ui.Text(shown).Style(style.FontSize(fontBody), style.TextColor(tk.Ink), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+		animIcon(iconChevronsUpDown, 14, iconAnimOpts{Hovered: hov.Get, Color: tk.Ink, Opacity: 0.6, Disabled: disabledNow})
 	})
 	glyph := func() {
 		ui.Row().Style(style.Width(glyphWidth(b)), style.Padding(0, 12, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {
-			ui.Text(shown()).Style(style.FontSize(fontBody), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+			ui.Text(shown()).Style(style.FontSize(fontBody), style.TextColor(tk.Ink), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 			ui.Icon(iconChevronsUpDown).Style(style.Width(14), style.Height(14), style.Opacity(0.6), style.NoShrink(true))
 		})
 	}
-	a.choiceMenuLive(key, b, at, label, popSource{glass: true, hovered: &hovBool, glyph: glyph}, items)
+	a.choiceMenuLive(key, b, at, label, popSource{glass: false, tint: tk.SurfaceSubtle, hovered: &hovBool, glyph: glyph}, items)
 	return b
 }
 

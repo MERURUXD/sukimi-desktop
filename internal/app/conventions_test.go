@@ -347,6 +347,70 @@ func TestSettingsCardsAvoidGlassButtons(t *testing.T) {
 	}
 }
 
+// Glass panels and form sheets are already the single glass layer, so buttons inside them must not add another glass layer.
+// Use quietButton, textButton, sheetIconButton, or kitButton with a non-glass variant, and panelFailBlock for failures.
+// See design/foundations.md.
+func TestGlassPanelsAvoidGlassButtons(t *testing.T) {
+	excluded := func(name string) bool {
+		switch name {
+		case "chrome.go", "popmorph.go", "sheetskeleton.go", "kit_surfaces.go", "lab.go":
+			return true
+		}
+		return strings.HasPrefix(name, "lab_")
+	}
+
+	panelFiles := map[string]bool{
+		"readerpanel.go": true,
+		"readerscope.go": true,
+	}
+	eachCall(t, false, func(pos token.Position, _ string, call *ast.CallExpr) {
+		name := filepath.Base(pos.Filename)
+		if excluded(name) {
+			return
+		}
+		if id, ok := call.Fun.(*ast.Ident); ok && (id.Name == "panelGlass" || id.Name == "formGlass") {
+			panelFiles[name] = true
+		}
+	})
+
+	seen := 0
+	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
+		file := filepath.Base(pos.Filename)
+		inScope := panelFiles[file] ||
+			(file == "tags.go" && fnName == "tagSheet") ||
+			(file == "settings_controls.go" && (fnName == "pickButton" || fnName == "pickButtonAt" || fnName == "pickButtonAtLive"))
+		if !inScope {
+			return
+		}
+		seen++
+		id, ok := call.Fun.(*ast.Ident)
+		if !ok {
+			return
+		}
+		switch id.Name {
+		case "glassButton", "softButton", "softButtonLive", "iconPill", "failBlock", "failBlockCentered":
+			t.Errorf("%s: %s puts a glass button inside a glass panel (%s)", pos, id.Name, fnName)
+		case "kitButton", "kitIconButton":
+			opts, ok := call.Args[len(call.Args)-1].(*ast.CompositeLit)
+			if !ok {
+				return
+			}
+			variant := "btnGlass" // The zero value.
+			for _, e := range opts.Elts {
+				if kv, ok := e.(*ast.KeyValueExpr); ok && kv.Key.(*ast.Ident).Name == "Variant" {
+					variant = types.ExprString(kv.Value)
+				}
+			}
+			if variant == "btnGlass" {
+				t.Errorf("%s: %s puts a glass button inside a glass panel (%s)", pos, id.Name, fnName)
+			}
+		}
+	})
+	if seen == 0 {
+		t.Fatal("no glass panel code was checked")
+	}
+}
+
 // Use toggle for switches. ui.Switch hardcodes a white thumb, which blends into the near-white active accent in dark mode.
 // Use settings_kit.go primitives for settings groups, errors, and loading: settingsSection, settingsProblem, and settingsLoading.
 // This keeps the same state looking consistent across settings panes. See design/settings.md.

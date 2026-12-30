@@ -71,6 +71,7 @@ func TestLoadStateErrorAlertsAndFocus(t *testing.T) {
 	}{
 		{"failBlock", "虚构载入失败", func(msg string) { failBlock(msg, func() {}) }},
 		{"failBlockCentered", "虚构居中失败", func(msg string) { failBlockCentered(msg, func() {}) }},
+		{"panelFailBlock", "虚构面板失败", func(msg string) { panelFailBlock(msg, func() {}) }},
 		{"pageProblem", "虚构刷新失败", func(msg string) { pageProblem(msg, func() {}) }},
 		{"problemLine", "虚构行内失败", func(msg string) { problemLine(msg, func() {}) }},
 		{"cardProblem", "虚构卡片失败", func(msg string) {
