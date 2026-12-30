@@ -45,7 +45,7 @@ func (a *app) endLibraryWrite() {
 	}
 	if a.quitting == quitFlushing {
 		// Check once the current callback is done, as it may start follow-up writes such as tracking sync.
-		a.later(func() func() { return a.finishTrackingQuit })
+		a.later(func() func() { return a.settleQuit })
 	}
 	if !a.libraryPending && !a.shelfWrites.awaitingLibrary() {
 		return

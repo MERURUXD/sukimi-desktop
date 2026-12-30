@@ -453,7 +453,7 @@ func TestStopAppAndQuitDrainBackgroundImageCacheWork(t *testing.T) {
 			t.Fatalf("hidden=%d quits=%d, want 1, 0", f.hidden, f.quits)
 		}
 
-		// Releasing the lock lets finishWork drop active to 0 and post finishImageCacheQuit -> finishQuit.
+		// Releasing the lock lets finishWork drop active to 0 and post settleQuit -> finishQuit.
 		unlock()
 		h.until("quit after imageCache trim completes", func() bool {
 			return f.quits == 1 && h.a.quitting == quitDone

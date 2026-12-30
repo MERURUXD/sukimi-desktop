@@ -59,6 +59,7 @@ type app struct {
 	fpsHUD        bool // SUKIMI_FPS: show the frame rate overlay (fpsmeter.go)
 	quitting      quitState
 	quitWaiting   atomic.Bool
+	quitDeadline  bool // A timer is running that ends the wait for ordinary writes.
 	atLogin       bool
 
 	screen screen
@@ -374,7 +375,7 @@ func newApp(cfg *config, keys backend.Keyring, post func(func())) *app {
 	if post != nil {
 		a.pageCache.setOnIdle(func() {
 			if a.quitWaiting.Load() {
-				a.post(a.finishImageCacheQuit)
+				a.post(a.settleQuit)
 			}
 		})
 	}
@@ -557,6 +558,10 @@ func (a *app) resetSession() {
 	// and useAccount check ownership before reusing it. Queued work is discarded.
 	if a.off != nil {
 		a.off = &offlineState{store: a.off.store}
+	}
+	// later drops the callbacks of work this reset abandoned, including those that would have resumed a waiting quit.
+	if a.quitting == quitFlushing {
+		a.post(a.settleQuit)
 	}
 }
 

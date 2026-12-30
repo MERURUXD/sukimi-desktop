@@ -201,7 +201,7 @@ func (a *app) writeWork(d *detail, write workWrite) {
 		err := write(ctx, works)
 		return func() {
 			a.workWrites--
-			defer a.finishTrackingQuit()
+			defer a.settleQuit()
 			a.reloadPersonalMembership()
 			a.loadLibrary()
 			w.writing = false

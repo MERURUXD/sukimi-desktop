@@ -280,7 +280,7 @@ func (a *app) syncTrackProgressMany(ids []int) {
 					a.enqueueTrack(id, trackCommand{kind: trackPush})
 				}
 			}
-			a.finishTrackingQuit()
+			a.settleQuit()
 		}
 	})
 }
@@ -298,14 +298,4 @@ func (a *app) trackingPending() bool {
 		}
 	}
 	return false
-}
-
-func (a *app) quitPending() bool {
-	return a.writesPending() || a.trackingPending() || a.migrationActive() || a.libraryWriting || a.workWrites > 0 || a.offlineMoving || a.offlineCleaning || a.metaWrites.busy() || a.tagBusy || len(a.tagQueue) > 0 || a.marks.personal.writing > 0 || a.shelfWrites.unsent() || a.widgetsPending() || a.reading.sending || a.cacheJobsActive() || a.updateBusy() || a.pageCache.activeWork()
-}
-
-func (a *app) finishTrackingQuit() {
-	if a.quitting == quitFlushing && !a.quitPending() {
-		a.finishQuit()
-	}
 }

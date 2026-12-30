@@ -206,9 +206,7 @@ func (a *app) progress() *progress.Syncer {
 				if a.syncer != nil {
 					a.syncer.Flush()
 				}
-				if !a.quitPending() {
-					a.finishQuit()
-				}
+				a.settleQuit()
 			}
 		},
 	}
@@ -396,9 +394,7 @@ func (a *app) resendProgress(again bool) {
 				sync.Set(w)
 			}
 			sync.Flush()
-			if a.quitting == quitFlushing && !a.quitPending() {
-				a.finishQuit()
-			}
+			a.settleQuit()
 		}
 	})
 }
@@ -415,9 +411,7 @@ func (a *app) resumeDeferredResend() {
 		return
 	}
 	a.resendProgress(again)
-	if a.quitting == quitFlushing && !a.quitPending() {
-		a.finishQuit()
-	}
+	a.settleQuit()
 }
 
 type progressManga struct {

@@ -367,7 +367,7 @@ func (a *app) recheckShelfTargets() {
 	}
 	q.rev++
 	failShelves(moved, errShelfWorkChanged)
-	a.finishTrackingQuit()
+	a.settleQuit()
 }
 
 // moveShelfWrites hands the queued entries of a migrated manga to the entry that
@@ -532,7 +532,7 @@ func (a *app) finishShelfWrite(lane shelfLane, keys []shelfWriteKey, on, current
 	}
 	failShelves(broken, err)
 	a.runShelfWrites()
-	a.finishTrackingQuit()
+	a.settleQuit()
 }
 
 // shelfStoreReloaded drops the entries that fresh reads of their stores now
