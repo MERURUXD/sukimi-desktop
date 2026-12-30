@@ -371,6 +371,17 @@ func TestTrackingConcurrentWorksOfExecutesInParallelAndCapsAt6(t *testing.T) {
 	}
 }
 
+// awaitCanceled waits for one handler to see its request canceled. Waiting for all of them with a WaitGroup would race:
+// a canceled request returns to its caller even before its handler starts, so a handler may start after the call is over.
+func awaitCanceled(t *testing.T, canceled <-chan struct{}, what string) {
+	t.Helper()
+	select {
+	case <-canceled:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("expected at least 1 in-flight %s to be canceled", what)
+	}
+}
+
 func TestTrackingConcurrentFirstErrorCancelsInFlight(t *testing.T) {
 	t.Run("boundOf", func(t *testing.T) {
 		ids := make([]int, 2000)
@@ -379,10 +390,9 @@ func TestTrackingConcurrentFirstErrorCancelsInFlight(t *testing.T) {
 		}
 		var (
 			arrived    atomic.Int32
-			canceled   atomic.Int32
+			canceled   = make(chan struct{}, len(ids))
 			allArrived = make(chan struct{})
 			closeOnce  sync.Once
-			handlerWG  sync.WaitGroup
 		)
 		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/api/v1/info" {
@@ -393,8 +403,6 @@ func TestTrackingConcurrentFirstErrorCancelsInFlight(t *testing.T) {
 				http.NotFound(w, r)
 				return
 			}
-			handlerWG.Add(1)
-			defer handlerWG.Done()
 			seq := arrived.Add(1)
 			if seq >= 2 {
 				closeOnce.Do(func() { close(allArrived) })
@@ -402,7 +410,7 @@ func TestTrackingConcurrentFirstErrorCancelsInFlight(t *testing.T) {
 			select {
 			case <-allArrived:
 			case <-r.Context().Done():
-				canceled.Add(1)
+				canceled <- struct{}{}
 				return
 			}
 			if seq == 1 {
@@ -411,29 +419,25 @@ func TestTrackingConcurrentFirstErrorCancelsInFlight(t *testing.T) {
 				return
 			}
 			<-r.Context().Done()
-			canceled.Add(1)
+			canceled <- struct{}{}
 		})
 		se := sk.NewLocal(handler)
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
 		_, err := se.TrackedMangas(ctx, ids)
-		handlerWG.Wait()
 		if !errors.Is(err, backend.ErrUnavailable) {
 			t.Fatalf("expected ErrUnavailable, got %v", err)
 		}
-		if canceled.Load() < 1 {
-			t.Fatalf("expected at least 1 in-flight boundOf chunk to be canceled, got %d", canceled.Load())
-		}
+		awaitCanceled(t, canceled, "boundOf chunk")
 	})
 
 	t.Run("worksOf", func(t *testing.T) {
 		ids := []int{1, 2, 3, 4}
 		var (
 			arrived    atomic.Int32
-			canceled   atomic.Int32
+			canceled   = make(chan struct{}, len(ids))
 			allArrived = make(chan struct{})
 			closeOnce  sync.Once
-			handlerWG  sync.WaitGroup
 		)
 		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch {
@@ -442,8 +446,6 @@ func TestTrackingConcurrentFirstErrorCancelsInFlight(t *testing.T) {
 			case r.URL.Path == "/api/v1/tracks":
 				writeJSON(w, api.Tracks{})
 			case r.URL.Path == "/api/v1/works":
-				handlerWG.Add(1)
-				defer handlerWG.Done()
 				seq := arrived.Add(1)
 				if seq >= 2 {
 					closeOnce.Do(func() { close(allArrived) })
@@ -451,7 +453,7 @@ func TestTrackingConcurrentFirstErrorCancelsInFlight(t *testing.T) {
 				select {
 				case <-allArrived:
 				case <-r.Context().Done():
-					canceled.Add(1)
+					canceled <- struct{}{}
 					return
 				}
 				if seq == 1 {
@@ -460,7 +462,7 @@ func TestTrackingConcurrentFirstErrorCancelsInFlight(t *testing.T) {
 					return
 				}
 				<-r.Context().Done()
-				canceled.Add(1)
+				canceled <- struct{}{}
 			default:
 				http.NotFound(w, r)
 			}
@@ -469,13 +471,10 @@ func TestTrackingConcurrentFirstErrorCancelsInFlight(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
 		_, err := se.TrackedMangas(ctx, ids)
-		handlerWG.Wait()
 		if !errors.Is(err, backend.ErrUnavailable) {
 			t.Fatalf("expected ErrUnavailable, got %v", err)
 		}
-		if canceled.Load() < 1 {
-			t.Fatalf("expected at least 1 in-flight WorkForManga request to be canceled, got %d", canceled.Load())
-		}
+		awaitCanceled(t, canceled, "WorkForManga request")
 	})
 
 	t.Run("worksOf_ErrNotFound_does_not_cancel", func(t *testing.T) {
