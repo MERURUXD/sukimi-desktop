@@ -545,6 +545,7 @@ func (a *app) resetSession() {
 	a.bookmarks = bookmarkState{}
 	a.resetBookmarkGallery()
 	a.resetBookmarkThumbs()
+	a.resetStorage()
 	a.tagQueue, a.tagBusy, a.tagReconciling, a.tagManage = nil, false, false, tagManage{}
 	a.tagOriginals = nil
 	a.progressChanges = progressChanges{}

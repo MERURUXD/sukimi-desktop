@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -19,12 +20,36 @@ import (
 type storageView struct {
 	usage              map[string]int64
 	scan               uint64
+	scanCancel         context.CancelFunc
+	scanning, rescan   bool
 	checking, clearing bool
+	// walkDir overrides filepath.WalkDir in tests to observe and synchronize in-flight walks.
+	walkDir func(string, fs.WalkDirFunc) error
 }
 
 func storageUsage(path string, skip ...string) int64 {
+	return storageUsageContext(context.Background(), path, skip...)
+}
+
+func storageUsageContext(ctx context.Context, path string, skip ...string) int64 {
+	return storageUsageWalk(ctx, filepath.WalkDir, path, skip...)
+}
+
+func storageUsageWalk(ctx context.Context, walk func(string, fs.WalkDirFunc) error, path string, skip ...string) int64 {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if ctx.Err() != nil {
+		return -1
+	}
+	if walk == nil {
+		walk = filepath.WalkDir
+	}
 	var n int64
-	err := filepath.WalkDir(path, func(name string, d fs.DirEntry, err error) error {
+	err := walk(path, func(name string, d fs.DirEntry, err error) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
@@ -57,41 +82,99 @@ func (a *app) refreshStorageIfShown() {
 	}
 }
 
-func (a *app) scanStorage() {
+func (a *app) cancelStorageScan() {
+	st := &a.storage
+	st.rescan = false
+	if st.scanCancel != nil {
+		st.scanCancel()
+		st.scanCancel = nil
+	}
+}
+
+func (a *app) resetStorage() {
+	a.cancelStorageScan()
 	st := &a.storage
 	st.scan++
-	seq := st.scan
 	st.usage = nil
+	// a.later drops old UI callbacks after resetSession increments a.gen, so clear scanning here to avoid locking out the next session.
+	st.scanning = false
+}
+
+func (a *app) scanStorage() {
+	if a.quitting != quitRunning {
+		a.cancelStorageScan()
+		return
+	}
+	st := &a.storage
+	st.scan++
+	st.usage = nil
+	if st.scanning {
+		st.rescan = true
+		if st.scanCancel != nil {
+			st.scanCancel()
+		}
+		return
+	}
+	seq := st.scan
+	parent := a.sessionCtx
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithCancel(parent)
+	st.scanning = true
+	st.rescan = false
+	st.scanCancel = cancel
+	walk := st.walkDir
 	local, offline, images, ai := a.dial.LocalDir(), a.offlineRoot, a.imageRoot(), a.upscaleCacheRoot()
 	if a.cfg.Server != connect.LocalAddr {
 		local = ""
 	}
 	bookmarks := bookmarkStorage(a.bookmarkMediaRoot())
 	a.later(func() func() {
+		defer cancel()
 		sizes := map[string]int64{}
-		add := func(path string) { sizes[path] = storageUsage(path) }
-		if local != "" {
-			downloads, cache := filepath.Join(local, "downloads"), filepath.Join(local, "cache", "images")
-			sizes[local] = storageUsage(local, downloads, cache)
-			add(downloads)
-			add(cache)
+		add := func(path string, skip ...string) bool {
+			if ctx.Err() != nil {
+				return false
+			}
+			n := storageUsageWalk(ctx, walk, path, skip...)
+			if ctx.Err() != nil {
+				return false
+			}
+			sizes[path] = n
+			return true
 		}
-		if offline != "" {
-			add(filepath.Join(offline, "offline"))
+		ok := true
+		if ok && local != "" {
+			downloads, cache := filepath.Join(local, "downloads"), filepath.Join(local, "cache", "images")
+			ok = add(local, downloads, cache) && add(downloads) && add(cache)
+		}
+		if ok && offline != "" {
+			ok = add(filepath.Join(offline, "offline"))
 		}
 		for _, path := range bookmarks {
-			add(path)
+			if !ok {
+				break
+			}
+			ok = add(path)
 		}
-		if images != "" {
-			add(filepath.Join(images, "covers"))
-			add(filepath.Join(images, "pages"))
+		if ok && images != "" {
+			ok = add(filepath.Join(images, "covers")) && add(filepath.Join(images, "pages"))
 		}
-		if ai != "" {
-			add(filepath.Join(ai, "upscale-cache"))
+		if ok && ai != "" {
+			ok = add(filepath.Join(ai, "upscale-cache"))
 		}
+		ok = ok && ctx.Err() == nil
 		return func() {
-			if seq == st.scan {
+			st.scanning = false
+			st.scanCancel = nil
+			if ok && seq == st.scan {
 				st.usage = sizes
+			}
+			rescan := st.rescan
+			st.rescan = false
+			if rescan && a.quitting == quitRunning && (a.sessionCtx == nil || a.sessionCtx.Err() == nil) {
+				a.scanStorage()
 			}
 		}
 	})
