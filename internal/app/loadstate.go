@@ -39,6 +39,13 @@ func failBlockCentered(msg string, retry func()) ui.Element {
 	return softButton(locales.In(c.Locale()).CommonRetry()).OnClick(retry)
 }
 
+// panelFailBlock is failBlock on panelGlass, using a plain secondary button instead of glass.
+func panelFailBlock(msg string, retry func()) ui.Element {
+	c := ui.Current()
+	ui.Text(msg).Role(ui.RoleAlert).Style(style.FontSize(fontBody))
+	return quietButton(locales.In(c.Locale()).CommonRetry(), sizeMD).OnClick(retry)
+}
+
 // emptyBlock uses a heading and smaller hint when both are present; a single message uses muted body text.
 // Return the first element so each caller can set its own top margin.
 func emptyBlock(title, hint string) ui.Element {

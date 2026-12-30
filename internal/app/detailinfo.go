@@ -3480,7 +3480,7 @@ func (a *app) readingTimelineSheet(d *detail) {
 								msg = tlState.err(m)
 							}
 							ui.Column().Style(style.Padding(20, 0), style.Align(style.Center)).Children(func() {
-								failBlock(msg, act(a.retryTimeline))
+								panelFailBlock(msg, act(a.retryTimeline))
 							})
 							return
 						case timelineUnsupported:

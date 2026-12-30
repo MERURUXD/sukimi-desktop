@@ -429,9 +429,10 @@ func (a *app) bookmarkChips() func() ui.Element {
 				}
 				n := n
 				label := m.ReaderPage(n + 1)
-				lastChip = glassButton(ui.ButtonBase().Key(label).Label(m.ReaderJumpToBookmark(n+1)).Style(style.Height(32), style.Padding(0, 14), style.Radius(16)), ui.Untrack(c.Theme), n == st.num).
-					OnClick(act(func() { a.show(lo + n) })).
-					Children(func() { ui.Text(label).Style(style.FontSize(fontBody), style.SingleLine(true)) })
+				lastChip = kitButton(label, kitButtonOpts{
+					Variant: btnSecondary, Size: sizeSM, On: n == st.num,
+					Label: m.ReaderJumpToBookmark(n + 1), Weight: 400,
+				}).Key(label).OnClick(act(func() { a.show(lo + n) }))
 			}
 		})
 	})
