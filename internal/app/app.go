@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/anilist"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
 	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
@@ -340,6 +341,10 @@ type app struct {
 	bangumiClient   *bangumi.Client
 	// trackCoverClient downloads covers of tracker search results; nil creates the default client on first use.
 	trackCoverClient *http.Client
+	// anilistClient reads public recommendations; nil creates the default client on first use.
+	anilistClient *anilist.Client
+	similar       *similarPage
+	similarInfo   *similarData
 	// bangumiWork tracks in-flight public-rating jobs that write bangumi.json. The group survives session switches so callers can still wait for those writes.
 	bangumiWork sync.WaitGroup
 
@@ -557,6 +562,11 @@ func (a *app) resetSession() {
 	a.closeTrackerLogin()
 	a.changes = pendingChanges{}
 	a.bangumi = nil
+	a.similar.stop()
+	if a.similarInfo != nil {
+		a.similarInfo.covers.stop()
+	}
+	a.similar, a.similarInfo = nil, nil
 	// Keep the offline store for possible reuse after sign-in. openAccount
 	// and useAccount check ownership before reusing it. Queued work is discarded.
 	if a.off != nil {
@@ -1042,6 +1052,8 @@ func (a *app) backTarget() func() {
 		return a.closeSource
 	case a.statsWorksOpen():
 		return a.closeStatsWorks
+	case a.section == sectionSimilar:
+		return a.similarBack
 	}
 	return nil
 }
@@ -1062,6 +1074,8 @@ func (a *app) sectionView(section string) {
 		a.browseView()
 	case sectionSearch:
 		a.searchView()
+	case sectionSimilar:
+		a.similarView()
 	case sectionDownload:
 		a.downloadsView()
 	default:
@@ -1087,6 +1101,8 @@ func (a *app) sectionBar(section string, width float32) {
 		a.browseBar()
 	case sectionSearch:
 		a.searchBar()
+	case sectionSimilar:
+		a.similarBar()
 	case sectionDownload:
 		a.downloadsBar()
 	}
@@ -1118,5 +1134,7 @@ func (a *app) mainEscape() {
 		a.homePage.week.closeTray()
 	case a.statsWorksOpen():
 		a.closeStatsWorks()
+	case a.section == sectionSimilar:
+		a.similarBack()
 	}
 }

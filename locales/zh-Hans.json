@@ -6118,5 +6118,229 @@
         "type": "String"
       }
     }
-  }
+  },
+  "similarTitle": "相似推荐",
+  "similarEntryOpen": "看推荐",
+  "@similarEntryCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "similarEntryCount": "{count, number} 部",
+  "similarEntryAria": "查看和这部相似的作品",
+  "similarPreview": "作品预览",
+  "similarBasis": "依据",
+  "@similarBasisBack": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "similarBasisBack": "回到《{title}》的推荐",
+  "@similarBasisMatched": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "similarBasisMatched": "按 AniList 上的《{title}》推荐",
+  "@similarBasisUnsure": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "similarBasisUnsure": "没找到同名作品，暂按 AniList 上的《{title}》推荐",
+  "similarWrongWork": "不是这部？",
+  "similarFixSearch": "在 AniList 上找书名",
+  "similarFixFind": "查找",
+  "similarFixEmpty": "没找到，换原名或英文名试试",
+  "@similarFixUse": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "similarFixUse": "改用《{title}》",
+  "similarMissing": "AniList 上没找到这部作品",
+  "similarMissingHint": "可以在上面换原名或英文名再找。",
+  "similarLoading": "正在找相似的作品",
+  "similarErrorConnect": "没连上 AniList，请检查网络后重试",
+  "similarErrorBusy": "AniList 暂时限制了请求，请等一分钟再试",
+  "similarNone": "AniList 上还没有人推荐和它相似的作品",
+  "similarNoMatch": "没有符合筛选的作品",
+  "similarClearFilters": "清除筛选",
+  "@similarAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "similarAll": "全部 {count, number}",
+  "@similarInLibrary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "similarInLibrary": "在书库 {count, number}",
+  "@similarNotInLibrary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "similarNotInLibrary": "不在书库 {count, number}",
+  "similarSeries": "同系列",
+  "@similarTileInLibrary": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "similarTileInLibrary": "{title}，在书库",
+  "@similarChapters": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "similarChapters": "共 {count, number} 话",
+  "@similarScore": {
+    "placeholders": {
+      "score": {
+        "type": "int"
+      }
+    }
+  },
+  "similarScore": "AniList {score, number}%",
+  "similarStatusUpcoming": "尚未连载",
+  "similarShared": "相同",
+  "similarOther": "还有",
+  "similarNoSummary": "没有简介",
+  "similarHop": "找和这部相似的",
+  "similarHopShort": "找相似",
+  "similarHunt": "在来源里找",
+  "similarHuntStarting": "正在找",
+  "@similarHuntWaiting": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "similarHuntWaiting": "正在找，还剩 {count, number} 个来源",
+  "similarStop": "停止",
+  "similarContinue": "继续找",
+  "@similarStopped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "similarStopped": "已停止，还有 {count, number} 个来源没找",
+  "@similarOpenIn": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "similarOpenIn": "打开{source}的版本",
+  "@similarNear": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "similarNear": "书名相近的 {count, number} 个结果",
+  "similarNoSource": "没找到来源",
+  "@similarAbsent": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "similarAbsent": "找了 {count, number} 个来源，都没有这部",
+  "@similarAbsentIn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "similarAbsentIn": "找了 {count, number} 个{language}来源，都没有这部",
+  "similarOtherLanguages": "也找其他语言的来源",
+  "@similarSourcesFailed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "similarSourcesFailed": "{count, number} 个来源没有响应",
+  "similarNoSources": "没有可以搜索的来源",
+  "similarRename": "换个书名找",
+  "similarRenameLabel": "书名",
+  "similarOpenAniList": "在 AniList 查看",
+  "similarHide": "不再推荐这部",
+  "@similarHiddenToast": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "similarHiddenToast": "不再推荐《{title}》",
+  "@similarHiddenCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "similarHiddenCount": "有 {count, number} 部设为不再推荐",
+  "similarShowHidden": "恢复显示",
+  "similarDetails": "详情",
+  "@similarBackStep": {
+    "placeholders": {
+      "shortcut": {
+        "type": "String"
+      }
+    }
+  },
+  "similarBackStep": "回到上一部的推荐（{shortcut}）",
+  "@similarBackDetail": {
+    "placeholders": {
+      "shortcut": {
+        "type": "String"
+      }
+    }
+  },
+  "similarBackDetail": "返回详情（{shortcut}）",
+  "@similarTag": {
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "similarTag": "{tag, select, action {动作} adventure {冒险} comedy {喜剧} drama {剧情} ecchi {卖肉} fantasy {奇幻} horror {恐怖} mahou_shoujo {魔法少女} mecha {机甲} music {音乐} mystery {悬疑} psychological {心理} romance {恋爱} scifi {科幻} slice_of_life {日常} sports {运动} supernatural {超自然} thriller {惊悚} travel {旅行} magic {魔法} philosophy {哲思} tragedy {悲剧} coming_of_age {成长} time_skip {时间跳跃} episodic {单元剧} ensemble_cast {群像} demons {恶魔} medieval {中世纪} cosmic_horror {克苏鲁} lost_civilization {失落文明} elf {精灵} iyashikei {治愈} postapocalyptic {末世} reincarnation {转生} anthropomorphism {拟人} witch {魔女} found_family {家人羁绊} revenge {复仇} body_horror {肉体恐怖} amnesia {失忆} environmental {自然环境} urban_fantasy {都市奇幻} gore {血腥} kemonomimi {兽耳} work {职场} historical {历史} war {战争} religion {宗教} swordplay {剑斗} memory_manipulation {记忆操控} teacher {教师} school {校园} politics {政治} shapeshifting {变身} survival {生存} ghost {幽灵} food {美食} dungeon {地下城} antihero {反英雄} necromancy {死灵法术} rural {乡村} urban {都市} artificial_intelligence {人工智能} mythology {神话} isekai {异世界} animals {动物} gods {神明} drawing {绘画} youkai {妖怪} robots {机器人} coastal {海边} motorcycles {摩托车} time_loop {时间循环} time_manipulation {时间操控} economics {经济} writing {写作} educational {知识科普} medicine {医疗} vampire {吸血鬼} zombie {丧尸} ninja {忍者} samurai {武士} pirates {海盗} military {军事} police {警察} detective {侦探} crime {犯罪} gangs {帮派} yakuza {黑道} assassins {刺客} super_power {超能力} superhero {超级英雄} martial_arts {武术} boxing {拳击} football {足球} basketball {篮球} baseball {棒球} volleyball {排球} tennis {网球} swimming {游泳} cycling {自行车} athletics {田径} band {乐队} dancing {舞蹈} acting {演艺} idol {偶像} fashion {时尚} photography {摄影} video_games {游戏} virtual_world {虚拟世界} battle_royale {大逃杀} death_game {死亡游戏} denpa {电波} conspiracy {阴谋} espionage {谍战} love_triangle {三角关系} unrequited_love {单恋} harem {后宫} female_harem {后宫} male_harem {逆后宫} age_gap {年龄差} marriage {婚姻} office {办公室} office_lady {职场女性} college {大学} parenthood {育儿} family_life {家庭} adoption {收养} yuri {百合} boys_love {耽美} crossdressing {异装} gender_bending {性别转换} tsundere {傲娇} yandere {病娇} kuudere {冷娇} gyaru {辣妹} maids {女仆} delinquents {不良少年} bullying {霸凌} suicide {自杀} disability {残障} otaku_culture {御宅文化} card_battle {卡牌对战} mahjong {麻将} shogi {将棋} go {围棋} chess {国际象棋} gambling {赌博} dragons {龙} monster_girl {魔物娘} monster_boy {魔物男} angels {天使} kaiju {怪兽} aliens {外星人} space {宇宙} space_opera {太空歌剧} steampunk {蒸汽朋克} cyberpunk {赛博朋克} dystopian {反乌托邦} alternate_universe {平行世界} wuxia {武侠} cultivation {修真} villainess {恶役千金} royal_affairs {宫廷} satire {讽刺} parody {恶搞} surreal_comedy {荒诞喜剧} slapstick {搞笑} meta {元叙事} agriculture {农业} camping {露营} outdoor_activities {户外} fishing {钓鱼} mountaineering {登山} cars {汽车} trains {铁道} aviation {航空} ships {船舰} tanks {坦克} guns {枪战} archery {弓箭} class_struggle {阶级} slavery {奴役} language_barrier {语言障碍} exorcism {驱魔} cannibalism {食人} torture {酷刑} hikikomori {家里蹲} autobiographical {自传} biographical {传记} other {}}"
 }

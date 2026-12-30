@@ -198,6 +198,7 @@ var (
 	iconExternal    = registerLineIcon("external-link", lineicon.VariantOutline)
 	iconGlobe       = registerLineIcon("globe", lineicon.VariantOutline)
 	iconVersions    = iconLabLayers
+	iconSimilar     = iconLabSparkles
 	iconShelves     = iconLabLayers
 	iconLink        = registerLineIcon("link", lineicon.VariantOutline)
 	iconCircle      = registerLineIcon("circle", lineicon.VariantOutline)

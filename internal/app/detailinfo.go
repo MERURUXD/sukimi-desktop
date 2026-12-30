@@ -715,19 +715,31 @@ func (a *app) detailOverviewStrip(d *detail) {
 	}), func(f stripFace) {
 		hasPrimary := f.fc.show || f.cu.show || f.tc.show || (f.bmKey.count > 0 && !f.narrow)
 		hasBmBelow := f.bmKey.count > 0 && f.narrow
-		if !hasPrimary && !hasBmBelow {
+		if !hasPrimary && !hasBmBelow && !f.sim.show {
 			return
 		}
+		inRow := hasPrimary && f.form != stripPill
+		simBelow := f.sim.show && inRow && (f.narrow || f.sim.below)
 		tk := kitTokens()
 		since := d.strip.enter(f, c.Now())
 		wrap := ui.Column().Style(style.Padding(a.pagePad(16, 32, 0, 0)), style.Gap(space2))
 		wrap.Children(func() {
-			if hasPrimary && f.form == stripPill {
-				pill := ui.Row().Key("detail-overview-strip").Style(style.AlignSelf(style.Start), style.Radius(ctrlH/2))
-				panelGlass(pill)
-				pill.Children(func() { a.stripPill(d, f, m, tk) })
-				rise(pill, d.opened, riseStep, 10)
-			} else if hasPrimary {
+			if !inRow {
+				ui.Row().Style(style.Gap(space2), style.Align(style.Center)).Children(func() {
+					if hasPrimary {
+						pill := ui.Row().Key("detail-overview-strip").Style(style.Radius(ctrlH / 2))
+						panelGlass(pill)
+						pill.Children(func() { a.stripPill(d, f, m, tk) })
+						rise(pill, d.opened, riseStep, 10)
+					}
+					if f.sim.show {
+						pill := ui.Row().Key("detail-similar-pill").Style(style.Radius(ctrlH / 2))
+						panelGlass(pill)
+						pill.Children(func() { a.stripSimilarPill(d, f.sim, m, tk) })
+						rise(pill, d.opened, riseStep, 10)
+					}
+				})
+			} else {
 				strip := ui.Row().Key("detail-overview-strip").Style(
 					style.Align(style.Stretch),
 					style.Padding(6, 6),
@@ -760,6 +772,13 @@ func (a *app) detailOverviewStrip(d *detail) {
 						}
 						bms := a.detailPageBookmarks(d)
 						a.stripBookmarksCell(d, bms, stripThumbCapW, m, tk, false)
+						first = false
+					}
+					if f.sim.show && !simBelow {
+						if !first {
+							stripDivider(tk)
+						}
+						a.stripSimilarCell(d, f.sim, m, tk, false)
 					}
 				})
 				rise(strip, d.opened, riseStep, 10)
@@ -776,6 +795,12 @@ func (a *app) detailOverviewStrip(d *detail) {
 					a.stripBookmarksCell(d, bms, stripThumbCapN, m, tk, true)
 				})
 				rise(bmStrip, d.opened, riseStep+40*time.Millisecond, 10)
+			}
+			if simBelow {
+				strip := ui.Row().Key("detail-similar-strip").Style(style.Align(style.Stretch), style.Padding(6, 6), style.Radius(stripRadius))
+				panelGlass(strip)
+				strip.Children(func() { a.stripSimilarCell(d, f.sim, m, tk, true) })
+				rise(strip, d.opened, riseStep+80*time.Millisecond, 10)
 			}
 		})
 	})

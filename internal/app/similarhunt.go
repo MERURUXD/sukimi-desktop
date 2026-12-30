@@ -1,0 +1,245 @@
+package app
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/anilist"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/hanzi"
+	"github.com/MERURUXD/sukimi-desktop/locales"
+)
+
+// similarHunt looks for one recommended work in the installed sources. It starts when the user asks for it and goes on
+// while they look at other works.
+type similarHunt struct {
+	custom   string // A title the user entered instead of the known ones.
+	keys     []string
+	all      bool   // Every language rather than the one of the manga that the page was opened for.
+	lang     string // The language searched; empty when that is unknown.
+	srcState loadState
+	hits     []*searchHit
+	stopped  bool
+	near     bool // Results with other titles are unfolded.
+	renaming bool
+	input    string
+	opened   int // The result last opened.
+
+	ctx    context.Context
+	cancel context.CancelFunc
+}
+
+// similarQueries are the titles to search for, the one in the reader's language first. Sources rarely know more than these.
+func similarQueries(title string, m *anilist.Media, sourceLang string) []string {
+	var out []string
+	add := func(titles ...string) {
+		for _, t := range titles {
+			if t = strings.TrimSpace(t); t != "" && !slices.Contains(out, t) {
+				out = append(out, t)
+			}
+		}
+	}
+	switch langGroup(sourceLang) {
+	case "en":
+		add(m.English, m.Romaji)
+	case "ja":
+		add(m.Native)
+	default:
+		add(hanzi.Spellings(title)...)
+		add(m.Native, m.English)
+	}
+	if len(out) == 0 {
+		add(title)
+	}
+	return out
+}
+
+func (a *app) startSimilarHunt(p *similarPage, m *anilist.Media, custom string, all bool) {
+	if a.conn == nil || p.ctx.Err() != nil {
+		return
+	}
+	opened := 0
+	if old := p.hunts[m.ID]; old != nil {
+		old.cancel()
+		opened = old.opened
+	}
+	h := &similarHunt{custom: strings.TrimSpace(custom), all: all, opened: opened, srcState: loadState{loading: true}}
+	h.keys = slices.Clone(a.similarStore().similarKeys(m))
+	if key := titleKey(h.custom); key != "" {
+		h.keys = append(h.keys, key)
+	}
+	h.ctx, h.cancel = context.WithCancel(p.ctx)
+	p.hunts[m.ID] = h
+	a.pruneStrays()
+	title, media, near := a.similarTitle(a.locale(), m), *m, cmp.Or(p.origin.sourceID, p.origin.m.source)
+	sess, ctx := a.conn, h.ctx
+	a.later(func() func() {
+		r, err := sess.Sources(ctx)
+		return func() {
+			if ctx.Err() != nil {
+				return
+			}
+			if err != nil {
+				h.srcState = loadState{err: func(m locales.Messages) string { return m.MigrationSourcesLoadFailed(errorDetail(m, err)) }}
+				return
+			}
+			h.srcState = loadState{loaded: true}
+			h.hits, h.lang = similarHuntTargets(sourcesOf(r), near, h.all)
+			for _, hit := range h.hits {
+				a.huntSimilar(p, h, hit, title, media)
+			}
+		}
+	})
+}
+
+// similarHuntTargets searches the source of the original manga first. lang is empty when no language was left out.
+func similarHuntTargets(sources []source, nearID string, all bool) (hits []*searchHit, lang string) {
+	hits = workLinkTargets(sources, nearID, all)
+	if n := len(hits); n > 1 && hits[n-1].src.id == nearID {
+		hits = append(hits[n-1:n:n], hits[:n-1]...)
+	}
+	remote := 0
+	for _, s := range sources {
+		if s.id == nearID {
+			lang = langGroup(s.lang)
+		}
+		if s.id != "0" {
+			remote++
+		}
+	}
+	if len(hits) >= remote {
+		lang = ""
+	}
+	return hits, lang
+}
+
+func (a *app) huntSimilar(p *similarPage, h *similarHunt, hit *searchHit, title string, media anilist.Media) {
+	queries := similarQueries(title, &media, hit.src.lang)
+	if h.custom != "" {
+		queries = hanzi.Spellings(h.custom)
+	}
+	sess, ctx, src, timeout, keys := a.conn, h.ctx, hit.src, searchWaitFor, h.keys
+	a.queueSearch(ctx, p.slots, func() func() {
+		found, err := searchTitles(ctx, sess, src.id, queries, timeout, func(m backend.Manga) bool {
+			return slices.Contains(keys, titleKey(m.Title))
+		})
+		if ctx.Err() != nil {
+			return nil
+		}
+		return func() {
+			hit.items, hit.inLib = nil, map[int]bool{}
+			if len(found) == 0 && err != nil {
+				hit.state, hit.err = searchFail, func(m locales.Messages) string { return m.MigrationSearchFailed(errorDetail(m, err)) }
+				return
+			}
+			hit.state = searchNone
+			for _, n := range found {
+				m := a.strayFrom(a.mangaRef(n.ID, n.Title, n.Cover), src.id)
+				if m.sourceName == "" {
+					m.sourceName = src.displayName(a.messages())
+				}
+				hit.items = append(hit.items, m)
+				hit.inLib[n.ID] = n.InLibrary
+				hit.state = searchOK
+			}
+		}
+	})
+}
+
+// searchTitles searches one source for each title until enough accepts a result. It returns every result without repeats
+// and the first error.
+func searchTitles(ctx context.Context, sess backend.Conn, src string, titles []string, timeout time.Duration, enough func(backend.Manga) bool) (found []backend.Manga, firstErr error) {
+	seen := map[int]bool{}
+	for _, q := range titles {
+		if ctx.Err() != nil {
+			return found, ctx.Err()
+		}
+		reqCtx, cancel := context.WithTimeout(ctx, timeout)
+		r, err := sess.Browse(reqCtx, backend.BrowseQuery{Source: src, Listing: backend.Search, Query: q})
+		cancel()
+		if err != nil {
+			firstErr = cmp.Or(firstErr, err)
+			continue
+		}
+		done := false
+		for _, n := range r.Items {
+			if !seen[n.ID] {
+				seen[n.ID] = true
+				found = append(found, n)
+				done = done || enough != nil && enough(n)
+			}
+		}
+		if done {
+			break
+		}
+	}
+	return found, firstErr
+}
+
+func (h *similarHunt) stop() {
+	h.cancel()
+	h.stopped = true
+	h.srcState.loading = false
+}
+
+// resume searches the sources that failed or were not reached.
+func (a *app) resumeSimilarHunt(p *similarPage, h *similarHunt, m *anilist.Media) {
+	if !h.srcState.loaded {
+		a.startSimilarHunt(p, m, h.custom, h.all)
+		return
+	}
+	if h.ctx.Err() != nil {
+		h.ctx, h.cancel = context.WithCancel(p.ctx)
+	}
+	waiting := h.stopped
+	h.stopped = false
+	title := a.similarTitle(a.locale(), m)
+	for _, hit := range h.hits {
+		if hit.state == searchFail || waiting && hit.state == searchWait {
+			hit.state, hit.err = searchWait, nil
+			a.huntSimilar(p, h, hit, title, *m)
+		}
+	}
+}
+
+type similarHuntCount struct{ waiting, failed, total int }
+
+func (h *similarHunt) count() (n similarHuntCount) {
+	n.total = len(h.hits)
+	for _, hit := range h.hits {
+		switch hit.state {
+		case searchWait:
+			n.waiting++
+		case searchFail:
+			n.failed++
+		}
+	}
+	return n
+}
+
+// absent reports that every source answered and none has the work under a known title.
+func (h *similarHunt) absent() bool {
+	n := h.count()
+	same, _ := h.found()
+	return h.srcState.loaded && n.total > 0 && n.waiting == 0 && n.failed == 0 && len(same) == 0
+}
+
+// found splits the results into those with a title of the work and the others.
+func (h *similarHunt) found() (same, near []workLinkRow) {
+	for _, hit := range h.hits {
+		others := 0
+		for _, m := range hit.items {
+			row := workLinkRow{m: m, inLib: hit.inLib[m.id]}
+			if slices.Contains(h.keys, titleKey(m.title)) {
+				same = append(same, row)
+			} else if others < workLinkGroupSize {
+				others++
+				near = append(near, row)
+			}
+		}
+	}
+	return same, near
+}

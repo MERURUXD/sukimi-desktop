@@ -1025,6 +1025,10 @@ func (a *app) pageScrim(section string) {
 		if s := a.search; s != nil {
 			listScrim(&s.bar, &s.list)
 		}
+	case sectionSimilar:
+		if p := a.similar; p != nil {
+			listScrim(&p.bar, &p.list)
+		}
 	case sectionUpdate:
 		u := a.updates
 		listScrim(&u.bar, &u.list)

@@ -42478,3 +42478,723 @@ func SettingsTipAria(label string) string {
 func (msgs Messages) SettingsTipAria(label string) string {
 	return Catalog.Format(msgs.locale, "settingsTipAria", map[string]any{"label": label})
 }
+
+// SimilarTitle says "相似推荐"
+// in the language the app shows.
+func SimilarTitle() string {
+	return Catalog.Say("similarTitle", nil)
+}
+
+// SimilarTitle says "相似推荐"
+// in the language of msgs.
+func (msgs Messages) SimilarTitle() string {
+	return Catalog.Format(msgs.locale, "similarTitle", nil)
+}
+
+// SimilarEntryOpen says "看推荐"
+// in the language the app shows.
+func SimilarEntryOpen() string {
+	return Catalog.Say("similarEntryOpen", nil)
+}
+
+// SimilarEntryOpen says "看推荐"
+// in the language of msgs.
+func (msgs Messages) SimilarEntryOpen() string {
+	return Catalog.Format(msgs.locale, "similarEntryOpen", nil)
+}
+
+// SimilarEntryCount says "{count, number} 部"
+// in the language the app shows.
+func SimilarEntryCount(count int) string {
+	return Catalog.Say("similarEntryCount", map[string]any{"count": count})
+}
+
+// SimilarEntryCount says "{count, number} 部"
+// in the language of msgs.
+func (msgs Messages) SimilarEntryCount(count int) string {
+	return Catalog.Format(msgs.locale, "similarEntryCount", map[string]any{"count": count})
+}
+
+// SimilarEntryAria says "查看和这部相似的作品"
+// in the language the app shows.
+func SimilarEntryAria() string {
+	return Catalog.Say("similarEntryAria", nil)
+}
+
+// SimilarEntryAria says "查看和这部相似的作品"
+// in the language of msgs.
+func (msgs Messages) SimilarEntryAria() string {
+	return Catalog.Format(msgs.locale, "similarEntryAria", nil)
+}
+
+// SimilarPreview says "作品预览"
+// in the language the app shows.
+func SimilarPreview() string {
+	return Catalog.Say("similarPreview", nil)
+}
+
+// SimilarPreview says "作品预览"
+// in the language of msgs.
+func (msgs Messages) SimilarPreview() string {
+	return Catalog.Format(msgs.locale, "similarPreview", nil)
+}
+
+// SimilarBasis says "依据"
+// in the language the app shows.
+func SimilarBasis() string {
+	return Catalog.Say("similarBasis", nil)
+}
+
+// SimilarBasis says "依据"
+// in the language of msgs.
+func (msgs Messages) SimilarBasis() string {
+	return Catalog.Format(msgs.locale, "similarBasis", nil)
+}
+
+// SimilarBasisBack says "回到《{title}》的推荐"
+// in the language the app shows.
+func SimilarBasisBack(title string) string {
+	return Catalog.Say("similarBasisBack", map[string]any{"title": title})
+}
+
+// SimilarBasisBack says "回到《{title}》的推荐"
+// in the language of msgs.
+func (msgs Messages) SimilarBasisBack(title string) string {
+	return Catalog.Format(msgs.locale, "similarBasisBack", map[string]any{"title": title})
+}
+
+// SimilarBasisMatched says "按 AniList 上的《{title}》推荐"
+// in the language the app shows.
+func SimilarBasisMatched(title string) string {
+	return Catalog.Say("similarBasisMatched", map[string]any{"title": title})
+}
+
+// SimilarBasisMatched says "按 AniList 上的《{title}》推荐"
+// in the language of msgs.
+func (msgs Messages) SimilarBasisMatched(title string) string {
+	return Catalog.Format(msgs.locale, "similarBasisMatched", map[string]any{"title": title})
+}
+
+// SimilarBasisUnsure says "没找到同名作品，暂按 AniList 上的《{title}》推荐"
+// in the language the app shows.
+func SimilarBasisUnsure(title string) string {
+	return Catalog.Say("similarBasisUnsure", map[string]any{"title": title})
+}
+
+// SimilarBasisUnsure says "没找到同名作品，暂按 AniList 上的《{title}》推荐"
+// in the language of msgs.
+func (msgs Messages) SimilarBasisUnsure(title string) string {
+	return Catalog.Format(msgs.locale, "similarBasisUnsure", map[string]any{"title": title})
+}
+
+// SimilarWrongWork says "不是这部？"
+// in the language the app shows.
+func SimilarWrongWork() string {
+	return Catalog.Say("similarWrongWork", nil)
+}
+
+// SimilarWrongWork says "不是这部？"
+// in the language of msgs.
+func (msgs Messages) SimilarWrongWork() string {
+	return Catalog.Format(msgs.locale, "similarWrongWork", nil)
+}
+
+// SimilarFixSearch says "在 AniList 上找书名"
+// in the language the app shows.
+func SimilarFixSearch() string {
+	return Catalog.Say("similarFixSearch", nil)
+}
+
+// SimilarFixSearch says "在 AniList 上找书名"
+// in the language of msgs.
+func (msgs Messages) SimilarFixSearch() string {
+	return Catalog.Format(msgs.locale, "similarFixSearch", nil)
+}
+
+// SimilarFixFind says "查找"
+// in the language the app shows.
+func SimilarFixFind() string {
+	return Catalog.Say("similarFixFind", nil)
+}
+
+// SimilarFixFind says "查找"
+// in the language of msgs.
+func (msgs Messages) SimilarFixFind() string {
+	return Catalog.Format(msgs.locale, "similarFixFind", nil)
+}
+
+// SimilarFixEmpty says "没找到，换原名或英文名试试"
+// in the language the app shows.
+func SimilarFixEmpty() string {
+	return Catalog.Say("similarFixEmpty", nil)
+}
+
+// SimilarFixEmpty says "没找到，换原名或英文名试试"
+// in the language of msgs.
+func (msgs Messages) SimilarFixEmpty() string {
+	return Catalog.Format(msgs.locale, "similarFixEmpty", nil)
+}
+
+// SimilarFixUse says "改用《{title}》"
+// in the language the app shows.
+func SimilarFixUse(title string) string {
+	return Catalog.Say("similarFixUse", map[string]any{"title": title})
+}
+
+// SimilarFixUse says "改用《{title}》"
+// in the language of msgs.
+func (msgs Messages) SimilarFixUse(title string) string {
+	return Catalog.Format(msgs.locale, "similarFixUse", map[string]any{"title": title})
+}
+
+// SimilarMissing says "AniList 上没找到这部作品"
+// in the language the app shows.
+func SimilarMissing() string {
+	return Catalog.Say("similarMissing", nil)
+}
+
+// SimilarMissing says "AniList 上没找到这部作品"
+// in the language of msgs.
+func (msgs Messages) SimilarMissing() string {
+	return Catalog.Format(msgs.locale, "similarMissing", nil)
+}
+
+// SimilarMissingHint says "可以在上面换原名或英文名再找。"
+// in the language the app shows.
+func SimilarMissingHint() string {
+	return Catalog.Say("similarMissingHint", nil)
+}
+
+// SimilarMissingHint says "可以在上面换原名或英文名再找。"
+// in the language of msgs.
+func (msgs Messages) SimilarMissingHint() string {
+	return Catalog.Format(msgs.locale, "similarMissingHint", nil)
+}
+
+// SimilarLoading says "正在找相似的作品"
+// in the language the app shows.
+func SimilarLoading() string {
+	return Catalog.Say("similarLoading", nil)
+}
+
+// SimilarLoading says "正在找相似的作品"
+// in the language of msgs.
+func (msgs Messages) SimilarLoading() string {
+	return Catalog.Format(msgs.locale, "similarLoading", nil)
+}
+
+// SimilarErrorConnect says "没连上 AniList，请检查网络后重试"
+// in the language the app shows.
+func SimilarErrorConnect() string {
+	return Catalog.Say("similarErrorConnect", nil)
+}
+
+// SimilarErrorConnect says "没连上 AniList，请检查网络后重试"
+// in the language of msgs.
+func (msgs Messages) SimilarErrorConnect() string {
+	return Catalog.Format(msgs.locale, "similarErrorConnect", nil)
+}
+
+// SimilarErrorBusy says "AniList 暂时限制了请求，请等一分钟再试"
+// in the language the app shows.
+func SimilarErrorBusy() string {
+	return Catalog.Say("similarErrorBusy", nil)
+}
+
+// SimilarErrorBusy says "AniList 暂时限制了请求，请等一分钟再试"
+// in the language of msgs.
+func (msgs Messages) SimilarErrorBusy() string {
+	return Catalog.Format(msgs.locale, "similarErrorBusy", nil)
+}
+
+// SimilarNone says "AniList 上还没有人推荐和它相似的作品"
+// in the language the app shows.
+func SimilarNone() string {
+	return Catalog.Say("similarNone", nil)
+}
+
+// SimilarNone says "AniList 上还没有人推荐和它相似的作品"
+// in the language of msgs.
+func (msgs Messages) SimilarNone() string {
+	return Catalog.Format(msgs.locale, "similarNone", nil)
+}
+
+// SimilarNoMatch says "没有符合筛选的作品"
+// in the language the app shows.
+func SimilarNoMatch() string {
+	return Catalog.Say("similarNoMatch", nil)
+}
+
+// SimilarNoMatch says "没有符合筛选的作品"
+// in the language of msgs.
+func (msgs Messages) SimilarNoMatch() string {
+	return Catalog.Format(msgs.locale, "similarNoMatch", nil)
+}
+
+// SimilarClearFilters says "清除筛选"
+// in the language the app shows.
+func SimilarClearFilters() string {
+	return Catalog.Say("similarClearFilters", nil)
+}
+
+// SimilarClearFilters says "清除筛选"
+// in the language of msgs.
+func (msgs Messages) SimilarClearFilters() string {
+	return Catalog.Format(msgs.locale, "similarClearFilters", nil)
+}
+
+// SimilarAll says "全部 {count, number}"
+// in the language the app shows.
+func SimilarAll(count int) string {
+	return Catalog.Say("similarAll", map[string]any{"count": count})
+}
+
+// SimilarAll says "全部 {count, number}"
+// in the language of msgs.
+func (msgs Messages) SimilarAll(count int) string {
+	return Catalog.Format(msgs.locale, "similarAll", map[string]any{"count": count})
+}
+
+// SimilarInLibrary says "在书库 {count, number}"
+// in the language the app shows.
+func SimilarInLibrary(count int) string {
+	return Catalog.Say("similarInLibrary", map[string]any{"count": count})
+}
+
+// SimilarInLibrary says "在书库 {count, number}"
+// in the language of msgs.
+func (msgs Messages) SimilarInLibrary(count int) string {
+	return Catalog.Format(msgs.locale, "similarInLibrary", map[string]any{"count": count})
+}
+
+// SimilarNotInLibrary says "不在书库 {count, number}"
+// in the language the app shows.
+func SimilarNotInLibrary(count int) string {
+	return Catalog.Say("similarNotInLibrary", map[string]any{"count": count})
+}
+
+// SimilarNotInLibrary says "不在书库 {count, number}"
+// in the language of msgs.
+func (msgs Messages) SimilarNotInLibrary(count int) string {
+	return Catalog.Format(msgs.locale, "similarNotInLibrary", map[string]any{"count": count})
+}
+
+// SimilarSeries says "同系列"
+// in the language the app shows.
+func SimilarSeries() string {
+	return Catalog.Say("similarSeries", nil)
+}
+
+// SimilarSeries says "同系列"
+// in the language of msgs.
+func (msgs Messages) SimilarSeries() string {
+	return Catalog.Format(msgs.locale, "similarSeries", nil)
+}
+
+// SimilarTileInLibrary says "{title}，在书库"
+// in the language the app shows.
+func SimilarTileInLibrary(title string) string {
+	return Catalog.Say("similarTileInLibrary", map[string]any{"title": title})
+}
+
+// SimilarTileInLibrary says "{title}，在书库"
+// in the language of msgs.
+func (msgs Messages) SimilarTileInLibrary(title string) string {
+	return Catalog.Format(msgs.locale, "similarTileInLibrary", map[string]any{"title": title})
+}
+
+// SimilarChapters says "共 {count, number} 话"
+// in the language the app shows.
+func SimilarChapters(count int) string {
+	return Catalog.Say("similarChapters", map[string]any{"count": count})
+}
+
+// SimilarChapters says "共 {count, number} 话"
+// in the language of msgs.
+func (msgs Messages) SimilarChapters(count int) string {
+	return Catalog.Format(msgs.locale, "similarChapters", map[string]any{"count": count})
+}
+
+// SimilarScore says "AniList {score, number}%"
+// in the language the app shows.
+func SimilarScore(score int) string {
+	return Catalog.Say("similarScore", map[string]any{"score": score})
+}
+
+// SimilarScore says "AniList {score, number}%"
+// in the language of msgs.
+func (msgs Messages) SimilarScore(score int) string {
+	return Catalog.Format(msgs.locale, "similarScore", map[string]any{"score": score})
+}
+
+// SimilarStatusUpcoming says "尚未连载"
+// in the language the app shows.
+func SimilarStatusUpcoming() string {
+	return Catalog.Say("similarStatusUpcoming", nil)
+}
+
+// SimilarStatusUpcoming says "尚未连载"
+// in the language of msgs.
+func (msgs Messages) SimilarStatusUpcoming() string {
+	return Catalog.Format(msgs.locale, "similarStatusUpcoming", nil)
+}
+
+// SimilarShared says "相同"
+// in the language the app shows.
+func SimilarShared() string {
+	return Catalog.Say("similarShared", nil)
+}
+
+// SimilarShared says "相同"
+// in the language of msgs.
+func (msgs Messages) SimilarShared() string {
+	return Catalog.Format(msgs.locale, "similarShared", nil)
+}
+
+// SimilarOther says "还有"
+// in the language the app shows.
+func SimilarOther() string {
+	return Catalog.Say("similarOther", nil)
+}
+
+// SimilarOther says "还有"
+// in the language of msgs.
+func (msgs Messages) SimilarOther() string {
+	return Catalog.Format(msgs.locale, "similarOther", nil)
+}
+
+// SimilarNoSummary says "没有简介"
+// in the language the app shows.
+func SimilarNoSummary() string {
+	return Catalog.Say("similarNoSummary", nil)
+}
+
+// SimilarNoSummary says "没有简介"
+// in the language of msgs.
+func (msgs Messages) SimilarNoSummary() string {
+	return Catalog.Format(msgs.locale, "similarNoSummary", nil)
+}
+
+// SimilarHop says "找和这部相似的"
+// in the language the app shows.
+func SimilarHop() string {
+	return Catalog.Say("similarHop", nil)
+}
+
+// SimilarHop says "找和这部相似的"
+// in the language of msgs.
+func (msgs Messages) SimilarHop() string {
+	return Catalog.Format(msgs.locale, "similarHop", nil)
+}
+
+// SimilarHopShort says "找相似"
+// in the language the app shows.
+func SimilarHopShort() string {
+	return Catalog.Say("similarHopShort", nil)
+}
+
+// SimilarHopShort says "找相似"
+// in the language of msgs.
+func (msgs Messages) SimilarHopShort() string {
+	return Catalog.Format(msgs.locale, "similarHopShort", nil)
+}
+
+// SimilarHunt says "在来源里找"
+// in the language the app shows.
+func SimilarHunt() string {
+	return Catalog.Say("similarHunt", nil)
+}
+
+// SimilarHunt says "在来源里找"
+// in the language of msgs.
+func (msgs Messages) SimilarHunt() string {
+	return Catalog.Format(msgs.locale, "similarHunt", nil)
+}
+
+// SimilarHuntStarting says "正在找"
+// in the language the app shows.
+func SimilarHuntStarting() string {
+	return Catalog.Say("similarHuntStarting", nil)
+}
+
+// SimilarHuntStarting says "正在找"
+// in the language of msgs.
+func (msgs Messages) SimilarHuntStarting() string {
+	return Catalog.Format(msgs.locale, "similarHuntStarting", nil)
+}
+
+// SimilarHuntWaiting says "正在找，还剩 {count, number} 个来源"
+// in the language the app shows.
+func SimilarHuntWaiting(count int) string {
+	return Catalog.Say("similarHuntWaiting", map[string]any{"count": count})
+}
+
+// SimilarHuntWaiting says "正在找，还剩 {count, number} 个来源"
+// in the language of msgs.
+func (msgs Messages) SimilarHuntWaiting(count int) string {
+	return Catalog.Format(msgs.locale, "similarHuntWaiting", map[string]any{"count": count})
+}
+
+// SimilarStop says "停止"
+// in the language the app shows.
+func SimilarStop() string {
+	return Catalog.Say("similarStop", nil)
+}
+
+// SimilarStop says "停止"
+// in the language of msgs.
+func (msgs Messages) SimilarStop() string {
+	return Catalog.Format(msgs.locale, "similarStop", nil)
+}
+
+// SimilarContinue says "继续找"
+// in the language the app shows.
+func SimilarContinue() string {
+	return Catalog.Say("similarContinue", nil)
+}
+
+// SimilarContinue says "继续找"
+// in the language of msgs.
+func (msgs Messages) SimilarContinue() string {
+	return Catalog.Format(msgs.locale, "similarContinue", nil)
+}
+
+// SimilarStopped says "已停止，还有 {count, number} 个来源没找"
+// in the language the app shows.
+func SimilarStopped(count int) string {
+	return Catalog.Say("similarStopped", map[string]any{"count": count})
+}
+
+// SimilarStopped says "已停止，还有 {count, number} 个来源没找"
+// in the language of msgs.
+func (msgs Messages) SimilarStopped(count int) string {
+	return Catalog.Format(msgs.locale, "similarStopped", map[string]any{"count": count})
+}
+
+// SimilarOpenIn says "打开{source}的版本"
+// in the language the app shows.
+func SimilarOpenIn(source string) string {
+	return Catalog.Say("similarOpenIn", map[string]any{"source": source})
+}
+
+// SimilarOpenIn says "打开{source}的版本"
+// in the language of msgs.
+func (msgs Messages) SimilarOpenIn(source string) string {
+	return Catalog.Format(msgs.locale, "similarOpenIn", map[string]any{"source": source})
+}
+
+// SimilarNear says "书名相近的 {count, number} 个结果"
+// in the language the app shows.
+func SimilarNear(count int) string {
+	return Catalog.Say("similarNear", map[string]any{"count": count})
+}
+
+// SimilarNear says "书名相近的 {count, number} 个结果"
+// in the language of msgs.
+func (msgs Messages) SimilarNear(count int) string {
+	return Catalog.Format(msgs.locale, "similarNear", map[string]any{"count": count})
+}
+
+// SimilarNoSource says "没找到来源"
+// in the language the app shows.
+func SimilarNoSource() string {
+	return Catalog.Say("similarNoSource", nil)
+}
+
+// SimilarNoSource says "没找到来源"
+// in the language of msgs.
+func (msgs Messages) SimilarNoSource() string {
+	return Catalog.Format(msgs.locale, "similarNoSource", nil)
+}
+
+// SimilarAbsent says "找了 {count, number} 个来源，都没有这部"
+// in the language the app shows.
+func SimilarAbsent(count int) string {
+	return Catalog.Say("similarAbsent", map[string]any{"count": count})
+}
+
+// SimilarAbsent says "找了 {count, number} 个来源，都没有这部"
+// in the language of msgs.
+func (msgs Messages) SimilarAbsent(count int) string {
+	return Catalog.Format(msgs.locale, "similarAbsent", map[string]any{"count": count})
+}
+
+// SimilarAbsentIn says "找了 {count, number} 个{language}来源，都没有这部"
+// in the language the app shows.
+func SimilarAbsentIn(count int, language string) string {
+	return Catalog.Say("similarAbsentIn", map[string]any{"count": count, "language": language})
+}
+
+// SimilarAbsentIn says "找了 {count, number} 个{language}来源，都没有这部"
+// in the language of msgs.
+func (msgs Messages) SimilarAbsentIn(count int, language string) string {
+	return Catalog.Format(msgs.locale, "similarAbsentIn", map[string]any{"count": count, "language": language})
+}
+
+// SimilarOtherLanguages says "也找其他语言的来源"
+// in the language the app shows.
+func SimilarOtherLanguages() string {
+	return Catalog.Say("similarOtherLanguages", nil)
+}
+
+// SimilarOtherLanguages says "也找其他语言的来源"
+// in the language of msgs.
+func (msgs Messages) SimilarOtherLanguages() string {
+	return Catalog.Format(msgs.locale, "similarOtherLanguages", nil)
+}
+
+// SimilarSourcesFailed says "{count, number} 个来源没有响应"
+// in the language the app shows.
+func SimilarSourcesFailed(count int) string {
+	return Catalog.Say("similarSourcesFailed", map[string]any{"count": count})
+}
+
+// SimilarSourcesFailed says "{count, number} 个来源没有响应"
+// in the language of msgs.
+func (msgs Messages) SimilarSourcesFailed(count int) string {
+	return Catalog.Format(msgs.locale, "similarSourcesFailed", map[string]any{"count": count})
+}
+
+// SimilarNoSources says "没有可以搜索的来源"
+// in the language the app shows.
+func SimilarNoSources() string {
+	return Catalog.Say("similarNoSources", nil)
+}
+
+// SimilarNoSources says "没有可以搜索的来源"
+// in the language of msgs.
+func (msgs Messages) SimilarNoSources() string {
+	return Catalog.Format(msgs.locale, "similarNoSources", nil)
+}
+
+// SimilarRename says "换个书名找"
+// in the language the app shows.
+func SimilarRename() string {
+	return Catalog.Say("similarRename", nil)
+}
+
+// SimilarRename says "换个书名找"
+// in the language of msgs.
+func (msgs Messages) SimilarRename() string {
+	return Catalog.Format(msgs.locale, "similarRename", nil)
+}
+
+// SimilarRenameLabel says "书名"
+// in the language the app shows.
+func SimilarRenameLabel() string {
+	return Catalog.Say("similarRenameLabel", nil)
+}
+
+// SimilarRenameLabel says "书名"
+// in the language of msgs.
+func (msgs Messages) SimilarRenameLabel() string {
+	return Catalog.Format(msgs.locale, "similarRenameLabel", nil)
+}
+
+// SimilarOpenAniList says "在 AniList 查看"
+// in the language the app shows.
+func SimilarOpenAniList() string {
+	return Catalog.Say("similarOpenAniList", nil)
+}
+
+// SimilarOpenAniList says "在 AniList 查看"
+// in the language of msgs.
+func (msgs Messages) SimilarOpenAniList() string {
+	return Catalog.Format(msgs.locale, "similarOpenAniList", nil)
+}
+
+// SimilarHide says "不再推荐这部"
+// in the language the app shows.
+func SimilarHide() string {
+	return Catalog.Say("similarHide", nil)
+}
+
+// SimilarHide says "不再推荐这部"
+// in the language of msgs.
+func (msgs Messages) SimilarHide() string {
+	return Catalog.Format(msgs.locale, "similarHide", nil)
+}
+
+// SimilarHiddenToast says "不再推荐《{title}》"
+// in the language the app shows.
+func SimilarHiddenToast(title string) string {
+	return Catalog.Say("similarHiddenToast", map[string]any{"title": title})
+}
+
+// SimilarHiddenToast says "不再推荐《{title}》"
+// in the language of msgs.
+func (msgs Messages) SimilarHiddenToast(title string) string {
+	return Catalog.Format(msgs.locale, "similarHiddenToast", map[string]any{"title": title})
+}
+
+// SimilarHiddenCount says "有 {count, number} 部设为不再推荐"
+// in the language the app shows.
+func SimilarHiddenCount(count int) string {
+	return Catalog.Say("similarHiddenCount", map[string]any{"count": count})
+}
+
+// SimilarHiddenCount says "有 {count, number} 部设为不再推荐"
+// in the language of msgs.
+func (msgs Messages) SimilarHiddenCount(count int) string {
+	return Catalog.Format(msgs.locale, "similarHiddenCount", map[string]any{"count": count})
+}
+
+// SimilarShowHidden says "恢复显示"
+// in the language the app shows.
+func SimilarShowHidden() string {
+	return Catalog.Say("similarShowHidden", nil)
+}
+
+// SimilarShowHidden says "恢复显示"
+// in the language of msgs.
+func (msgs Messages) SimilarShowHidden() string {
+	return Catalog.Format(msgs.locale, "similarShowHidden", nil)
+}
+
+// SimilarDetails says "详情"
+// in the language the app shows.
+func SimilarDetails() string {
+	return Catalog.Say("similarDetails", nil)
+}
+
+// SimilarDetails says "详情"
+// in the language of msgs.
+func (msgs Messages) SimilarDetails() string {
+	return Catalog.Format(msgs.locale, "similarDetails", nil)
+}
+
+// SimilarBackStep says "回到上一部的推荐（{shortcut}）"
+// in the language the app shows.
+func SimilarBackStep(shortcut string) string {
+	return Catalog.Say("similarBackStep", map[string]any{"shortcut": shortcut})
+}
+
+// SimilarBackStep says "回到上一部的推荐（{shortcut}）"
+// in the language of msgs.
+func (msgs Messages) SimilarBackStep(shortcut string) string {
+	return Catalog.Format(msgs.locale, "similarBackStep", map[string]any{"shortcut": shortcut})
+}
+
+// SimilarBackDetail says "返回详情（{shortcut}）"
+// in the language the app shows.
+func SimilarBackDetail(shortcut string) string {
+	return Catalog.Say("similarBackDetail", map[string]any{"shortcut": shortcut})
+}
+
+// SimilarBackDetail says "返回详情（{shortcut}）"
+// in the language of msgs.
+func (msgs Messages) SimilarBackDetail(shortcut string) string {
+	return Catalog.Format(msgs.locale, "similarBackDetail", map[string]any{"shortcut": shortcut})
+}
+
+// SimilarTag says "{tag, select, action {动作} adventure {冒险} comedy {喜剧} drama {剧情} ecchi {卖肉} fantasy {奇幻} horro…"
+// in the language the app shows.
+func SimilarTag(tag string) string {
+	return Catalog.Say("similarTag", map[string]any{"tag": tag})
+}
+
+// SimilarTag says "{tag, select, action {动作} adventure {冒险} comedy {喜剧} drama {剧情} ecchi {卖肉} fantasy {奇幻} horro…"
+// in the language of msgs.
+func (msgs Messages) SimilarTag(tag string) string {
+	return Catalog.Format(msgs.locale, "similarTag", map[string]any{"tag": tag})
+}

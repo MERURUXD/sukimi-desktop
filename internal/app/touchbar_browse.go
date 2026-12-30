@@ -87,6 +87,8 @@ func (a *app) browseControls(l *touchBarLink) *browseBar {
 		back = a.closeSource
 	case a.section == sectionSearch:
 		back = a.clearSearch
+	case a.section == sectionSimilar:
+		back = a.similarBack
 	}
 	if back != nil {
 		b.button(m.ReaderBack(), false, back)

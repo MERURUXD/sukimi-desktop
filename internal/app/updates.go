@@ -581,6 +581,15 @@ func (a *app) activeStrayIDs() map[int]bool {
 		markHits(a.search.hits)
 		markHits(a.search.order)
 	}
+	if a.similar != nil {
+		mark(a.similar.origin.m)
+		for _, s := range a.similar.trail {
+			mark(s.m)
+		}
+		for _, h := range a.similar.hunts {
+			markHits(h.hits)
+		}
+	}
 	if a.detail != nil {
 		mark(a.detail.m)
 		if a.detail.work != nil {

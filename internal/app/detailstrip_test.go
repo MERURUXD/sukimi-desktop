@@ -118,7 +118,8 @@ func TestStripOpensChartsTogether(t *testing.T) {
 			t.Errorf("cell %d leaves %v for its chart, want %v for each", cell, got, chart)
 		}
 	}
-	if end := r[stripTimeline].X + r[stripTimeline].W; !near(end, 1600-32-7) {
+	last, ok := h.tt.Find(zh.SimilarEntryAria())
+	if end := last.X + last.W; !ok || last.X < r[stripTimeline].X+r[stripTimeline].W || !near(end, 1600-32-7) {
 		t.Errorf("the row ends at %v, want the strip's inner edge %v", end, 1600-32-7)
 	}
 

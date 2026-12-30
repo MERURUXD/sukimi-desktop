@@ -101,6 +101,7 @@ func newHarnessAt(t *testing.T, auth string, store *backend.MemoryTokens, server
 	h.a.landing, h.a.section = sectionLib, sectionLib
 	t.Cleanup(func() { stopApp(h.a) })
 	h.a.bangumiClient = offlineBangumi(t)
+	h.a.anilistClient = offlineAniList(t)
 	h.tt = newTesterAt(h.a.view, h.fake.Now)
 	t.Cleanup(func() {
 		if !t.Failed() {

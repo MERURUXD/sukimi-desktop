@@ -446,6 +446,7 @@ type stripFace struct {
 	cu     catchUpCellState
 	tc     timelineCellState
 	bmKey  bookmarksListKey
+	sim    similarCell
 	narrow bool
 	form   stripForm
 	plan   stripCatchUpPlan
@@ -496,6 +497,7 @@ func (a *app) buildStripFaceWith(d *detail, avail float32, m locales.Messages, t
 		}
 		return f
 	}
+	f.sim = a.buildSimilarCell(d)
 	if cells == 0 || avail <= 0 {
 		return f
 	}
@@ -525,8 +527,28 @@ func (a *app) buildStripFaceWith(d *detail, avail float32, m locales.Messages, t
 		bookmarksW = stripBookmarksWidthWith(measure, f.bmKey.count, m)
 	}
 	const inset = 2 * (6 + 1) // strip padding and glass border
+	charts := func(extra float32) bool {
+		return stripChartWidth(avail-inset, f.textW, f.chart, bookmarksW+extra) >= stripChartMinW
+	}
+	if f.sim.show && !f.narrow && charts(0) {
+		// The charts come first: give up the covers, then move the cell to a row of its own.
+		width := func(covers int) float32 {
+			extra := stripSimilarWidthWith(measure, f.sim, covers, m)
+			if bookmarksW > 0 {
+				extra += stripDividerW
+			}
+			return extra
+		}
+		if !charts(width(f.sim.covers)) {
+			if charts(width(0)) {
+				f.sim.covers = 0
+			} else {
+				f.sim.below = true
+			}
+		}
+	}
 	switch {
-	case stripChartWidth(avail-inset, f.textW, f.chart, bookmarksW) >= stripChartMinW:
+	case charts(0):
 		f.form = stripWide
 	case alone:
 		f.form = stripPill

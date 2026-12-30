@@ -9,6 +9,14 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// locale is the effective display locale, not the picker selection.
+func (a *app) locale() string {
+	if a.shell.locale == nil {
+		return "zh-Hans"
+	}
+	return a.shell.locale()
+}
+
 // messages uses the effective display locale, not the picker selection.
 func (a *app) messages() locales.Messages {
 	if a.shell.locale == nil {

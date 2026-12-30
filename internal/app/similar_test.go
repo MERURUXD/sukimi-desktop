@@ -1,0 +1,759 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/anilist"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/egoist/mygo/ui"
+)
+
+// offlineAniList fails the test if anything asks AniList without a fixture for it.
+func offlineAniList(t *testing.T) *anilist.Client {
+	t.Helper()
+	client, err := anilist.NewClient(startMemServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Error("AniList was asked without a fixture")
+		w.WriteHeader(http.StatusServiceUnavailable)
+	})), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return client
+}
+
+type fakeWork struct {
+	id                      int64
+	mal                     int64
+	native, chinese         string
+	author                  string
+	status                  string
+	chapters, score         int
+	adult                   bool
+	genres                  []string
+	summary                 string
+	recommendations, series []int64
+}
+
+// fakeAniList serves invented works in AniList's format.
+type fakeAniList struct {
+	mu     sync.Mutex
+	works  []fakeWork
+	asked  []string // "id:1", "mal:1", or "search:title"
+	status int      // Answers with this HTTP status when set.
+	covers string
+}
+
+func (f *fakeAniList) requests() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.asked)
+}
+
+func (f *fakeAniList) media(w fakeWork) map[string]any {
+	return map[string]any{
+		"id": w.id, "idMal": w.mal, "type": "MANGA", "format": "MANGA", "status": w.status, "chapters": w.chapters, "averageScore": w.score,
+		"isAdult": w.adult, "genres": w.genres, "synonyms": []string{w.chinese}, "siteUrl": fmt.Sprintf("https://anilist.co/manga/%d", w.id),
+		"title": map[string]any{"native": w.native, "romaji": fmt.Sprintf("Kakuu %d", w.id)}, "description": w.summary,
+		"coverImage": map[string]any{"large": f.covers + "/" + strconv.FormatInt(w.id, 10)},
+		"staff":      map[string]any{"edges": []any{map[string]any{"role": "Story & Art", "node": map[string]any{"name": map[string]any{"native": w.author}}}}},
+	}
+}
+
+func (f *fakeAniList) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var req struct {
+		Variables struct {
+			ID, MAL int64
+			Q       string
+		}
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req)
+	v := req.Variables
+	switch {
+	case v.Q != "":
+		f.asked = append(f.asked, "search:"+v.Q)
+	case v.MAL > 0:
+		f.asked = append(f.asked, fmt.Sprintf("mal:%d", v.MAL))
+	default:
+		f.asked = append(f.asked, fmt.Sprintf("id:%d", v.ID))
+	}
+	if f.status != 0 {
+		w.WriteHeader(f.status)
+		return
+	}
+	byID := func(id int64) map[string]any {
+		i := slices.IndexFunc(f.works, func(w fakeWork) bool { return w.id == id })
+		return f.media(f.works[i])
+	}
+	if v.Q != "" {
+		found := []any{}
+		for _, work := range f.works {
+			if strings.Contains(work.chinese, v.Q) || strings.Contains(work.native, v.Q) {
+				found = append(found, f.media(work))
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"Page": map[string]any{"media": found}}})
+		return
+	}
+	i := slices.IndexFunc(f.works, func(w fakeWork) bool { return v.ID > 0 && w.id == v.ID || v.MAL > 0 && w.mal == v.MAL })
+	if i < 0 {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	media := f.media(f.works[i])
+	nodes, edges := []any{}, []any{}
+	for n, id := range f.works[i].recommendations {
+		nodes = append(nodes, map[string]any{"rating": 100 - n, "mediaRecommendation": byID(id)})
+	}
+	for _, id := range f.works[i].series {
+		edges = append(edges, map[string]any{"relationType": "SIDE_STORY", "node": byID(id)})
+	}
+	media["recommendations"], media["relations"] = map[string]any{"nodes": nodes}, map[string]any{"edges": edges}
+	_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"Media": media}})
+}
+
+// Everything here is invented. "虚构作品 2" is in the fake library.
+var fakeSimilarWorks = []fakeWork{
+	{id: 1, mal: 101, native: "架空の作品 一", chinese: "虚构作品 1", author: "山野透", status: "RELEASING", score: 87, genres: []string{"Adventure", "Fantasy", "Travel", "Slice of Life"},
+		recommendations: []int64{2, 3, 4, 5, 6, 7, 8, 9, 10}, series: []int64{11}},
+	{id: 2, native: "架空の作品 二", chinese: "虚构作品 2", author: "水原澄", status: "FINISHED", chapters: 86, score: 84, genres: []string{"Adventure", "Fantasy", "Drama"}},
+	{id: 3, native: "灯台守の手紙", chinese: "灯塔守的信", author: "森下灯", status: "RELEASING", score: 88, genres: []string{"Drama", "Fantasy", "Travel", "Coastal"}, recommendations: []int64{1, 5, 7},
+		summary: "A lighthouse keeper answers letters that arrive a hundred years late. One of them is addressed to the keeper by name."},
+	{id: 4, native: "雨の駅", chinese: "雨中车站", author: "小川渚", status: "FINISHED", chapters: 42, score: 79, genres: []string{"Slice of Life", "Drama"}, summary: "Strangers share one bench."},
+	{id: 5, native: "硝子の森", chinese: "玻璃森林", author: "白井遥", status: "HIATUS", score: 82, genres: []string{"Adventure", "Mystery", "Fantasy"}},
+	{id: 6, native: "夜更けの珈琲店", chinese: "深夜咖啡店", author: "谷口湊", status: "RELEASING", score: 76, genres: []string{"Slice of Life", "Food"}},
+	{id: 7, native: "星を運ぶ船", chinese: "运送星星的船", author: "北川悠", status: "FINISHED", chapters: 120, score: 90, genres: []string{"Adventure", "Sci-Fi", "Travel"}},
+	{id: 8, native: "月下の庭師", chinese: "月下园丁", author: "庭野葵", status: "FINISHED", chapters: 31, score: 74, genres: []string{"Fantasy", "Romance"}},
+	{id: 9, native: "潮風の図書館", chinese: "海风图书馆", author: "汐見栞", status: "RELEASING", score: 81, genres: []string{"Slice of Life", "Coastal"}},
+	{id: 10, native: "夜の温室", chinese: "夜之温室", author: "温井黎", status: "FINISHED", chapters: 12, score: 70, adult: true, genres: []string{"Romance"}},
+	{id: 11, native: "架空の作品 一 外伝", chinese: "虚构作品 1 外传", author: "山野透", status: "FINISHED", chapters: 8, score: 78, genres: []string{"Adventure", "Fantasy"}},
+}
+
+// similarConn answers source searches from a function and records them.
+type similarConn struct {
+	backend.Conn
+	mu     sync.Mutex
+	asked  []string // "source:query"
+	browse func(ctx context.Context, source, query string) ([]backend.Manga, error)
+}
+
+func (c *similarConn) Browse(ctx context.Context, q backend.BrowseQuery) (backend.Page[backend.Manga], error) {
+	c.mu.Lock()
+	c.asked = append(c.asked, q.Source+":"+q.Query)
+	browse := c.browse
+	c.mu.Unlock()
+	items, err := browse(ctx, q.Source, q.Query)
+	return backend.Page[backend.Manga]{Items: items}, err
+}
+
+func (c *similarConn) searches() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.asked)
+}
+
+type similarHarness struct {
+	*harness
+	ani  *fakeAniList
+	conn *similarConn
+}
+
+func newSimilarHarness(t *testing.T, width, height float32) *similarHarness {
+	t.Helper()
+	h := newHarness(t, "NONE", nil, "")
+	s := &similarHarness{harness: h, ani: &fakeAniList{works: fakeSimilarWorks}}
+	covers := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
+			t.Error("a cover request carried credentials")
+		}
+		id, _ := strconv.Atoi(strings.Trim(r.URL.Path, "/"))
+		_, _ = w.Write(similarCoverPNG(id))
+	}))
+	t.Cleanup(covers.Close)
+	h.a.trackCoverClient, s.ani.covers = covers.Client(), covers.URL
+	client, err := anilist.NewClient(startMemServer(t, s.ani), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.a.anilistClient = client
+	h.tt.Resize(width, height)
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
+	s.conn = &similarConn{Conn: h.a.conn, browse: func(context.Context, string, string) ([]backend.Manga, error) { return nil, nil }}
+	h.a.conn = s.conn
+	h.click("虚构作品 1")
+	h.until("detail", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.settle()
+	return s
+}
+
+// similarCoverPNG draws an abstract picture that differs for each work.
+func similarCoverPNG(id int) []byte {
+	img := image.NewNRGBA(image.Rect(0, 0, 150, 200))
+	r, g, b := uint8(60+id*53%150), uint8(60+id*97%150), uint8(80+id*31%150)
+	for y := range 200 {
+		for x := range 150 {
+			k := uint8(y / 4)
+			c := color.NRGBA{r + k, g + k/2, b, 255}
+			if dx, dy := x-40-id*7%70, y-70; dx*dx+dy*dy < 900 {
+				c = color.NRGBA{245, 235, 215, 255}
+			}
+			if y > 150+(x*(id%5+1)/12)%30 {
+				c = color.NRGBA{r / 2, g / 2, b / 2, 255}
+			}
+			img.SetNRGBA(x, y, c)
+		}
+	}
+	var buf bytes.Buffer
+	_ = png.Encode(&buf, img)
+	return buf.Bytes()
+}
+
+func (s *similarHarness) open() {
+	s.t.Helper()
+	s.click(zh.SimilarEntryAria())
+	s.until("recommendations", func() bool {
+		return s.a.similar != nil && s.a.similar.step().state.loaded && s.tt.HasText("灯塔守的信")
+	})
+	s.settle()
+}
+
+func (s *similarHarness) selected() string {
+	step := s.a.similar.step()
+	shown, _ := similarFiltered(s.a.similarItems(step), step)
+	it, _ := similarSelected(shown, step)
+	return s.a.similarTitle("zh-Hans", it.media)
+}
+
+func TestSimilarPageFromDetailAndBack(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	if got := s.ani.requests(); len(got) > 0 {
+		t.Fatalf("opening a detail asked AniList: %q", got)
+	}
+	s.open()
+	if got := s.selected(); got != "虚构作品 2" {
+		t.Errorf("selected %q, want the first recommendation", got)
+	}
+	if !s.tt.HasText(zh.SimilarBasisMatched("虚构作品 1")) || !s.hasNamed(zh.SimilarTileInLibrary("虚构作品 2")) {
+		t.Errorf("the basis or the library mark is missing: %q", s.tt.Texts())
+	}
+	s.click("灯塔守的信")
+	s.settle()
+	if !s.tt.HasText(zh.SimilarHunt()) || !s.tt.HasText("森下灯") {
+		t.Fatalf("the preview does not follow the selection: %q", s.tt.Texts())
+	}
+	if got := s.conn.searches(); len(got) > 0 {
+		t.Fatalf("browsing recommendations searched sources: %q", got)
+	}
+
+	// Go on from a recommended work, then back step by step.
+	s.click(zh.SimilarHop())
+	s.until("recommendations for the second work", func() bool { return len(s.a.similar.trail) == 2 && s.a.similar.step().state.loaded })
+	s.settle()
+	s.tt.Key(0, ui.KeyEscape)
+	s.settle()
+	if len(s.a.similar.trail) != 1 || s.selected() != "灯塔守的信" {
+		t.Fatalf("back left %d steps with %q selected", len(s.a.similar.trail), s.selected())
+	}
+	s.tt.Key(0, ui.KeyEscape)
+	s.settle()
+	if s.a.similar != nil || s.a.shownDetail() == nil || s.a.detail.m.title != "虚构作品 1" {
+		t.Fatal("back did not return to the detail")
+	}
+	// The entry now knows the number.
+	if !s.tt.HasText(zh.SimilarEntryCount(9)) {
+		t.Errorf("the entry does not show the number: %q", s.tt.Texts())
+	}
+	asked := len(s.ani.requests())
+	s.open()
+	if got := s.ani.requests(); len(got) != asked {
+		t.Errorf("opening the page again asked AniList: %q", got[asked:])
+	}
+}
+
+func TestSimilarOpensLibraryWorkAndReturns(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	s.open()
+	s.click(zh.SimilarDetails())
+	s.until("detail of the library work", func() bool { d := s.a.shownDetail(); return d != nil && d.m.title == "虚构作品 2" && !d.loading })
+	s.settle()
+	if !s.hasNamed(zh.DetailBackTo(zh.SimilarTitle())) {
+		t.Errorf("the back button does not name the page")
+	}
+	act(s.a.closeDetail)()
+	s.settle()
+	if s.a.section != sectionSimilar || s.selected() != "虚构作品 2" {
+		t.Fatalf("returned to %q", s.a.section)
+	}
+	// The first detail is gone by now, so going back opens it again.
+	act(s.a.similarBack)()
+	s.until("first detail", func() bool { d := s.a.shownDetail(); return d != nil && d.m.title == "虚构作品 1" })
+	if s.a.section != sectionLib {
+		t.Errorf("returned to %q", s.a.section)
+	}
+}
+
+func similarSource(id string) source { return source{id: id, name: "图源" + id, lang: "zh"} }
+
+func TestSimilarHuntFindsWorkInSources(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	hold := make(chan struct{})
+	s.conn.browse = func(ctx context.Context, src, q string) ([]backend.Manga, error) {
+		if src != "1" {
+			select {
+			case <-hold:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+			return nil, nil
+		}
+		return []backend.Manga{{ID: 901, Title: "燈塔守的信", SourceID: src}, {ID: 902, Title: "灯塔守的信 画集", SourceID: src}}, nil
+	}
+	s.open()
+	s.click("灯塔守的信")
+	s.settle()
+	s.click(zh.SimilarHunt())
+	s.until("first result while other sources are still searched", func() bool {
+		h := s.a.similar.hunts[3]
+		same, near := h.found()
+		return len(same) == 1 && len(near) == 1 && h.count().waiting > 0
+	})
+	s.settle()
+	if !s.tt.HasText("燈塔守的信") || s.tt.HasText("灯塔守的信 画集") || !s.tt.HasText(zh.SimilarNear(1)) {
+		t.Errorf("want the Traditional title first and other titles folded: %q", s.tt.Texts())
+	}
+	// The search goes on while another work is selected.
+	s.click("雨中车站")
+	s.settle()
+	if s.tt.HasText("燈塔守的信") {
+		t.Error("results show under another work")
+	}
+	close(hold)
+	s.until("search finished", func() bool { return s.a.similar.hunts[3].count().waiting == 0 })
+	s.click("灯塔守的信")
+	s.settle()
+	s.click(zh.SimilarNear(1))
+	s.settle()
+	if !s.tt.HasText("灯塔守的信 画集") {
+		t.Error("the other titles did not unfold")
+	}
+	row := s.a.similar.hunts[3]
+	same, _ := row.found()
+	s.click(zh.SimilarOpenIn(workSourceName(same[0].m.sourceName, same[0].m.source)))
+	if d := s.a.shownDetail(); d == nil || d.m.id != 901 || d.host() != sectionSimilar {
+		t.Fatalf("opened %+v", d)
+	}
+	act(s.a.closeDetail)()
+	s.settle()
+	if s.selected() != "灯塔守的信" || !s.tt.HasText("燈塔守的信") {
+		t.Error("the results are gone after returning")
+	}
+}
+
+func TestSimilarHuntTellsFailureFromAbsence(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	down := true
+	s.conn.browse = func(_ context.Context, src, _ string) ([]backend.Manga, error) {
+		if src == "1" && down {
+			return nil, errors.New("source is down")
+		}
+		return nil, nil
+	}
+	s.open()
+	s.click("灯塔守的信")
+	s.settle()
+	s.click(zh.SimilarHunt())
+	finished := func() bool {
+		h := s.a.similar.hunts[3]
+		return h.srcState.loaded && h.count().waiting == 0
+	}
+	s.until("search finished", finished)
+	s.settle()
+	total := s.a.similar.hunts[3].count().total
+	if !s.tt.HasText(zh.SimilarSourcesFailed(1)) || s.shownText("都没有这部") != "" || s.tt.HasText(zh.SimilarNoSource()) {
+		t.Fatalf("a source without an answer counts as an answer: %q", s.tt.Texts())
+	}
+	s.conn.mu.Lock()
+	down = false
+	s.conn.asked = nil
+	s.conn.mu.Unlock()
+	s.click(zh.CommonRetry())
+	s.until("retry finished", finished)
+	s.settle()
+	for _, q := range s.conn.searches() {
+		if !strings.HasPrefix(q, "1:") {
+			t.Errorf("retry searched %q again", q)
+		}
+	}
+	if s.shownText("都没有这部") == "" || total == 0 {
+		t.Errorf("absence is not reported: %q", s.tt.Texts())
+	}
+	s.click(zh.SimilarRename())
+	s.settle()
+	s.conn.mu.Lock()
+	s.conn.asked = nil
+	s.conn.mu.Unlock()
+	s.click(zh.CommonClearSearch())
+	s.fillInto(zh.SimilarRenameLabel(), "另一个书名")
+	s.tt.Key(0, ui.KeyEnter)
+	s.until("search by the entered title", func() bool { return len(s.conn.searches()) > 0 && finished() })
+	for _, q := range s.conn.searches() {
+		if !strings.HasSuffix(q, ":另一个书名") && !strings.HasSuffix(q, ":另一個書名") {
+			t.Errorf("searched %q", q)
+		}
+	}
+}
+
+func TestSimilarHuntStopsAndContinues(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	hold := make(chan struct{})
+	s.conn.browse = func(ctx context.Context, _, _ string) ([]backend.Manga, error) {
+		select {
+		case <-hold:
+			return nil, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	s.open()
+	s.click("灯塔守的信")
+	s.settle()
+	s.click(zh.SimilarHunt())
+	s.until("search running", func() bool { return len(s.conn.searches()) > 0 })
+	s.settle()
+	s.click(zh.SimilarStop())
+	s.settle()
+	h := s.a.similar.hunts[3]
+	n := h.count()
+	if n.waiting != n.total || n.failed != 0 || !s.tt.HasText(zh.SimilarStopped(n.total)) {
+		t.Fatalf("after stopping: %+v, %q", n, s.tt.Texts())
+	}
+	close(hold)
+	s.click(zh.SimilarContinue())
+	s.until("search finished", func() bool { return h.count().waiting == 0 })
+	if h.count().failed != 0 {
+		t.Error("stopping left sources marked as failed")
+	}
+}
+
+func TestSimilarFiltersAndHides(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 900)
+	s.open()
+	step := s.a.similar.step()
+	act(func() { step.shelf = similarInLibrary })()
+	s.settle()
+	if s.tt.HasText("灯塔守的信") || s.selected() != "虚构作品 2" {
+		t.Error("the library filter shows other works")
+	}
+	act(func() { step.shelf, step.tags = similarNotInLibrary, map[string]bool{"Travel": true, "Fantasy": true} })()
+	s.settle()
+	if s.selected() != "灯塔守的信" || s.tt.HasText("运送星星的船") {
+		t.Errorf("tags do not all apply: selected %q", s.selected())
+	}
+	act(func() { step.tags["Slice of Life"] = true })()
+	s.settle()
+	s.click(zh.SimilarClearFilters())
+	s.settle()
+	s.click("灯塔守的信")
+	s.settle()
+	s.click(zh.SimilarHide())
+	s.settle()
+	if s.selected() != "雨中车站" || !slices.Equal(loadConfigFrom(s.a.cfg.path).SimilarHidden, []int64{3}) {
+		t.Errorf("after hiding: %q selected, %v hidden", s.selected(), s.a.cfg.SimilarHidden)
+	}
+	s.click(zh.WorkUndo())
+	s.settle()
+	if s.selected() != "灯塔守的信" || len(s.a.cfg.SimilarHidden) != 0 {
+		t.Errorf("undo left %q selected, %v hidden", s.selected(), s.a.cfg.SimilarHidden)
+	}
+}
+
+func loadConfigFrom(path string) (c config) {
+	data, _ := os.ReadFile(path)
+	_ = json.Unmarshal(data, &c)
+	return c
+}
+
+func TestSimilarFollowsNSFWSettings(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 900)
+	s.open()
+	listed := func() bool {
+		return slices.ContainsFunc(s.a.similarItems(s.a.similar.step()), func(it similarItem) bool { return it.media.Adult })
+	}
+	act(func() { s.a.cfg.NSFWHide = "on" })()
+	if listed() {
+		t.Error("an adult work is listed while they are hidden")
+	}
+	act(func() { s.a.cfg.NSFWHide = "off" })()
+	if !listed() {
+		t.Error("an adult work is missing while they are not hidden")
+	}
+}
+
+func TestSimilarIdentifiesWork(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		tracks []apitest.Track
+		config int64
+		drop   bool // AniList does not know the title.
+		want   []string
+		sure   bool
+	}{
+		{name: "AniList binding", tracks: []apitest.Track{{ID: 5, TrackerID: 2, MangaID: 1, RemoteID: "3"}}, want: []string{"id:3"}, sure: true},
+		{name: "MyAnimeList binding", tracks: []apitest.Track{{ID: 5, TrackerID: 3, MangaID: 1, RemoteID: "101"}}, want: []string{"mal:101"}, sure: true},
+		{name: "binding to a removed entry", tracks: []apitest.Track{{ID: 5, TrackerID: 2, MangaID: 1, RemoteID: "999"}}, want: []string{"id:999", "search:虚构作品 1", "id:1"}, sure: true},
+		{name: "title", want: []string{"search:虚构作品 1", "id:1"}, sure: true},
+		{name: "chosen before", config: 4, want: []string{"id:4"}, sure: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newSimilarHarness(t, 1280, 800)
+			s.fake.SetTrackers([]apitest.Tracker{{ID: 2, Name: "AniList", IsLoggedIn: true}, {ID: 3, Name: "MyAnimeList", IsLoggedIn: true}})
+			s.fake.SetTracks(tc.tracks)
+			if tc.config > 0 {
+				s.a.cfg.SimilarWorks = map[string]int64{s.a.similarKey(s.a.detail.m): tc.config}
+			}
+			s.click(zh.SimilarEntryAria())
+			s.until("recommendations", func() bool { return s.a.similar.step().state.loaded })
+			if got := s.ani.requests(); !slices.Equal(got, tc.want) || s.a.similar.step().sure != tc.sure {
+				t.Errorf("asked %q (sure %v), want %q", got, s.a.similar.step().sure, tc.want)
+			}
+		})
+	}
+}
+
+func TestSimilarMissingWorkCanBeChosen(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	s.ani.works = slices.Clone(fakeSimilarWorks)
+	s.ani.works[0].chinese, s.ani.works[0].native = "别名", "別名"
+	s.ani.works[10].chinese, s.ani.works[10].native = "别名外传", "別名外伝"
+	s.click(zh.SimilarEntryAria())
+	s.until("no such work", func() bool { return s.a.similar.step().missing })
+	s.settle()
+	if !s.tt.HasText(zh.SimilarMissing()) {
+		t.Fatalf("texts: %q", s.tt.Texts())
+	}
+	s.click(zh.CommonClearSearch())
+	s.fillInto(zh.SimilarFixSearch(), "别名")
+	s.tt.Key(0, ui.KeyEnter)
+	s.until("choices", func() bool { return s.hasNamed(zh.SimilarFixUse("别名")) })
+	s.settle()
+	s.click(zh.SimilarFixUse("别名"))
+	s.until("recommendations", func() bool { return s.a.similar.step().state.loaded })
+	if got := loadConfigFrom(s.a.cfg.path).SimilarWorks; got[s.a.similarKey(s.a.similar.origin.m)] != 1 {
+		t.Errorf("the choice was not saved: %v", got)
+	}
+}
+
+func TestSimilarErrorsOfferRetry(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	s.ani.status = http.StatusTooManyRequests
+	s.click(zh.SimilarEntryAria())
+	s.until("rate limit", func() bool { return s.tt.HasText(zh.SimilarErrorBusy()) })
+	s.ani.mu.Lock()
+	s.ani.status = http.StatusBadGateway
+	s.ani.mu.Unlock()
+	s.click(zh.CommonRetry())
+	s.until("other failure", func() bool { return s.tt.HasText(zh.SimilarErrorConnect()) })
+	s.ani.mu.Lock()
+	s.ani.status = 0
+	s.ani.mu.Unlock()
+	s.click(zh.CommonRetry())
+	s.until("recommendations", func() bool { return s.a.similar.step().state.loaded })
+}
+
+// A reply for the old account must not reach the next one.
+func TestSimilarEndsWithSession(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	hold := make(chan struct{})
+	defer close(hold)
+	s.conn.browse = func(ctx context.Context, _, _ string) ([]backend.Manga, error) {
+		select {
+		case <-hold:
+		case <-ctx.Done():
+		}
+		return nil, ctx.Err()
+	}
+	s.open()
+	s.click("灯塔守的信")
+	s.settle()
+	s.click(zh.SimilarHunt())
+	s.until("search running", func() bool { return len(s.conn.searches()) > 0 })
+	page := s.a.similar
+	act(func() { s.a.resetSession(); s.a.screen = screenConnect })()
+	if s.a.similar != nil || s.a.similarInfo != nil || page.ctx.Err() == nil || page.hunts[3].ctx.Err() == nil {
+		t.Error("the page outlived its session")
+	}
+}
+
+// Chinese titles come from Bangumi; without it the page still works with other titles.
+func TestSimilarChineseTitles(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	s.ani.works = slices.Clone(fakeSimilarWorks)
+	s.ani.works[2].chinese = ""
+	fakePublicBangumi(t, s.harness, func(w http.ResponseWriter, r *http.Request) {
+		var req struct{ Keyword string }
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if req.Keyword == "灯台守の手紙" {
+			_, _ = io.WriteString(w, `{"data":[`+subjectJSON(30, "灯台守の手紙", "灯塔守的信")+`]}`)
+			return
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+	})
+	s.a.bangumiStore = nil // The detail made one with the client before.
+	s.open()
+	if !s.tt.HasText("玻璃森林") {
+		t.Errorf("a failed lookup took a title away: %q", s.tt.Texts())
+	}
+}
+
+func TestSimilarHuntTargets(t *testing.T) {
+	en := source{id: "9", name: "Other", lang: "en"}
+	sources := []source{{id: "0", name: "本地"}, similarSource("1"), similarSource("2"), en}
+	ids := func(hits []*searchHit) (out []string) {
+		for _, h := range hits {
+			out = append(out, h.src.id)
+		}
+		return out
+	}
+	if hits, lang := similarHuntTargets(sources, "2", false); !slices.Equal(ids(hits), []string{"2", "1"}) || lang != "zh" {
+		t.Errorf("same language: %v, %q", ids(hits), lang)
+	}
+	if hits, lang := similarHuntTargets(sources, "2", true); !slices.Equal(ids(hits), []string{"2", "1", "9"}) || lang != "" {
+		t.Errorf("all languages: %v, %q", ids(hits), lang)
+	}
+	if hits, lang := similarHuntTargets(sources, "0", false); len(hits) != 3 || lang != "" {
+		t.Errorf("local manga: %v, %q", ids(hits), lang)
+	}
+}
+
+func TestSimilarNarrowPreview(t *testing.T) {
+	s := newSimilarHarness(t, 860, 640)
+	s.open()
+	if !s.tt.HasText(zh.SimilarHopShort()) || len(s.a.floorMarks) != 1 {
+		t.Fatalf("the narrow window lacks the bottom preview: %q", s.tt.Texts())
+	}
+	s.tt.Resize(1000, 640)
+	s.settle()
+	if s.tt.HasText(zh.SimilarHopShort()) || len(s.a.floorMarks) != 0 || !s.tt.HasText(zh.SimilarHop()) {
+		t.Error("the pane is missing at 1000")
+	}
+}
+
+func TestSimilarShots(t *testing.T) {
+	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
+		t.Skip("run only when exporting UI screenshots")
+	}
+	for _, size := range []struct {
+		name string
+		w, h float32
+	}{{"wide", 1280, 800}, {"min-pane", 1000, 700}, {"narrow", 860, 640}} {
+		s := newSimilarHarness(t, size.w, size.h)
+		s.conn.browse = func(_ context.Context, src, _ string) ([]backend.Manga, error) {
+			switch src {
+			case "1":
+				return []backend.Manga{{ID: 901, Title: "灯塔守的信", SourceID: src}, {ID: 902, Title: "灯塔守的信 画集", SourceID: src}}, nil
+			case "2":
+				return nil, errors.New("source is down")
+			}
+			return nil, nil
+		}
+		shot := func(name string) {
+			for _, dark := range []bool{false, true} {
+				s.tt.SetDark(dark)
+				s.tt.MoveTo(ui.Point{X: 5, Y: size.h - 5})
+				s.settle()
+				mode := "light"
+				if dark {
+					mode = "dark"
+				}
+				saveShot(t, s.harness, fmt.Sprintf("similar-%s-%s-%s.png", size.name, name, mode))
+			}
+			s.tt.SetDark(false)
+		}
+		shot("entry")
+		s.open()
+		s.drain("covers", func() bool {
+			for _, c := range s.a.similarInfo.covers.byURL {
+				if c.image == nil {
+					return false
+				}
+			}
+			return true
+		})
+		shot("library")
+		s.click("灯塔守的信")
+		s.settle()
+		shot("page")
+		s.click(zh.SimilarHunt())
+		s.until("search finished", func() bool { h := s.a.similar.hunts[3]; return h.srcState.loaded && h.count().waiting == 0 })
+		shot("hunt")
+		s.click(zh.SimilarWrongWork())
+		s.settle()
+		shot("fix")
+		act(s.a.similarBack)()
+		s.settle()
+		shot("entry-known")
+	}
+}
+
+// The entry never costs the charts their room, and moves to the menu when the strip is off.
+func TestSimilarEntryPlaces(t *testing.T) {
+	h, d, _ := openStrip(t)
+	m := h.a.messages()
+	h.a.similarInfo = nil
+	h.a.similarStore().matched[d.m.id] = similarMatch{id: 1}
+	seed := &anilist.Similar{Media: anilist.Media{ID: 1}}
+	for id := range int64(5) {
+		seed.Recommendations = append(seed.Recommendations, anilist.Media{ID: 10 + id, Native: fmt.Sprintf("架空 %d", id)})
+	}
+	h.a.similarInfo.results[1] = seed
+	var dropped, below bool
+	for w := float32(1200); w <= 2000; w += 20 {
+		f := h.a.buildStripFace(d, w-pageLeft-32, m)
+		if f.form == stripWide {
+			dropped = dropped || f.sim.covers == 0
+			below = below || f.sim.below
+			if !f.sim.below {
+				h.tt.Resize(w, 900)
+				h.settle()
+				if r, ok := h.tt.Find(m.SimilarEntryAria()); !ok || r.X+r.W > w-32-6 {
+					t.Fatalf("at %v the entry ends at %v", w, r.X+r.W)
+				}
+			}
+		}
+	}
+	if !below || !dropped {
+		t.Errorf("no width moved the entry to its own row (%v) or dropped its covers (%v)", below, dropped)
+	}
+	labels := func() (out []string) {
+		for _, it := range h.a.detailMoreItems(d, func(string) {}, m) {
+			out = append(out, it.label)
+		}
+		return out
+	}
+	if slices.Contains(labels(), m.SimilarTitle()) {
+		t.Error("the menu repeats the entry of the strip")
+	}
+	act(func() { h.a.cfg.setDetailInfoStrip(false) })()
+	if !slices.Contains(labels(), m.SimilarTitle()) {
+		t.Error("the menu lacks the entry while the strip is off")
+	}
+}
