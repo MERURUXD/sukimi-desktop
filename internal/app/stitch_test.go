@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/seam"
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
 	"github.com/egoist/mygo/ui"
 )
@@ -1288,4 +1289,219 @@ func TestReaderStitchBackNavAndDirectionSwitchRebuildsEdges(t *testing.T) {
 	if r.stitchedAt(0) {
 		t.Errorf("RTL spread (0,1) should not stitch while in LTR mode")
 	}
+}
+
+func TestPrepareStitchedSpreadsLateCallbackRechecksWindowAndState(t *testing.T) {
+	const halfW, pageH = 120, 180
+	s1, s2 := syntheticSplitSpreadPNG(t, halfW, pageH, 0, 0, true)
+	other := syntheticDistinctPagePNG(t, halfW, pageH, 13)
+
+	newTestReaderApp := func() (*app, *reader, chan func(), stitchKey) {
+		postCh := make(chan func(), 16)
+		cfg := &config{
+			Reading:       "rtl",
+			ReaderDouble:  true,
+			ReaderOffset:  "off",
+			ReaderStitch:  true,
+			ReaderPreload: 3,
+		}
+		a := &app{
+			cfg:  cfg,
+			post: func(fn func()) { postCh <- fn },
+		}
+		pages := make([]page, 10)
+		for i := range pages {
+			data := other
+			if i == 0 {
+				data = s1
+			} else if i == 1 {
+				data = s2
+			}
+			pages[i] = page{
+				step:   0,
+				num:    i,
+				data:   data,
+				width:  halfW,
+				aspect: float32(halfW) / float32(pageH),
+				orig:   float32(halfW) / float32(pageH),
+			}
+		}
+		r := &reader{
+			cfg:     a.cfg,
+			mode:    "rtl",
+			twoUp:   true,
+			preload: a.cfg.ReaderPreload,
+			path:    []step{{id: 1}},
+			pages:   pages,
+			index:   0,
+			pin:     []int{0, 1},
+			look:    pageLook{bright: 100},
+			seams: map[seamKey]seam.Result{
+				{ch: 1, num: 0, rtl: true}: {Match: true, Score: 1},
+			},
+		}
+		a.reader = r
+		sk := stitchKey{ch: 1, num1: 0, num2: 1, rtl: true}
+		return a, r, postCh, sk
+	}
+
+	waitPost := func(t *testing.T, postCh chan func()) func() {
+		t.Helper()
+		select {
+		case fn := <-postCh:
+			return fn
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for prepareStitchedSpreads callback")
+			return nil
+		}
+	}
+
+	t.Run("out_of_decode_window_inside_window_and_reenter", func(t *testing.T) {
+		a, r, postCh, sk := newTestReaderApp()
+		a.prepareStitchedSpreads()
+		e := r.stitched[sk]
+		if e == nil || !e.loading {
+			t.Fatalf("expected stitched entry to be loading after dispatch, got %+v", e)
+		}
+		cb := waitPost(t, postCh)
+
+		// Slide spread (0,1) out of decodeWindow() while keeping it inside window(), then trimBitmaps().
+		r.index = 4
+		r.pin = []int{4, 5}
+		lo, hi := r.window()
+		dlo, dhi := r.decodeWindow()
+		if 1 < lo || 0 > hi {
+			t.Fatalf("expected spread (0,1) inside window [%d,%d]", lo, hi)
+		}
+		if !(1 < dlo || 0 > dhi) {
+			t.Fatalf("expected spread (0,1) outside decodeWindow [%d,%d]", dlo, dhi)
+		}
+		r.trimBitmaps()
+		if r.stitched[sk] != e {
+			t.Fatalf("expected trimBitmaps to retain in-window stitched entry %+v", sk)
+		}
+
+		// Flush the late callback: must drop the out-of-window bitmap and reset loading.
+		cb()
+		if e.loading {
+			t.Errorf("e.loading remained true after out-of-decodeWindow callback")
+		}
+		if e.image != nil {
+			t.Errorf("late callback wrote out-of-decodeWindow bitmap (%dx%d) back into r.stitched", e.w, e.h)
+		}
+		if a.inflight.Load() != 0 {
+			t.Errorf("inflight = %d, want 0", a.inflight.Load())
+		}
+
+		// Returning to spread (0,1) must re-trigger stitching and load e.image normally.
+		r.index = 0
+		r.pin = []int{0, 1}
+		a.prepareStitchedSpreads()
+		if !e.loading {
+			t.Fatalf("expected re-entering decodeWindow to restart stitching")
+		}
+		waitPost(t, postCh)()
+		if e.loading {
+			t.Errorf("e.loading remained true after in-window callback")
+		}
+		if e.image == nil || e.w != halfW*2 || e.h != pageH {
+			t.Errorf("expected in-window stitched bitmap %dx%d, got image=%v (%dx%d)", halfW*2, pageH, e.image != nil, e.w, e.h)
+		}
+	})
+
+	t.Run("stitching_disabled_before_callback", func(t *testing.T) {
+		a, r, postCh, sk := newTestReaderApp()
+		a.prepareStitchedSpreads()
+		e := r.stitched[sk]
+		cb := waitPost(t, postCh)
+
+		r.cfg.ReaderStitch = false
+		cb()
+		if e.loading {
+			t.Errorf("e.loading remained true after stitching disabled")
+		}
+		if e.image != nil {
+			t.Errorf("late callback wrote bitmap after stitching disabled")
+		}
+		if _, ok := r.stitched[sk]; ok {
+			t.Errorf("expected stale stitched entry to be deleted after stitching disabled")
+		}
+	})
+
+	t.Run("direction_switched_before_callback", func(t *testing.T) {
+		a, r, postCh, sk := newTestReaderApp()
+		a.prepareStitchedSpreads()
+		e := r.stitched[sk]
+		cb := waitPost(t, postCh)
+
+		r.mode = "ltr"
+		cb()
+		if e.loading {
+			t.Errorf("e.loading remained true after direction switch")
+		}
+		if e.image != nil {
+			t.Errorf("late callback wrote bitmap after direction switch")
+		}
+		if _, ok := r.stitched[sk]; ok {
+			t.Errorf("expected stale stitched entry to be deleted after direction switch")
+		}
+	})
+
+	t.Run("seam_unpaired_before_callback", func(t *testing.T) {
+		a, r, postCh, sk := newTestReaderApp()
+		a.prepareStitchedSpreads()
+		e := r.stitched[sk]
+		cb := waitPost(t, postCh)
+
+		r.seams[seamKey{ch: 1, num: 0, rtl: true}] = seam.Result{Match: false}
+		cb()
+		if e.loading {
+			t.Errorf("e.loading remained true after seam unpaired")
+		}
+		if e.image != nil {
+			t.Errorf("late callback wrote bitmap after seam unpaired")
+		}
+		if _, ok := r.stitched[sk]; ok {
+			t.Errorf("expected stale stitched entry to be deleted after seam unpaired")
+		}
+	})
+
+	t.Run("look_changed_while_out_of_decode_window", func(t *testing.T) {
+		a, r, postCh, sk := newTestReaderApp()
+		a.prepareStitchedSpreads()
+		e := r.stitched[sk]
+		cb := waitPost(t, postCh)
+
+		// Add another stitched spread inside the new decodeWindow() so an unnecessary
+		// a.prepareStitchedSpreads() call from the out-of-window callback is observable.
+		r.seams[seamKey{ch: 1, num: 6, rtl: true}] = seam.Result{Match: true, Score: 1}
+		r.index = 4
+		r.pin = []int{4, 5}
+		r.trimBitmaps()
+		r.look = pageLook{bright: 80}
+
+		cb()
+		if e.loading {
+			t.Errorf("e.loading remained true when look changed out of decodeWindow")
+		}
+		if e.image != nil {
+			t.Errorf("late callback wrote bitmap when look changed out of decodeWindow")
+		}
+		if a.inflight.Load() != 0 {
+			t.Errorf("expected no redundant re-dispatch for out-of-window look change, inflight = %d", a.inflight.Load())
+		}
+		if len(postCh) != 0 {
+			t.Errorf("expected no queued re-dispatch callback, got %d", len(postCh))
+		}
+
+		// Re-entering decodeWindow() must stitch (0,1) with the updated r.look.
+		delete(r.seams, seamKey{ch: 1, num: 6, rtl: true})
+		r.index = 0
+		r.pin = []int{0, 1}
+		a.prepareStitchedSpreads()
+		waitPost(t, postCh)()
+		if e.loading || e.image == nil || e.look != r.look {
+			t.Errorf("re-entry after look change failed: loading=%v image=%v look=%+v want=%+v", e.loading, e.image != nil, e.look, r.look)
+		}
+	})
 }
