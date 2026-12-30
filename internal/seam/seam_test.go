@@ -480,3 +480,54 @@ func TestCompareMatchesLightFullBleedSpread(t *testing.T) {
 		t.Fatalf("light full-bleed spread should match: %+v", res)
 	}
 }
+
+func TestCompareMatchesIsoluminantColorSpread(t *testing.T) {
+	// Near-isoluminant color bands have constant luminance at both block and pixel scales,
+	// so the texture guard must inspect RGB variation.
+	const w, h = 240, 360
+	paint := func(x, y int) color.RGBA {
+		if x < 30 {
+			return color.RGBA{40, 40, 40, 255}
+		}
+		if (y/20)%2 == 0 {
+			return color.RGBA{220, 90, 90, 255}
+		}
+		return color.RGBA{90, 130, 225, 255}
+	}
+	first, second := splitSpread(w, h, 0, paint, true)
+	res := Compare(Extract(first), Extract(second), true)
+	if !res.Match {
+		t.Fatalf("isoluminant color spread should match: %+v", res)
+	}
+}
+
+func TestCompareRejectsLightDecorativeBordersOnOffWhitePaper(t *testing.T) {
+	// Separate pages on off-white paper (luma 235) with light decorative borders must still
+	// trigger self-symmetry rejection when measureStrips falls back to default thresholds.
+	const w, h = 240, 360
+	p1 := image.NewRGBA(image.Rect(0, 0, w, h))
+	p2 := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		inV := clampU8(230.0 + 5.0*math.Sin(float64(y)/12.0))
+		out1 := clampU8(230.0 + 5.0*math.Cos(float64(y)/12.0))
+		out2 := clampU8(230.0 - 5.0*math.Cos(float64(y)/12.0))
+		for x := range w {
+			// RTL: p1 inner=left, outer=right; p2 inner=right, outer=left.
+			switch {
+			case x < 12:
+				p1.SetRGBA(x, y, color.RGBA{inV, inV, inV, 255})
+				p2.SetRGBA(x, y, color.RGBA{out2, out2, out2, 255})
+			case x >= w-12:
+				p1.SetRGBA(x, y, color.RGBA{out1, out1, out1, 255})
+				p2.SetRGBA(x, y, color.RGBA{inV, inV, inV, 255})
+			default:
+				p1.SetRGBA(x, y, color.RGBA{235, 235, 235, 255})
+				p2.SetRGBA(x, y, color.RGBA{235, 235, 235, 255})
+			}
+		}
+	}
+	res := Compare(Extract(p1), Extract(p2), true)
+	if res.Match {
+		t.Fatalf("light decorative borders on off-white paper should be rejected: %+v", res)
+	}
+}

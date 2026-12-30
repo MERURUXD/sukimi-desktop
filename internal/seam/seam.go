@@ -418,7 +418,7 @@ func measureStripsWithCutoffs(a, b edgeStrip, aInkCut, bInkCut, aFineCut, bFineC
 		fineOverlap = float64(bestFineBoth) / float64(bestFineActive)
 	}
 
-	hasTexture := (varA/span >= 4.0 || stripHasFineTexture(a)) && (varB/span >= 4.0 || stripHasFineTexture(b))
+	hasTexture := stripHasTexture(a) && stripHasTexture(b)
 	if hasTexture && m.mRat < 1.20 && m.gRat < 1.45 && m.overlap >= 0.55 &&
 		fineActiveFrac >= m.bothInkFrac*0.35 && fineOverlap >= 0.50 {
 		sCoarse := max(0.0, 1.25-m.mRat)
@@ -430,9 +430,19 @@ func measureStripsWithCutoffs(a, b edgeStrip, aInkCut, bInkCut, aFineCut, bFineC
 	return m
 }
 
-// stripHasFineTexture checks 1px-scale variance along the outermost edge column so uniform-density
-// screentones with constant 4x4 block averages still count as textured, while flat margins do not.
-func stripHasFineTexture(s edgeStrip) bool {
+// stripHasTexture checks coarse block variance across luminance and RGB channels, then falls back
+// to 1px-scale luminance variance so uniform-density screentones and near-isoluminant color seams
+// still count as textured while flat margins do not.
+func stripHasTexture(s edgeStrip) bool {
+	if len(s.bLuma0) > 4 {
+		lo, hi := 2, len(s.bLuma0)-2
+		if sliceVarF32(s.bLuma0[lo:hi]) >= 4.0 ||
+			sliceVarF32(s.bR0[lo:hi]) >= 4.0 ||
+			sliceVarF32(s.bG0[lo:hi]) >= 4.0 ||
+			sliceVarF32(s.bB0[lo:hi]) >= 4.0 {
+			return true
+		}
+	}
 	if len(s.luma0) <= 8 {
 		return false
 	}
@@ -451,6 +461,24 @@ func stripHasFineTexture(s edgeStrip) bool {
 	return variance/n >= 16.0
 }
 
+func sliceVarF32(vals []float32) float64 {
+	if len(vals) == 0 {
+		return 0
+	}
+	n := float64(len(vals))
+	var sum float64
+	for _, v := range vals {
+		sum += float64(v)
+	}
+	mean := sum / n
+	var variance float64
+	for _, v := range vals {
+		d := float64(v) - mean
+		variance += d * d
+	}
+	return variance / n
+}
+
 // edgeInkNear checks the outermost 2px columns within ±2px vertically so binary halftone dots
 // that skip a single 1px column still count as overlapping, while ≥2px white margins do not.
 func edgeInkNear(s edgeStrip, y int, cut float64) bool {
@@ -463,8 +491,18 @@ func edgeInkNear(s edgeStrip, y int, cut float64) bool {
 }
 
 func selfSymmetry(e *Edges) float64 {
-	bh := min(len(e.Left.bLuma0), len(e.Right.bLuma0))
 	lCut, rCut := e.Left.fineThreshold(), e.Right.fineThreshold()
+	d, ok := selfSymmetryWithCutoffs(e, lCut, rCut)
+	if !ok && (lCut < fineCutoff || rCut < fineCutoff) {
+		// Mirror measureStrips' default-threshold fallback so light decorative borders on
+		// off-white paper do not bypass self-symmetry suppression.
+		d, _ = selfSymmetryWithCutoffs(e, fineCutoff, fineCutoff)
+	}
+	return d
+}
+
+func selfSymmetryWithCutoffs(e *Edges, lCut, rCut float64) (float64, bool) {
+	bh := min(len(e.Left.bLuma0), len(e.Right.bLuma0))
 	var diff float64
 	cnt := 0
 	for y := range bh {
@@ -475,9 +513,9 @@ func selfSymmetry(e *Edges) float64 {
 		}
 	}
 	if cnt < 8 {
-		return 255
+		return 255, false
 	}
-	return diff / float64(cnt)
+	return diff / float64(cnt), true
 }
 
 // Join concatenates two oriented page images horizontally in reading order.
