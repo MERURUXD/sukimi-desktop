@@ -58,6 +58,12 @@ query TrackedMangaIds($ids: [Int!]!) {
   }
 }
 
+query MangasTracks($ids: [Int!]!) {
+  trackRecords(filter: { mangaId: { in: $ids } }) {
+    nodes { id mangaId trackerId remoteId title }
+  }
+}
+
 query SearchTracker($trackerId: Int!, $query: String!) {
   searchTracker(input: { trackerId: $trackerId, query: $query }) {
     trackSearches { ...TrackSearchFields }

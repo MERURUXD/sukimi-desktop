@@ -566,6 +566,9 @@ func (a *app) closeDetail() {
 }
 
 func (d *detail) backLabel(m locales.Messages) string {
+	if d.from == sectionSimilar {
+		return m.DetailBackTo(m.SimilarTitle())
+	}
 	for _, n := range navItems {
 		if n.section == d.from {
 			return m.DetailBackTo(n.label(m))

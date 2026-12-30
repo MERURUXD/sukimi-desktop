@@ -122,6 +122,7 @@ func IsFresh(at, now time.Time, ttl time.Duration) bool {
 
 func cloneSubject(s Subject) Subject {
 	s.Tags = append([]Tag(nil), s.Tags...)
+	s.Aliases = append([]string(nil), s.Aliases...)
 	return s
 }
 

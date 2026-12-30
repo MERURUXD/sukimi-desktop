@@ -62,6 +62,9 @@ type TrackPatch struct {
 type Tracking interface {
 	Trackers(ctx context.Context) ([]Tracker, error)
 	Tracks(ctx context.Context, manga int) ([]Track, error)
+	// TracksOf returns the bindings the server has for the supplied manga, without asking the trackers. With work-level tracking,
+	// a manga also has the bindings of its siblings, under its own MangaID. Fields other than the IDs and title may be unset.
+	TracksOf(ctx context.Context, manga []int) ([]Track, error)
 	// TrackedMangas returns the tracked subset of the supplied manga IDs.
 	TrackedMangas(ctx context.Context, manga []int) ([]int, error)
 	SearchTracker(ctx context.Context, tracker int, query string) ([]TrackSearchResult, error)

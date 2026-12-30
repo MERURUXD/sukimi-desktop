@@ -59,7 +59,7 @@ func TestTrackPanelGuessThenBindAndScore(t *testing.T) {
 	h.click(zh.TrackingScore("8"))
 	h.until("rate", func() bool {
 		r := h.a.mangaTracking(1).records
-		return len(r) == 1 && r[0].Score == 8 && h.tt.HasText(zh.TrackingRatingWord(8))
+		return len(r) == 1 && r[0].Score == 8 && showsRatingWord(h, 8)
 	})
 }
 
@@ -314,11 +314,16 @@ func absDiff(a, b uint8) int {
 	return int(b - a)
 }
 
+// showsRatingWord wants the word as a text of its own, since "推荐" is also part of other labels.
+func showsRatingWord(h *harness, score int) bool {
+	return slices.Contains(h.tt.Texts(), zh.TrackingRatingWord(score))
+}
+
 func TestRatingChartHoverAndPendingScore(t *testing.T) {
 	h := trackPanelHarness(t, fakeTrackers)
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, TotalChapters: 3, Score: 7, DisplayScore: "7"}})
 	h.a.reloadMangaTracks(1)
-	h.until("linked status", func() bool { return h.tt.HasText(zh.TrackingRatingWord(7)) && h.tt.HasText("8.5") })
+	h.until("linked status", func() bool { return showsRatingWord(h, 7) && h.tt.HasText("8.5") })
 	act(func() {
 		h.a.bangumiData().mangas[1].view.Subject.Rating.Counts = [10]int{4: 4, 5: 8, 6: 9, 7: 10, 8: 2, 9: 3}
 	})()
@@ -342,11 +347,11 @@ func TestRatingChartHoverAndPendingScore(t *testing.T) {
 	r, _ := h.tt.Find(zh.TrackingScore("9"))
 	h.tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + 2})
 	h.settle()
-	if !h.tt.HasText(zh.TrackingRatingWord(9)) || h.a.mangaTracking(1).records[0].Score != 7 {
+	if !showsRatingWord(h, 9) || h.a.mangaTracking(1).records[0].Score != 7 {
 		t.Fatalf("Hover should only preview score 9; visible text %q", h.tt.Texts())
 	}
 	away()
-	if !h.tt.HasText(zh.TrackingRatingWord(7)) {
+	if !showsRatingWord(h, 7) {
 		t.Fatalf("Leaving the chart should restore score 7; visible text %q", h.tt.Texts())
 	}
 
@@ -360,25 +365,25 @@ func TestRatingChartHoverAndPendingScore(t *testing.T) {
 	release := h.fake.Hold("UpdateTrack")
 	h.click(zh.TrackingScore("8"))
 	away()
-	if !h.tt.HasText(zh.TrackingRatingWord(8)) || h.a.mangaTracking(1).records[0].Score != 7 {
+	if !showsRatingWord(h, 8) || h.a.mangaTracking(1).records[0].Score != 7 {
 		t.Fatalf("Score 8 should be shown while the update is pending; visible text %q", h.tt.Texts())
 	}
 	release()
 	h.until("saved", func() bool {
-		return h.a.mangaTracking(1).records[0].Score == 8 && h.tt.HasText(zh.TrackingRatingWord(8))
+		return h.a.mangaTracking(1).records[0].Score == 8 && showsRatingWord(h, 8)
 	})
 
 	// Revert to the original score on save failure.
 	release = h.fake.Hold("UpdateTrack")
 	h.click(zh.TrackingScore("4"))
 	away()
-	if !h.tt.HasText(zh.TrackingRatingWord(4)) {
+	if !showsRatingWord(h, 4) {
 		t.Fatalf("Score 4 should be shown while the update is pending; visible text %q", h.tt.Texts())
 	}
 	h.fake.SetFailWrites(true)
 	release()
 	h.until("go back", func() bool {
-		return len(h.a.mangaTracking(1).queue) == 0 && h.tt.HasText(zh.TrackingRatingWord(8))
+		return len(h.a.mangaTracking(1).queue) == 0 && showsRatingWord(h, 8)
 	})
 	if h.a.mangaTracking(1).records[0].Score != 8 {
 		t.Fatal("The tracking record should not change on a failed save")

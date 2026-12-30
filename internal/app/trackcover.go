@@ -60,7 +60,19 @@ func newTrackCoverClient() *http.Client {
 // wantTrackCover requests a cover once per search. Results stay usable without it, so failures only reach the caller as a missing image.
 func (a *app) wantTrackCover(tc *trackCovers, address string) {
 	// A closing window still draws its rows.
-	if a.trackSheet == nil || tc.byURL[address] != nil {
+	if a.trackSheet != nil {
+		a.wantPublicCover(tc, address, trackCoverPx)
+	}
+}
+
+// wantPublicCover requests a cover from a public image host, scaled down to px.
+func (a *app) wantPublicCover(tc *trackCovers, address string, px int) {
+	a.wantPublicCoverThen(tc, address, px, nil)
+}
+
+// wantPublicCoverThen also runs done on the UI thread once the image is there.
+func (a *app) wantPublicCoverThen(tc *trackCovers, address string, px int, done func()) {
+	if tc.byURL[address] != nil {
 		return
 	}
 	if u, err := url.Parse(address); err != nil || u.Scheme != "https" || u.Host == "" {
@@ -85,15 +97,20 @@ func (a *app) wantTrackCover(tc *trackCovers, address string) {
 		case <-ctx.Done():
 			return nil
 		}
-		bmp, err := fetchTrackCover(ctx, client, address)
+		bmp, err := fetchTrackCover(ctx, client, address, px)
 		if err != nil {
 			return nil
 		}
-		return func() { cover.image = bmp }
+		return func() {
+			cover.image = bmp
+			if done != nil {
+				done()
+			}
+		}
 	})
 }
 
-func fetchTrackCover(ctx context.Context, client *http.Client, address string) (*ui.Bitmap, error) {
+func fetchTrackCover(ctx context.Context, client *http.Client, address string, px int) (*ui.Bitmap, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return nil, err
@@ -114,7 +131,7 @@ func fetchTrackCover(ctx context.Context, client *http.Client, address string) (
 	if len(data) > trackCoverBytes {
 		return nil, errors.New("cover exceeds the size limit")
 	}
-	return decodePageScaled(data, trackCoverPx)
+	return decodePageScaled(data, px)
 }
 
 // trackHitCover draws a search result's thumbnail. The list builds every row at once, so only rows near the view load theirs.

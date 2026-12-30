@@ -274,6 +274,18 @@ func (a *app) viewCoverMangas(yield func(*manga) bool) {
 			}
 		}
 	}
+	if a.similar != nil {
+		if m := a.similar.origin.m; m != nil && !yield(m) {
+			return
+		}
+		for _, h := range a.similar.hunts {
+			for _, hit := range h.hits {
+				if !yieldSlice(hit.items) {
+					return
+				}
+			}
+		}
+	}
 	if a.libraryAdd != nil {
 		if a.libraryAdd.target != nil && !yield(a.libraryAdd.target) {
 			return

@@ -3141,6 +3141,58 @@ type MangasByIdsResponse struct {
 // GetMangas returns MangasByIdsResponse.Mangas, and is useful for accessing the field via an interface.
 func (v *MangasByIdsResponse) GetMangas() MangasByIdsMangasMangaNodeList { return v.Mangas }
 
+// MangasTracksResponse is returned by MangasTracks on success.
+type MangasTracksResponse struct {
+	TrackRecords MangasTracksTrackRecordsTrackRecordNodeList `json:"trackRecords"`
+}
+
+// GetTrackRecords returns MangasTracksResponse.TrackRecords, and is useful for accessing the field via an interface.
+func (v *MangasTracksResponse) GetTrackRecords() MangasTracksTrackRecordsTrackRecordNodeList {
+	return v.TrackRecords
+}
+
+// MangasTracksTrackRecordsTrackRecordNodeList includes the requested fields of the GraphQL type TrackRecordNodeList.
+type MangasTracksTrackRecordsTrackRecordNodeList struct {
+	Nodes []MangasTracksTrackRecordsTrackRecordNodeListNodesTrackRecordType `json:"nodes"`
+}
+
+// GetNodes returns MangasTracksTrackRecordsTrackRecordNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *MangasTracksTrackRecordsTrackRecordNodeList) GetNodes() []MangasTracksTrackRecordsTrackRecordNodeListNodesTrackRecordType {
+	return v.Nodes
+}
+
+// MangasTracksTrackRecordsTrackRecordNodeListNodesTrackRecordType includes the requested fields of the GraphQL type TrackRecordType.
+type MangasTracksTrackRecordsTrackRecordNodeListNodesTrackRecordType struct {
+	Id        int    `json:"id"`
+	MangaId   int    `json:"mangaId"`
+	TrackerId int    `json:"trackerId"`
+	RemoteId  string `json:"remoteId"`
+	Title     string `json:"title"`
+}
+
+// GetId returns MangasTracksTrackRecordsTrackRecordNodeListNodesTrackRecordType.Id, and is useful for accessing the field via an interface.
+func (v *MangasTracksTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetId() int { return v.Id }
+
+// GetMangaId returns MangasTracksTrackRecordsTrackRecordNodeListNodesTrackRecordType.MangaId, and is useful for accessing the field via an interface.
+func (v *MangasTracksTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetMangaId() int {
+	return v.MangaId
+}
+
+// GetTrackerId returns MangasTracksTrackRecordsTrackRecordNodeListNodesTrackRecordType.TrackerId, and is useful for accessing the field via an interface.
+func (v *MangasTracksTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetTrackerId() int {
+	return v.TrackerId
+}
+
+// GetRemoteId returns MangasTracksTrackRecordsTrackRecordNodeListNodesTrackRecordType.RemoteId, and is useful for accessing the field via an interface.
+func (v *MangasTracksTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetRemoteId() string {
+	return v.RemoteId
+}
+
+// GetTitle returns MangasTracksTrackRecordsTrackRecordNodeListNodesTrackRecordType.Title, and is useful for accessing the field via an interface.
+func (v *MangasTracksTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetTitle() string {
+	return v.Title
+}
+
 // MarkChaptersResponse is returned by MarkChapters on success.
 type MarkChaptersResponse struct {
 	UpdateChapters *MarkChaptersUpdateChaptersUpdateChaptersPayload `json:"updateChapters"`
@@ -15889,6 +15941,14 @@ type __MangasByIdsInput struct {
 // GetIds returns __MangasByIdsInput.Ids, and is useful for accessing the field via an interface.
 func (v *__MangasByIdsInput) GetIds() []int { return v.Ids }
 
+// __MangasTracksInput is used internally by genqlient
+type __MangasTracksInput struct {
+	Ids []int `json:"ids"`
+}
+
+// GetIds returns __MangasTracksInput.Ids, and is useful for accessing the field via an interface.
+func (v *__MangasTracksInput) GetIds() []int { return v.Ids }
+
 // __MarkChaptersInput is used internally by genqlient
 type __MarkChaptersInput struct {
 	Ids          []int `json:"ids"`
@@ -18140,6 +18200,46 @@ func MangasByIds(
 	}
 
 	data_ = &MangasByIdsResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by MangasTracks.
+const MangasTracks_Operation = `
+query MangasTracks ($ids: [Int!]!) {
+	trackRecords(filter: {mangaId:{in:$ids}}) {
+		nodes {
+			id
+			mangaId
+			trackerId
+			remoteId
+			title
+		}
+	}
+}
+`
+
+func MangasTracks(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	ids []int,
+) (data_ *MangasTracksResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "MangasTracks",
+		Query:  MangasTracks_Operation,
+		Variables: &__MangasTracksInput{
+			Ids: ids,
+		},
+	}
+
+	data_ = &MangasTracksResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

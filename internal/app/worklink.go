@@ -150,29 +150,9 @@ func (a *app) fetchWorkLinkHit(d *detail, s *workLinkSearch, hit *searchHit) {
 	sess, ctx, slots := a.conn, s.ctx, s.slots
 	src, spellings, timeout := hit.src, s.spellings, searchWaitFor
 	a.queueSearch(ctx, slots, func() func() {
-		var found []backend.Manga
-		var firstErr error
-		seen := map[int]bool{}
-		for _, q := range spellings {
-			if ctx.Err() != nil {
-				return nil
-			}
-			reqCtx, cancel := context.WithTimeout(ctx, timeout)
-			r, err := sess.Browse(reqCtx, backend.BrowseQuery{Source: src.id, Listing: backend.Search, Query: q})
-			cancel()
-			if err != nil {
-				if ctx.Err() != nil {
-					return nil
-				}
-				firstErr = cmp.Or(firstErr, err)
-				continue
-			}
-			for _, n := range r.Items {
-				if !seen[n.ID] {
-					seen[n.ID] = true
-					found = append(found, n)
-				}
-			}
+		found, firstErr := searchTitles(ctx, sess, src.id, spellings, timeout, nil)
+		if ctx.Err() != nil {
+			return nil
 		}
 		return func() {
 			if d.work.link != s {

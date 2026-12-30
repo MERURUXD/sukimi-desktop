@@ -235,7 +235,7 @@ func (s *trackingState) writeFailure(op string, trackerID, recordID int) bool {
 }
 
 func (f *Server) serveTracking(op string, vars map[string]any) (string, bool) {
-	if !slices.Contains([]string{"Trackers", "MangaTracks", "TrackedMangaIds", "SearchTracker", "BindTrack", "UpdateTrack", "FetchTrack", "UnbindTrack"}, op) {
+	if !slices.Contains([]string{"Trackers", "MangaTracks", "TrackedMangaIds", "MangasTracks", "SearchTracker", "BindTrack", "UpdateTrack", "FetchTrack", "UnbindTrack"}, op) {
 		return "", false
 	}
 	s := f.trackingState()
@@ -253,7 +253,7 @@ func (f *Server) serveTracking(op string, vars map[string]any) (string, bool) {
 			return "!漫画编号无效", true
 		}
 		return trackJSON(map[string]any{"manga": map[string]any{"id": id, "trackRecords": map[string]any{"nodes": s.records(id)}}}), true
-	case "TrackedMangaIds":
+	case "TrackedMangaIds", "MangasTracks":
 		ids, ok := vars["ids"].([]any)
 		if !ok {
 			return "!漫画编号列表无效", true

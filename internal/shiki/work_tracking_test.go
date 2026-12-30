@@ -3,6 +3,7 @@ package shiki_test
 import (
 	"encoding/binary"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -153,7 +154,7 @@ func TestTrackedMangasBatchesWorkLookups(t *testing.T) {
 	for i := range favorites {
 		backup.Manga = append(backup.Manga, entry(strconv.Itoa(i), true, selfBound[i]))
 	}
-	backup.Manga = append(backup.Manga, entry("x0", false, 200), entry("x1", false, 0), entry("x2", false, 202), entry("x3", false, 0))
+	backup.Manga = append(backup.Manga, entry("x0", false, 200), entry("x1", false, 0), entry("x2", false, 202), entry("x3", false, 0), entry("x4", false, 204))
 	s := shikitest.Start(t)
 	s.Import(s.Admin(), backup)
 	refs := make([]api.MihonManga, len(backup.Manga))
@@ -181,6 +182,7 @@ func TestTrackedMangasBatchesWorkLookups(t *testing.T) {
 	}
 	work(id(10), id(11), x(0))
 	work(x(1), x(2))
+	work(id(20), x(4)) // Both bound, to different entries.
 	if got, err := se.SelfTracked(ctx, []int{id(0), x(0), x(2)}); err != nil || len(got) != 3 {
 		t.Fatalf("Unexpected imported tracking records: %v, %v", got, err)
 	}
@@ -206,6 +208,20 @@ func TestTrackedMangasBatchesWorkLookups(t *testing.T) {
 		t.Fatalf("Full library sync sent %d requests: %v", len(after), after)
 	}
 	t.Logf("%d entries: %d requests with individual work lookups, %d now", len(all), len(before), len(after))
+
+	// The bindings themselves reach the same manga, each under its own ID.
+	tracks, err := se.TracksOf(ctx, all)
+	remote := map[int]string{}
+	for _, tr := range tracks {
+		if remote[tr.MangaID] != "" {
+			t.Errorf("Manga %d has two bindings to one tracker", tr.MangaID)
+		}
+		remote[tr.MangaID] = tr.RemoteID
+	}
+	if bound := map[int]string{id(0): "100", id(1): "100", id(4): "104", id(5): "104", id(8): "108", id(9): "108",
+		id(10): "200", id(11): "200", id(20): "120", x(1): "202"}; err != nil || !maps.Equal(remote, bound) {
+		t.Fatalf("Bindings = %v, err=%v; want %v", remote, err, bound)
+	}
 
 	// A small selection uses individual work lookups and returns the same result.
 	few := []int{id(1), id(3), id(11)}

@@ -321,6 +321,7 @@ func (a *app) acceptLibrarySnapshot(mangas []*manga, cats []category, adult map[
 	a.indexTags()
 	a.pruneCategoryRefs()
 	a.validateShelfKey()
+	a.loadSimilarLinks()
 }
 
 func (a *app) pruneCategoryRefs() {
@@ -1024,6 +1025,10 @@ func (a *app) pageScrim(section string) {
 	case sectionSearch:
 		if s := a.search; s != nil {
 			listScrim(&s.bar, &s.list)
+		}
+	case sectionSimilar:
+		if p := a.similar; p != nil {
+			listScrim(&p.bar, &p.list)
 		}
 	case sectionUpdate:
 		u := a.updates

@@ -93,6 +93,7 @@ func TestTrackingNullIsUnconfirmed(t *testing.T) {
 		"MangaTracks":     `{"manga":{"id":1,"trackRecords":{"nodes":null}}}`,
 		"SearchTracker":   `{"searchTracker":{"trackSearches":null}}`,
 		"TrackedMangaIds": `{"trackRecords":null}`,
+		"MangasTracks":    `{"trackRecords":null}`,
 		"BindTrack":       `{"bindTrack":{"trackRecord":null}}`,
 		"UpdateTrack":     `{"updateTrack":{}}`,
 		"FetchTrack":      `{"fetchTrack":null}`,
@@ -103,6 +104,7 @@ func TestTrackingNullIsUnconfirmed(t *testing.T) {
 	_, checks["Tracks"] = s.Tracks(ctx, 1)
 	_, checks["SearchTracker"] = s.SearchTracker(ctx, 1, "星")
 	_, checks["TrackedMangas"] = s.TrackedMangas(ctx, []int{1})
+	_, checks["TracksOf"] = s.TracksOf(ctx, []int{1})
 	_, checks["BindTrack"] = s.BindTrack(ctx, 1, 1, "7", nil)
 	_, checks["UpdateTrack"] = s.UpdateTrack(ctx, 11, backend.TrackPatch{})
 	_, checks["RefreshTrack"] = s.RefreshTrack(ctx, 11)

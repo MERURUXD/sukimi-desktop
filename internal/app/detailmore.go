@@ -137,6 +137,9 @@ func (a *app) detailMoreItems(d *detail, openURL func(string), m locales.Message
 			a.openSource(source{id: d.sourceID, name: d.source}, backend.Popular)
 		}})
 	}
+	if !a.cfg.detailInfoStrip() && a.conn != nil {
+		items = append(items, menuItem{label: m.SimilarTitle(), icon: iconSimilar, do: func() { a.openSimilar(d) }})
+	}
 	items = append(items, menuItem{label: m.DetailEditTags(), icon: iconPencil, do: func() {
 		d.tags = tagEditor{open: true}
 		if !a.marksReady(marks.Tags) {

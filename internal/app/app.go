@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/anilist"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
 	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
@@ -340,6 +341,10 @@ type app struct {
 	bangumiClient   *bangumi.Client
 	// trackCoverClient downloads covers of tracker search results; nil creates the default client on first use.
 	trackCoverClient *http.Client
+	// anilistClient reads public recommendations; nil creates the default client on first use.
+	anilistClient *anilist.Client
+	similar       *similarPage
+	similarInfo   *similarData
 	// bangumiWork tracks in-flight public-rating jobs that write bangumi.json. The group survives session switches so callers can still wait for those writes.
 	bangumiWork sync.WaitGroup
 
@@ -557,6 +562,11 @@ func (a *app) resetSession() {
 	a.closeTrackerLogin()
 	a.changes = pendingChanges{}
 	a.bangumi = nil
+	a.similar.stop()
+	if a.similarInfo != nil {
+		a.similarInfo.covers.stop()
+	}
+	a.similar, a.similarInfo = nil, nil
 	// Keep the offline store for possible reuse after sign-in. openAccount
 	// and useAccount check ownership before reusing it. Queued work is discarded.
 	if a.off != nil {
@@ -969,11 +979,19 @@ func (a *app) mainView() {
 		ui.Column().Key("content").Role(ui.RoleMain).Label(locales.In(ui.Current().Locale()).NavMainContent()).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			ui.DynamicOn(pane, func(p paneKey) {
 				from := contentFrom.next(p)
+				enter := pageEnter(from, p.section, true)
+				if x := a.similarDrill(&contentFrom, from, p); x != 0 {
+					enter = drillEnter(x, true)
+					if p.detail != nil {
+						ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), enter).Children(a.detailView)
+						return
+					}
+				}
 				if p.detail != nil {
 					a.detailView()
 					return
 				}
-				ui.Column().Key(p.section).Style(style.Width(style.Fill), style.Height(style.Fill), pageEnter(from, p.section, true)).Children(func() {
+				ui.Column().Key(p.section).Style(style.Width(style.Fill), style.Height(style.Fill), enter).Children(func() {
 					a.sectionView(p.section)
 				})
 			})
@@ -992,14 +1010,19 @@ func (a *app) mainView() {
 		a.sidebar()                                                        // Keep the sidebar above the drag strip so Settings Back remains clickable; empty space can still drag the window.
 		ui.DynamicOn(pane, func(p paneKey) {
 			from := barFrom.next(p)
-			if p.detail != nil {
+			enter := pageEnter(from, p.section, false)
+			if x := a.similarDrill(&barFrom, from, p); x != 0 {
+				enter = drillEnter(x, false)
+			} else if p.detail != nil {
 				a.detailBar()
 				return
 			}
-			ui.Box().Key(p.section).PassThrough(true).Style(
-				style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
-				pageEnter(from, p.section, false),
-			).Children(func() {
+			layer := ui.Box().PassThrough(true).Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), enter)
+			if p.detail != nil {
+				layer.Children(a.detailBar)
+				return
+			}
+			layer.Key(p.section).Children(func() {
 				a.sectionBar(p.section, ui.Untrack(rootSize.Get).Width)
 			})
 		})
@@ -1042,6 +1065,8 @@ func (a *app) backTarget() func() {
 		return a.closeSource
 	case a.statsWorksOpen():
 		return a.closeStatsWorks
+	case a.section == sectionSimilar:
+		return a.similarBack
 	}
 	return nil
 }
@@ -1062,6 +1087,8 @@ func (a *app) sectionView(section string) {
 		a.browseView()
 	case sectionSearch:
 		a.searchView()
+	case sectionSimilar:
+		a.similarView()
 	case sectionDownload:
 		a.downloadsView()
 	default:
@@ -1087,6 +1114,8 @@ func (a *app) sectionBar(section string, width float32) {
 		a.browseBar()
 	case sectionSearch:
 		a.searchBar()
+	case sectionSimilar:
+		a.similarBar()
 	case sectionDownload:
 		a.downloadsBar()
 	}
@@ -1118,5 +1147,7 @@ func (a *app) mainEscape() {
 		a.homePage.week.closeTray()
 	case a.statsWorksOpen():
 		a.closeStatsWorks()
+	case a.section == sectionSimilar:
+		a.similarBack()
 	}
 }

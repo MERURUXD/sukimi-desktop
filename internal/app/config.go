@@ -115,6 +115,10 @@ type config struct {
 	Home home.Layout `json:"home,omitzero"`
 	// WeekShelf is the shelf each account's week view sets apart, by homeShelfScope.
 	WeekShelf map[string]string `json:"weekShelf,omitempty"`
+	// SimilarWorks holds the AniList entries the user chose for manga whose title led to another work, by similarKey.
+	SimilarWorks map[string]int64 `json:"similarWorks,omitempty"`
+	// SimilarHidden lists AniList works that are not to be recommended again.
+	SimilarHidden []int64 `json:"similarHidden,omitempty"`
 }
 
 // lastAccount returns the last connected account. An unresolved account, including legacy Suwayomi identified only by its server address, remains unknown.
