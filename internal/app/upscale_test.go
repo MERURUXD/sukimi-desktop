@@ -1046,9 +1046,15 @@ func TestSettingsUpscalePluginInstallUninstallModelTiersAndCacheClear(t *testing
 	}
 	install(upscale.EngineWaifu, 65536)
 	// After installation, show model tiers and allow switching from light to default balanced.
-	if !h.tt.HasText(zh.SettingsUpscaleModelHint()) {
-		t.Fatal("Expected the model's scope to be shown")
+	modelTip := zh.SettingsTipAria(zh.SettingsUpscaleModel())
+	if h.tt.HasText(zh.SettingsUpscaleModelHint()) {
+		t.Fatal("Model scope hint should be collapsed inside its info tip")
 	}
+	scrollInto(h, modelTip)
+	h.click(modelTip)
+	h.until("model scope tip shown", func() bool { return h.tt.HasText(zh.SettingsUpscaleModelHint()) })
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("model scope tip closed", func() bool { return !settingTipOpen("upscale-model") })
 	modelPicker := zh.SettingsPickerAria(zh.SettingsUpscaleModel(), zh.SettingsUpscaleModelWaifu2xV3ArtDefault())
 	scrollInto(h, modelPicker)
 	pickMenu(h, modelPicker, zh.SettingsUpscaleModelIJaNaiV3SPAN())
@@ -1118,9 +1124,15 @@ func TestSettingsCoreMLInstallsAndSwitchesModels(t *testing.T) {
 	h.a.upscale.manager = upscale.NewManagerWith(h.a.upscalePluginRoot(), srv.Client(), []upscale.EngineSpec{span, waifu})
 	h.openSettings(zh.SettingsTabRead())
 	if !h.tt.HasText(zh.SettingsUpscaleModelIJaNaiV3SPAN()) || !h.tt.HasText(zh.SettingsUpscaleModelWaifu2xV3Art()) ||
-		!h.tt.HasText(zh.SettingsUpscaleEngineCoreMLWaifuHint()) || h.tt.HasText(zh.SettingsUpscaleModelAnimeSharpV4()) {
-		t.Fatal("Core ML settings should show two separate models and the first-run compilation notice")
+		h.tt.HasText(zh.SettingsUpscaleEngineCoreMLWaifuHint()) || h.tt.HasText(zh.SettingsUpscaleModelAnimeSharpV4()) {
+		t.Fatal("Core ML settings should show two separate models with the compilation notice inside the info tip")
 	}
+	waifuTip := zh.SettingsTipAria(zh.SettingsUpscaleModelWaifu2xV3Art())
+	scrollInto(h, waifuTip)
+	h.click(waifuTip)
+	h.until("coreml compilation notice shown inside tip", func() bool { return h.tt.HasText(zh.SettingsUpscaleEngineCoreMLWaifuHint()) })
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("coreml tip closed", func() bool { return !settingTipOpen("upscale-engine-coreml-waifu") })
 	install := func(spec upscale.EngineSpec) {
 		t.Helper()
 		button := zh.SettingsUpscaleInstall(sizeText(zh, spec.ArchiveBytes))

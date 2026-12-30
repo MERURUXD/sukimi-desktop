@@ -140,8 +140,8 @@ func (a *app) serverDownloadSettings(m locales.Messages, s *downloadSettingsStat
 				}
 				return
 			}
-			a.settingText("dl-path", m.SettingsDownloadPath(), m.SettingsDownloadPathHint(), g.Path,
-				textOpts{wide: true, placeholder: m.SettingsDefault(), off: globalOff}, func(v string) error {
+			a.settingText("dl-path", m.SettingsDownloadPath(), "", g.Path,
+				textOpts{wide: true, placeholder: m.SettingsDefault(), off: globalOff, tip: staticTip("dl-path", m.SettingsDownloadPathHint())}, func(v string) error {
 					return saveG(settingsGroupServerDownloads, backend.GlobalDownloadSettingsPatch{Path: &v})
 				})
 			settingSwitchKey("settings-download-cbz", m.SettingsSaveCBZ(), "",

@@ -707,7 +707,7 @@ func (a *app) shelvesPage() {
 				return
 			}
 			settingsSection("", "", func() {
-				settingRow(m.ShelfRestore(), m.ShelfRestoreHint(names), func() {
+				settingRowWith(m.ShelfRestore(), "", settingOpts{tip: staticTip("shelf-restore", m.ShelfRestoreHint(names))}, func() {
 					settingsQuietButton(m.ShelfRestoreAction()).Key("shelf-restore").Disabled(live(a.shelfManageOff)).OnClick(act(a.restorePresetShelves))
 				})
 			})

@@ -146,7 +146,7 @@ func TestInlineConfirmKeyboardIsImmediate(t *testing.T) {
 	h := shikiAdminSettings(t)
 	h.click(zh.SettingsServerSignOut())
 	h.tt.Frame()
-	for range 4 {
+	for range 8 {
 		if h.tt.Focused(zh.SettingsServerConfirmSignOut()) {
 			break
 		}

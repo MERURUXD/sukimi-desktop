@@ -29,27 +29,15 @@ func (a *app) upscaleSettings() {
 func (a *app) upscaleRows(m locales.Messages) {
 	// Rebuild rows only when their structure changes; rebuilding the entire group would replace the cache limit input on each keystroke.
 	// Download progress and disk usage labels update independently.
-	type shape struct {
-		engines   string
-		cacheRows bool
-		// cacheProbe shows one loading row when no plugin is installed and a first scan has yet to check for leftover cache files.
-		cacheProbe bool
-	}
-	ui.DynamicOn(live(func() shape {
-		installed := a.upscaleInstalled()
-		var k shape
+	// Keep engine rows separate from the trailing cache rows so an async cache scan
+	// does not rebuild the engine rows (or close an open info tip on one of them).
+	ui.DynamicOn(live(func() string {
+		var key string
 		for _, spec := range a.upscaleManager().Engines() {
-			k.engines += fmt.Sprintf("%s %t %t %t %t %q;", spec.ID, a.upscale.present[spec.ID], installed[spec.ID], a.upscale.installing[spec.ID] != nil, a.upscale.removing[spec.ID], upscaleErrorMessage(m, a.upscale.err[spec.ID]))
+			key += fmt.Sprintf("%s %t %t %t %t %q;", spec.ID, a.upscale.present[spec.ID], a.upscaleInstalled()[spec.ID], a.upscale.installing[spec.ID] != nil, a.upscale.removing[spec.ID], upscaleErrorMessage(m, a.upscale.err[spec.ID]))
 		}
-		if a.upscaleCache() != nil {
-			if !a.upscale.cacheKnown {
-				a.refreshUpscaleCacheUsage()
-			}
-			k.cacheRows = upscale.HasInstalled(installed) || a.upscale.cacheBytes > 0
-			k.cacheProbe = !k.cacheRows && !a.upscale.cacheMeasured
-		}
-		return k
-	}), func(k shape) {
+		return key
+	}), func(_ string) {
 		installed := a.upscaleInstalled()
 
 		for _, spec := range a.upscaleManager().Engines() {
@@ -77,11 +65,11 @@ func (a *app) upscaleRows(m locales.Messages) {
 				case requiresMissing:
 					return m.SettingsUpscaleRuntime() + " · " + sizeText(m, a.upscaleDownloadSize(spec))
 				case !ready:
-					return roleHint + " · " + sizeText(m, a.upscaleDownloadSize(spec))
+					return sizeText(m, a.upscaleDownloadSize(spec))
 				}
 				return m.SettingsUpscaleInstalled(spec.Version, sizeText(m, a.upscale.sizes[spec.ID]))
 			})
-			settingRowLive(title, hint, func() {
+			settingRowLiveWith(title, hint, settingOpts{tip: staticTip("upscale-engine-"+string(spec.ID), roleHint)}, func() {
 				ui.Row().Key("upscale-engine-"+string(spec.ID)).Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 					switch {
 					case removing:
@@ -129,10 +117,26 @@ func (a *app) upscaleRows(m locales.Messages) {
 				}
 				return opts[0].value
 			}
-			a.settingPickLive("settings-upscale-model", m.SettingsUpscaleModel(), hint,
+			a.settingPickTip("settings-upscale-model", m.SettingsUpscaleModel(), staticTip("upscale-model", hint),
 				func() [][2]string { return pairs(opts) }, live(active), nil, a.setUpscaleModel)
 		}
+	})
 
+	type cacheShape struct {
+		cacheRows  bool
+		cacheProbe bool
+	}
+	ui.DynamicOn(live(func() cacheShape {
+		if a.upscaleCache() == nil {
+			return cacheShape{}
+		}
+		if !a.upscale.cacheKnown {
+			a.refreshUpscaleCacheUsage()
+		}
+		installed := a.upscaleInstalled()
+		rows := upscale.HasInstalled(installed) || a.upscale.cacheBytes > 0
+		return cacheShape{cacheRows: rows, cacheProbe: !rows && !a.upscale.cacheMeasured}
+	}), func(k cacheShape) {
 		if k.cacheProbe {
 			settingsLoading()
 		}
@@ -149,8 +153,8 @@ func (a *app) upscaleStorageRows(m locales.Messages) {
 		}
 		return strconv.Itoa(upscaleCacheLimitDefaultMB)
 	}
-	a.settingTextLive("upscale-cache-limit", m.SettingsUpscaleCacheLimit(), m.SettingsUpscaleCacheLimitHint(), limit,
-		textOpts{number: true, unit: "MB"}, func(v string) error {
+	a.settingTextLive("upscale-cache-limit", m.SettingsUpscaleCacheLimit(), "", limit,
+		textOpts{number: true, unit: "MB", tip: staticTip("upscale-cache-limit", m.SettingsUpscaleCacheLimitHint())}, func(v string) error {
 			n, err := strconv.Atoi(v)
 			if err != nil || n < 1 || n > 1<<30 {
 				return catalogError(locales.Messages.SettingsUpscaleCacheLimitError)

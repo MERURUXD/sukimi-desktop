@@ -126,9 +126,9 @@ func (a *app) serverConfSettings() {
 		}
 		offFn := live(func() bool { return f.saving || f.loading || f.err != nil })
 		busyFn := live(func() bool { return f.saving || f.loading })
-		pick := func(key, label, hint string, value func() int, set func(*backend.ServerSettingsPatch, *int)) {
+		pick := func(key, label string, tip *settingTip, value func() int, set func(*backend.ServerSettingsPatch, *int)) {
 			current := func() string { return strconv.Itoa(value()) }
-			a.settingPickLive(key, label, hint, func() [][2]string {
+			a.settingPickTip(key, label, tip, func() [][2]string {
 				opts, v := settingsUpdateIntervals(m), current()
 				if !hasOption(opts, v) {
 					opts = append(opts, [2]string{v, settingsUpdateIntervalLabel(m, v)})
@@ -141,9 +141,9 @@ func (a *app) serverConfSettings() {
 				a.saveServerConf(p, nil)
 			})
 		}
-		oneToTen := func(key, label, hint string, value func() int, set func(*backend.ServerSettingsPatch, *int)) {
-			a.settingStepper(key, label, hint, settingStepOpts{
-				min: 1, max: 10, value: value, off: func() bool { return f.err != nil },
+		oneToTen := func(key, label string, tip *settingTip, value func() int, set func(*backend.ServerSettingsPatch, *int)) {
+			a.settingStepper(key, label, "", settingStepOpts{
+				min: 1, max: 10, value: value, off: func() bool { return f.err != nil }, tip: tip,
 				save: func(n int, done func(bool)) bool {
 					var p backend.ServerSettingsPatch
 					set(&p, &n)
@@ -151,8 +151,8 @@ func (a *app) serverConfSettings() {
 				},
 			})
 		}
-		count := func(key string, label func(locales.Messages) string, hint, unit string, value func() int, set func(*backend.ServerSettingsPatch, *int)) {
-			a.settingTextLive(key, label(m), hint, func() string { return strconv.Itoa(value()) }, textOpts{number: true, unit: unit, offFn: offFn}, func(s string) error {
+		count := func(key string, label func(locales.Messages) string, hint string, tip *settingTip, unit string, value func() int, set func(*backend.ServerSettingsPatch, *int)) {
+			a.settingTextLive(key, label(m), hint, func() string { return strconv.Itoa(value()) }, textOpts{number: true, unit: unit, offFn: offFn, tip: tip}, func(s string) error {
 				n, err := parseCount(s, label)
 				if err != nil {
 					return err
@@ -174,36 +174,36 @@ func (a *app) serverConfSettings() {
 				}
 				return f.saveErr(m)
 			}), func(msg string) { saveProblem(msg, nil) })
-			pick("server-library-update", m.SettingsServerLibraryUpdate(), "", func() int { return f.settings.LibraryUpdateHours },
+			pick("server-library-update", m.SettingsServerLibraryUpdate(), nil, func() int { return f.settings.LibraryUpdateHours },
 				func(p *backend.ServerSettingsPatch, n *int) { p.LibraryUpdateHours = n })
-			oneToTen("server-sources-at-once", m.SettingsMaxSources(), m.SettingsMaxSourcesHint(), func() int { return f.settings.UpdateSourcesAtOnce },
+			oneToTen("server-sources-at-once", m.SettingsMaxSources(), nil, func() int { return f.settings.UpdateSourcesAtOnce },
 				func(p *backend.ServerSettingsPatch, n *int) { p.UpdateSourcesAtOnce = n })
 		})
 		settingsSection("", "", func() {
-			oneToTen("server-downloads-at-once", m.SettingsServerDownloadsAtOnce(), m.SettingsServerDownloadsAtOnceHint(), func() int { return f.settings.DownloadsAtOnce },
+			oneToTen("server-downloads-at-once", m.SettingsServerDownloadsAtOnce(), staticTip("server-downloads-at-once", m.SettingsServerDownloadsAtOnceHint()), func() int { return f.settings.DownloadsAtOnce },
 				func(p *backend.ServerSettingsPatch, n *int) { p.DownloadsAtOnce = n })
-			count("server-downloads-cap", locales.Messages.SettingsServerDownloadsCap, m.SettingsServerDownloadsCapHint(), m.SettingsMegabyteUnit(), func() int { return f.settings.DownloadsMaxMiB },
+			count("server-downloads-cap", locales.Messages.SettingsServerDownloadsCap, "", staticTip("server-downloads-cap", m.SettingsServerDownloadsCapHint()), m.SettingsMegabyteUnit(), func() int { return f.settings.DownloadsMaxMiB },
 				func(p *backend.ServerSettingsPatch, n *int) { p.DownloadsMaxMiB = n })
-			count("server-image-cache", locales.Messages.SettingsServerImageCache, m.SettingsServerImageCacheHint(), m.SettingsMegabyteUnit(), func() int { return f.settings.ImageCacheMiB },
+			count("server-image-cache", locales.Messages.SettingsServerImageCache, m.SettingsServerImageCacheHint(), nil, m.SettingsMegabyteUnit(), func() int { return f.settings.ImageCacheMiB },
 				func(p *backend.ServerSettingsPatch, n *int) { p.ImageCacheMiB = n })
 		})
 		settingsSection("", "", func() {
-			a.settingTextLive("server-proxy", m.SettingsServerProxy(), m.SettingsServerProxyHint(), func() string { return f.settings.Proxy },
-				textOpts{wide: true, placeholder: m.SettingsServerProxyNone(), offFn: offFn}, func(s string) error {
+			a.settingTextLive("server-proxy", m.SettingsServerProxy(), "", func() string { return f.settings.Proxy },
+				textOpts{wide: true, placeholder: m.SettingsServerProxyNone(), offFn: offFn, tip: staticTip("server-proxy", m.SettingsServerProxyHint())}, func(s string) error {
 					a.saveServerConf(backend.ServerSettingsPatch{Proxy: &s}, nil)
 					return nil
 				})
-			settingSwitchKey("server-fake-ip", m.SettingsServerFakeIP(), m.SettingsServerFakeIPHint(),
+			settingSwitchTip("server-fake-ip", m.SettingsServerFakeIP(), staticTip("server-fake-ip", m.SettingsServerFakeIPHint()),
 				live(func() bool { return f.settings.PluginFakeIP }), offFn, func(on bool) {
 					a.saveServerConf(backend.ServerSettingsPatch{PluginFakeIP: &on}, nil)
 				})
 		})
 		settingsSection("", "", func() {
-			pick("server-backup", m.SettingsServerBackup(), m.SettingsServerBackupHint(), func() int { return f.settings.BackupHours },
+			pick("server-backup", m.SettingsServerBackup(), staticTip("server-backup", m.SettingsServerBackupHint()), func() int { return f.settings.BackupHours },
 				func(p *backend.ServerSettingsPatch, n *int) { p.BackupHours = n })
 			if f.settings.BackupHours > 0 {
 				settingsSub(func() {
-					count("server-backup-keep", locales.Messages.SettingsServerBackupKeep, "", "", func() int { return f.settings.BackupKeep },
+					count("server-backup-keep", locales.Messages.SettingsServerBackupKeep, "", nil, "", func() int { return f.settings.BackupKeep },
 						func(p *backend.ServerSettingsPatch, n *int) { p.BackupKeep = n })
 				})
 			}

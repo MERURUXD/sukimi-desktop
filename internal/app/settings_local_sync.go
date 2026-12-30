@@ -233,7 +233,7 @@ func (a *app) localSyncSettings() {
 	}
 	s := a.localSync
 	m := locales.In(ui.Current().Locale())
-	settingsSection(m.SettingsSyncYomiTitle(), m.SettingsSyncYomiScope(), func() {
+	settingsSectionTip(m.SettingsSyncYomiTitle(), staticTip("syncyomi-scope", m.SettingsSyncYomiScope()), func() {
 		ui.DynamicOn(live(func() localSyncPhase { return s.phase }), func(phase localSyncPhase) {
 			switch phase {
 			case syncLoading:
@@ -381,7 +381,7 @@ func syncHostName(raw string) string {
 
 func (a *app) autoSyncSettings(s *localSyncView, r *autoSync) {
 	m := locales.In(ui.Current().Locale())
-	settingSwitchKey("local-sync-auto", m.SettingsSyncYomiAuto(), m.SettingsSyncYomiAutoHint(),
+	settingSwitchTip("local-sync-auto", m.SettingsSyncYomiAuto(), staticTip("local-sync-auto", m.SettingsSyncYomiAutoHint()),
 		live(func() bool { return r.conn.Auto }), live(func() bool { return s.autoWrite || s.storing() }),
 		func(on bool) { a.setAutoSync(s, on, r.conn.Minutes) })
 	settingsSub(func() {

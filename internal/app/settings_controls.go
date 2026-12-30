@@ -35,13 +35,24 @@ func needsOn(m locales.Messages, on bool, setting string) string {
 	return m.SettingsNeedsOn(setting)
 }
 
+func settingSwitchTip(key, label string, tip *settingTip, value, off func() bool, set func(bool)) {
+	settingSwitchWhyTip(key, label, tip, value, off, nil, set)
+}
+
 // settingSwitchWhy disables the switch when why is nonempty or off reports true. Either callback may be nil.
 // value reads the current state through live; set runs when the user toggles it.
 func settingSwitchWhy(key, label, hint string, value, off func() bool, why func() string, set func(bool)) {
-	o := settingOpts{off: off, why: why}
+	settingSwitchWhyOpts(key, label, hint, settingOpts{off: off, why: why}, value, set)
+}
+
+func settingSwitchWhyTip(key, label string, tip *settingTip, value, off func() bool, why func() string, set func(bool)) {
+	settingSwitchWhyOpts(key, label, "", settingOpts{off: off, why: why, tip: tip}, value, set)
+}
+
+func settingSwitchWhyOpts(key, label, hint string, o settingOpts, value func() bool, set func(bool)) {
 	settingRowWith(label, hint, o, func() {
 		sw := toggle(value, set).Key("sw-" + key).Label(label)
-		if off != nil || why != nil {
+		if o.off != nil || o.why != nil {
 			// Disabled opacity overrides MyGo's automatic dimming, so specify the product of the two factors.
 			sw.Disabled(o.dimmed).Style(style.Disabled(style.Opacity(settingsOffAlpha * settingsOffAlpha)))
 		}
@@ -86,6 +97,7 @@ type textOpts struct {
 	off               bool
 	offFn             func() bool // Live form of off, for sections that do not rebuild on save. May be nil.
 	why               string      // Disabled reason (see needsOn); any nonempty value also disables editing.
+	tip               *settingTip
 }
 
 func (a *app) settingText(key, label, hint, value string, o textOpts, save func(string) error) {
@@ -128,7 +140,7 @@ func (a *app) settingTextLive(key, label, hint string, value func() string, o te
 	if o.why != "" {
 		whyFn = func() string { return o.why }
 	}
-	settingRowWith(label, hint, settingOpts{off: offFn, why: whyFn}, func() {
+	settingRowWith(label, hint, settingOpts{off: offFn, why: whyFn, tip: o.tip}, func() {
 		ui.Row().Key("txt-"+key).Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 			dirty := live(func() bool {
 				a.draftText(key, value())
@@ -172,8 +184,16 @@ func (a *app) settingPickLive(key, label, hint string, getOpts func() [][2]strin
 	return a.settingPickHinted(key, label, func() string { return hint }, getOpts, getVal, off, set)
 }
 
+func (a *app) settingPickTip(key, label string, tip *settingTip, getOpts func() [][2]string, getVal func() string, off func() bool, set func(string)) ui.Element {
+	return a.settingPickHintedOpts(key, label, nil, settingOpts{tip: tip}, getOpts, getVal, off, set)
+}
+
 // settingPickHinted is a dropdown row whose hint follows the current state.
 func (a *app) settingPickHinted(key, label string, hint func() string, getOpts func() [][2]string, getVal func() string, off func() bool, set func(string)) ui.Element {
+	return a.settingPickHintedOpts(key, label, hint, settingOpts{}, getOpts, getVal, off, set)
+}
+
+func (a *app) settingPickHintedOpts(key, label string, hint func() string, o settingOpts, getOpts func() [][2]string, getVal func() string, off func() bool, set func(string)) ui.Element {
 	var b ui.Element
 	shown := func() string {
 		v := getVal()
@@ -184,7 +204,7 @@ func (a *app) settingPickHinted(key, label string, hint func() string, getOpts f
 		}
 		return v
 	}
-	settingRowLive(label, hint, func() {
+	settingRowLiveWith(label, hint, o, func() {
 		b = a.settingValueMenuLive("pick-"+key, label, shown, off, func() []menuChoice {
 			v := getVal()
 			opts := getOpts()

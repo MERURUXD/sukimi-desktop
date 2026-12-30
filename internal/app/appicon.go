@@ -36,7 +36,7 @@ func (a *app) appIconSetting() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	tk := kitTokens()
-	settingRow(m.SettingsAppIcon(), forOS(m.SettingsAppIconHintMac(), m.SettingsAppIconHint()), func() {
+	settingRowWith(m.SettingsAppIcon(), "", settingOpts{tip: staticTip("app-icon", forOS(m.SettingsAppIconHintMac(), m.SettingsAppIconHint()))}, func() {
 		ui.Row().Style(s.Gap(8), s.NoShrink(true)).Children(func() {
 			for _, opt := range appIconOptions(m) {
 				opt := opt

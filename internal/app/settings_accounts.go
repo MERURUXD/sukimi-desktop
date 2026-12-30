@@ -62,7 +62,7 @@ func (a *app) changePasswordRow() {
 	m := locales.In(c.Locale())
 	ui.DynamicOn(live(func() bool { return v.changing }), func(changing bool) {
 		if !changing {
-			settingRow(m.SettingsChangePassword(), m.SettingsChangePasswordHint(), func() {
+			settingRowWith(m.SettingsChangePassword(), "", settingOpts{tip: staticTip("change-password", m.SettingsChangePasswordHint())}, func() {
 				settingsTextButtonEnd(m.SettingsChangePasswordAction()).OnClick(act(func() {
 					v.changing, v.changeErr = true, nil
 				}))

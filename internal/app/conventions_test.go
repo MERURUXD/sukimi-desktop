@@ -353,11 +353,11 @@ func TestSettingsCardsAvoidGlassButtons(t *testing.T) {
 func TestSettingsPagesUseKit(t *testing.T) {
 	settingsKitPrimitive := func(name string) bool {
 		switch name {
-		case "settingsSection", "settingsBusySection", "settingsLiveSection",
+		case "settingsSection", "settingsSectionTip", "settingsBusySection", "settingsBusySectionTip", "settingsLiveSection", "settingsLiveSectionWith",
 			"settingsLoading", "settingsProblem", "settingsListTile",
 			"settingsNote", "settingsLink", "settingsLinkLive",
-			"settingsForm", "settingsTile", "settingRow", "settingRowLive",
-			"settingLine", "settingSwitch", "settingPick", "settingText",
+			"settingsForm", "settingsTile", "settingRow", "settingRowLive", "settingRowLiveWith",
+			"settingLine", "settingSwitch", "settingSwitchTip", "settingPick", "settingPickTip", "settingText",
 			"settingsConfirmRow", "settingsConfirmActions":
 			return true
 		}

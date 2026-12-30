@@ -285,6 +285,7 @@ func (a *app) clearSettingsPageInline(page string) {
 // clearSettingsInline resets all non-busy inline confirmations, short forms,
 // and sensitive drafts when leaving Settings or switching tabs.
 func (a *app) clearSettingsInline() {
+	closeSettingTip()
 	a.clearSettingsPageInline(pageShelves)
 	a.clearSettingsPageInline(pageOfflineStorage)
 	a.askOut = false
@@ -321,6 +322,7 @@ func (a *app) clearSettingsInline() {
 }
 
 func (a *app) leaveSettings() {
+	closeSettingTip()
 	a.menu = nil
 	a.settingsPage = ""
 	a.section = a.settingsBack
@@ -470,14 +472,14 @@ func (a *app) generalSettings() {
 	}
 	if a.shell.touchBar != nil {
 		settingsSection("", "", func() {
-			a.settingPickLive("settings-browse-touchbar", m.TouchBarBrowseSetting(), m.TouchBarSharedHint(),
+			a.settingPickLive("settings-browse-touchbar", m.TouchBarBrowseSetting(), "",
 				func() [][2]string { return pairs(readerTouchBarOptions(m)) },
 				live(a.cfg.browseTouchBar), nil, a.setBrowseTouchBar)
 		})
 	}
 	settingsSection(m.SettingsGeneralStartup(), "", func() {
 		startName := forOS(m.SettingsStartAtLoginMac(), m.SettingsStartAtLogin())
-		settingSwitchKey("settings-at-login", startName, forOS(m.SettingsStartAtLoginHintMac(), m.SettingsStartAtLoginHint()),
+		settingSwitchKey("settings-at-login", startName, "",
 			live(func() bool { return a.atLogin }), nil, func(v bool) {
 				a.atLogin = v
 				a.setAtLogin()
@@ -486,7 +488,7 @@ func (a *app) generalSettings() {
 			settingsProblem(m.SettingsStartAtLoginFailed(errorDetail(m, a.atLoginErr)), nil)
 		})
 		if a.shell.showMenuBar != nil {
-			settingSwitchKey("settings-menu-bar-icon", m.SettingsMenuBarIcon(), m.SettingsMenuBarIconHint(),
+			settingSwitchKey("settings-menu-bar-icon", m.SettingsMenuBarIcon(), "",
 				live(a.cfg.menuBarIcon), nil, a.setMenuBarIcon)
 		}
 		a.settingPickLive("settings-close-window", m.SettingsChangeWindowClose(), "",
@@ -498,7 +500,7 @@ func (a *app) generalSettings() {
 			})
 	})
 	settingsSection(m.SettingsNotifications(), "", func() {
-		settingSwitchKey("settings-chapter-notice", m.SettingsNewChapterNotice(), m.SettingsNewChapterNoticeHint(),
+		settingSwitchKey("settings-chapter-notice", m.SettingsNewChapterNotice(), "",
 			live(func() bool { return a.cfg.chapterNotice() }), nil, func(v bool) {
 				a.cfg.setChapterNotice(v)
 				a.saveConfig()
@@ -555,12 +557,12 @@ func (a *app) lookSettings() {
 				a.cfg.setFlowBackdrop(v)
 				a.saveConfig()
 			})
-		settingRow(m.SettingsReduceMotion(), forOS(m.SettingsReduceMotionHintMac(), m.SettingsReduceMotionHint()), func() {
+		settingRowWith(m.SettingsReduceMotion(), "", settingOpts{tip: staticTip("reduce-motion", forOS(m.SettingsReduceMotionHintMac(), m.SettingsReduceMotionHint()))}, func() {
 			ui.Text(m.SettingsFollowSystem()).Style(style.FontSize(fontBody), style.TextColor(kitTokens().InkSecondary))
 		})
 	})
 	settingsSection(m.SettingsDetailSection(), "", func() {
-		settingSwitchKey("settings-detail-info-strip", m.SettingsDetailInfoStrip(), m.SettingsDetailInfoStripHint(),
+		settingSwitchKey("settings-detail-info-strip", m.SettingsDetailInfoStrip(), "",
 			live(func() bool { return a.cfg.detailInfoStrip() }), nil, func(v bool) {
 				a.cfg.setDetailInfoStrip(v)
 				a.saveConfig()
@@ -652,7 +654,7 @@ func (a *app) readSettings() {
 				a.cfg.setReading(v)
 				a.saveConfig()
 			})
-		a.settingPickLive("settings-reader-fit", m.SettingsReaderFit(), m.SettingsReaderFitHint(),
+		a.settingPickLive("settings-reader-fit", m.SettingsReaderFit(), "",
 			func() [][2]string { return pairs(readerFitOptions(m)) },
 			live(func() string { return a.cfg.readerFit() }), nil, a.setFit)
 		a.settingPickLive("settings-reader-background", m.SettingsReadingBackground(), "",
@@ -678,7 +680,7 @@ func (a *app) readSettings() {
 		}, func() { a.preloadStepper(double) })
 		settingSwitchKey("settings-auto-next", m.SettingsAutoNext(), "", live(func() bool { return a.cfg.autoNext() }), nil, a.setAutoNext)
 		settingSwitchKey("settings-keep-awake", m.SettingsKeepAwake(), "", live(func() bool { return a.cfg.keepAwake() }), nil, a.setKeepAwake)
-		settingSwitchKey("settings-swipe-vertical", m.SettingsSwipeVertical(), m.SettingsSwipeVerticalHint(), live(func() bool { return a.cfg.swipeVertical() }), nil, a.setSwipeVertical)
+		settingSwitchKey("settings-swipe-vertical", m.SettingsSwipeVertical(), "", live(func() bool { return a.cfg.swipeVertical() }), nil, a.setSwipeVertical)
 		a.pageCacheRow()
 	})
 	settingsSection(m.SettingsImposition(), "", func() {
@@ -688,21 +690,21 @@ func (a *app) readSettings() {
 				live(func() bool { return cf.offsetFirst() }), nil,
 				live(func() string { return needsOn(m, cf.ReaderDouble, m.SettingsDoublePage()) }),
 				a.setOffsetFirst)
-			settingSwitchWhy("settings-reader-stitch", m.SettingsStitchSpreads(), m.SettingsStitchSpreadsHint(),
+			settingSwitchWhyTip("settings-reader-stitch", m.SettingsStitchSpreads(), staticTip("reader-stitch", m.SettingsStitchSpreadsHint()),
 				live(func() bool { return cf.ReaderStitch }), nil,
 				live(func() string { return needsOn(m, cf.ReaderDouble, m.SettingsDoublePage()) }),
 				a.setStitch)
 		})
 		settingSwitchKey("settings-reader-gap", m.SettingsPageGap(), "", live(func() bool { return cf.ReaderGap }), nil, a.setGap)
-		settingSwitchKey("settings-reader-crop", m.SettingsCrop(), m.SettingsCropHint(), live(func() bool { return cf.ReaderCrop }), nil, a.setCrop)
-		settingSwitchKey("settings-reader-split", m.SettingsSplitWide(), m.SettingsSplitWideHint(), live(func() bool { return cf.ReaderSplit }), nil, a.setSplit)
+		settingSwitchKey("settings-reader-crop", m.SettingsCrop(), "", live(func() bool { return cf.ReaderCrop }), nil, a.setCrop)
+		settingSwitchKey("settings-reader-split", m.SettingsSplitWide(), "", live(func() bool { return cf.ReaderSplit }), nil, a.setSplit)
 	})
 	settingsSection("", "", func() {
 		a.settingPickHinted("settings-reader-enhance", m.SettingsReaderEnhance(), live(func() string { return a.readerEnhanceHint(m) }),
 			func() [][2]string { return pairs(readerEnhanceOptionsFor(m, a.upscaleInstalled(), cf.readerEnhance())) },
 			live(func() string { return cf.readerEnhance() }), nil, a.setEnhance)
 		settingsSub(func() {
-			settingSwitchWhy("settings-reader-sharpen", m.SettingsReaderSharpen(), m.SettingsReaderSharpenHint(),
+			settingSwitchWhy("settings-reader-sharpen", m.SettingsReaderSharpen(), "",
 				live(func() bool { return cf.readerSharpen() }), nil,
 				live(func() string { return needsOn(m, cf.readerEnhance() != enhanceOff, m.SettingsReaderEnhance()) }),
 				a.setSharpen)

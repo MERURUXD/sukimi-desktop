@@ -89,8 +89,8 @@ func (a *app) offlineSettings() {
 			}
 			return strconv.Itoa(offlineDefaultGB)
 		}
-		a.settingTextLive("offline-limit", m.SettingsOfflineLimit(), m.SettingsOfflineLimitHint(), limit,
-			textOpts{number: true, unit: "GB"}, func(v string) error {
+		a.settingTextLive("offline-limit", m.SettingsOfflineLimit(), "", limit,
+			textOpts{number: true, unit: "GB", tip: staticTip("offline-limit", m.SettingsOfflineLimitHint())}, func(v string) error {
 				n, err := strconv.Atoi(v)
 				if err != nil || n < 1 {
 					return catalogError(locales.Messages.SettingsOfflineLimitError)
@@ -99,7 +99,7 @@ func (a *app) offlineSettings() {
 				a.saveConfig()
 				return nil
 			})
-		settingSwitchKey("settings-offline-delete-after-read", m.SettingsOfflineDeleteAfterRead(), m.SettingsOfflineDeleteAfterReadHint(),
+		settingSwitchKey("settings-offline-delete-after-read", m.SettingsOfflineDeleteAfterRead(), "",
 			live(func() bool { return a.cfg.OfflineExpireDays > 0 }), nil, func(v bool) {
 				if v {
 					a.cfg.OfflineExpireDays = 7

@@ -217,7 +217,7 @@ func (a *app) accountDownloadSettings() {
 		group := settingsGroupServerDownloads
 		a.accountSection(s, group, func() {
 			settingsLink("settings-view-download-queue", m.SettingsViewDownloadQueue(), "", "", func() { a.goTo(sectionDownload) })
-			settingSwitchKey("settings-delete-after-read", m.SettingsDeleteAfterRead(), deleteHint,
+			settingSwitchTip("settings-delete-after-read", m.SettingsDeleteAfterRead(), staticTip("delete-after-read", deleteHint),
 				live(func() bool { return s.v.DeleteAfterRead }), busy, func(on bool) {
 					a.saveAccountSettings(group, backend.SettingsPatch{DeleteAfterRead: &on})
 				})

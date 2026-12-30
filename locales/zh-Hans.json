@@ -1008,16 +1008,6 @@
       }
     }
   },
-  "@settingsPageCacheHint": {
-    "placeholders": {
-      "used": {
-        "type": "String"
-      },
-      "limit": {
-        "type": "String"
-      }
-    }
-  },
   "@settingsUpscaleDownloading": {
     "placeholders": {
       "percent": {
@@ -1904,7 +1894,7 @@
   "libraryAllSourceNSFWHint": "默认只标记 18+ 来源。关闭后仍保留分类和作品标记，可在详情页「更多」中单独取消。",
   "libraryAllTab": "全部 {count}",
   "libraryAlreadyInCategories": "{count, plural, other {# 部已在}}",
-  "libraryBlurNSFWCovers": "列表里模糊 NSFW 封面",
+  "libraryBlurNSFWCovers": "模糊 NSFW 封面",
   "libraryBlurNSFWHint": "悬停时显示，仅保存在本机",
   "libraryBulkDownloadUnread": "下载未读章节",
   "libraryBulkMarkRead": "标为已读",
@@ -2122,7 +2112,6 @@
   "libraryTagIncludeSuffix": "，包含",
   "libraryTags": "标签",
   "libraryTagsEmpty": "暂无自建标签。可在作品详情的标签行添加。",
-  "libraryTagsHint": "同名合并",
   "libraryTagsNoMatch": "没有匹配的标签",
   "libraryTagsNoUser": "未取得当前账号，无法使用标签",
   "libraryTapToHide": "点一下隐藏",
@@ -2796,8 +2785,7 @@
   "settingsConversionTo": "转成",
   "settingsConvertOnDownload": "下载时转换图片",
   "settingsConvertOnRead": "阅读时转换图片",
-  "settingsCrop": "自动裁掉白边",
-  "settingsCropHint": "无缝长条除外",
+  "settingsCrop": "裁剪边缘",
   "settingsDaily": "每天",
   "settingsConfigUnreadable": "无法读取配置文件，已另存为 {file}，本次使用默认设置",
   "settingsDataDirOpenFailed": "数据目录打开失败：{detail}",
@@ -2919,13 +2907,12 @@
   "settingsExtensionStores": "扩展仓库",
   "settingsFilterBrightness": "滤镜亮度",
   "settingsFilterWarmth": "滤镜暖色",
-  "settingsFirstPageAlone": "双页时首页单独显示",
+  "settingsFirstPageAlone": "首页单独显示",
   "settingsFlareAddress": "FlareSolverr 地址",
   "settingsFlareAddressError": "地址应以 http:// 或 https:// 开头",
   "settingsFlowBackdrop": "详情页流动背景",
   "settingsDetailSection": "作品详情",
   "settingsDetailInfoStrip": "显示作品信息面板",
-  "settingsDetailInfoStripHint": "预测、追平、记录与页书签",
   "settingsFollowSystem": "跟随系统",
   "settingsGeneralStartup": "启动与关闭",
   "settingsGlass": "玻璃",
@@ -2973,7 +2960,6 @@
   "settingsKOUsername": "KOReader 用户名",
   "settingsKOUsernamePlaceholder": "用户名",
   "settingsSwipeVertical": "两指上下滑动翻页",
-  "settingsSwipeVerticalHint": "仅单页和双页",
   "settingsKeepAwake": "阅读时屏幕常亮",
   "settingsKeyBack": "往回翻",
   "settingsKeyBookmarkLarge": "双页时页码大的一页书签",
@@ -3001,7 +2987,6 @@
   "settingsLanguage": "界面语言",
   "settingsLanguageSystem": "跟随系统",
   "settingsLaterAutoRemove": "读完后自动移出",
-  "settingsLaterAutoRemoveHint": "仅本机",
   "settingsLaterAutoRemoveSwitch": "读完后自动移出稍后再看",
   "settingsLaterSection": "稍后再看",
   "settingsLeftToRight": "左到右",
@@ -3014,7 +2999,6 @@
   "settingsStepUp": "增加{name}",
   "settingsUserPasswordPlaceholder": "密码（至少 {count} 个字符）",
   "settingsMaxSources": "同时请求的来源数",
-  "settingsMaxSourcesHint": "数值越大越快，也越容易被限流",
   "settingsMinutesUnit": "分钟",
   "settingsMissingSources": "缺少 {count, plural, other {# 个来源的扩展}}，相关漫画可以恢复，安装扩展后才能阅读：",
   "settingsMissingTrackers": "未登录的追踪网站：{names}",
@@ -3031,7 +3015,6 @@
   "settingsNeedsOn": "仅在开启「{setting}」时可用",
   "settingsNewCategoryName": "新分类名",
   "settingsNewChapterNotice": "新章节提醒",
-  "settingsNewChapterNoticeHint": "使用 Sukimi 时不发送",
   "settingsNoExtensionStores": "尚未添加仓库，「浏览 › 扩展」中将没有可安装的扩展",
   "settingsCategoryUpdateIncluded": "参与更新",
   "settingsCategoryUpdateDefault": "更新跟随服务端默认设置",
@@ -3044,7 +3027,6 @@
   "settingsOfflineDaysError": "天数应为不小于 1 的整数",
   "settingsOfflineDeleteAfterDays": "读完几天后删",
   "settingsOfflineDeleteAfterRead": "读完后自动删除",
-  "settingsOfflineDeleteAfterReadHint": "只删本机副本",
   "settingsOfflineExplanation": "章节菜单 › 存到本机",
   "settingsOfflineLimit": "占用上限",
   "settingsOfflineLimitError": "上限应为不小于 1 的整数",
@@ -3072,7 +3054,6 @@
   "settingsPageCache": "页面缓存",
   "settingsPageCacheClear": "清理页面缓存",
   "settingsPageCacheClearFailed": "无法清理页面缓存：{detail}",
-  "settingsPageCacheHint": "已用 {used} / {limit}，超限先删最久未看的页。来源换图后请在阅读器重新载入本话。",
   "settingsPageDirection": "翻页方向",
   "settingsPageDirectionHintStrip": "长条无翻页方向",
   "settingsPageGap": "长条页间留缝",
@@ -3082,13 +3063,11 @@
   "settingsReaderEnhance": "画面增强",
   "settingsReaderEnhanceHintInstall": "先下载下方模型",
   "settingsReaderFit": "缩放适配",
-  "settingsReaderFitHint": "仅分页",
   "settingsReaderNoteLTR": "← 是上一页，→ 是下一页",
   "settingsReaderNoteRTL": "现在是右到左：← 是下一页，→ 是上一页",
   "settingsReaderNoteStrip": "现在是长条：↓ 是下一页，↑ 是上一页",
   "settingsReaderOperations": "快捷键与手势",
   "settingsReaderSharpen": "边缘锐化",
-  "settingsReaderSharpenHint": "缩放或增强后轻度锐化",
   "settingsReading": "阅读",
   "settingsReadingBackground": "阅读背景",
   "settingsReadingHistory": "阅读历史",
@@ -3100,7 +3079,6 @@
   "settingsReduceMotionHint": "Windows 设置 › 辅助功能 › 视觉效果",
   "settingsReduceMotionHintMac": "系统设置 › 辅助功能 › 动态效果",
   "settingsRefreshMangaInfo": "同时刷新漫画信息",
-  "settingsRefreshMangaInfoHint": "含简介、作者和封面，检查会变慢",
   "settingsRemove": "移除",
   "settingsRemoveExtensionHint": "保留已装扩展",
   "settingsRemoveExtensionPrompt": "移除「{name}」？",
@@ -3216,17 +3194,13 @@
   "settingsSourceUnmark": "不整源标记",
   "settingsSourceSection": "来源",
   "settingsSourceTab": "来源与扩展",
-  "settingsSplitWide": "宽页拆成两半",
-  "settingsSplitWideHint": "双页、无缝长条除外",
+  "settingsSplitWide": "拆分双页",
   "settingsStartAtLogin": "开机时启动",
   "settingsStartAtLoginMac": "登录时启动",
-  "settingsStitchSpreads": "双页智能拼页（实验性）",
+  "settingsStitchSpreads": "智能拼页（实验性）",
   "settingsStitchSpreadsHint": "自动合并拆开的跨页，统一裁边、超分和渲染",
   "settingsStartAtLoginFailed": "开机启动设置失败：{detail}",
-  "settingsStartAtLoginHint": "启动后驻留在托盘，不打开窗口",
-  "settingsStartAtLoginHintMac": "启动后驻留在菜单栏，不打开窗口",
-  "settingsMenuBarIcon": "在菜单栏显示图标",
-  "settingsMenuBarIconHint": "按住 Command 拖出菜单栏也可关闭",
+  "settingsMenuBarIcon": "菜单栏图标",
   "settingsStartRestore": "开始恢复",
   "settingsSyncAPIKey": "API 密钥",
   "settingsSyncAPIKeyHint": "留空不改",
@@ -3354,10 +3328,9 @@
   "settingsUpdateEveryHours": "{count, plural, other {每 # 小时}}",
   "settingsUpdateEveryHoursDecimal": "每 {hours} 小时",
   "settingsUpdateWeekly": "每周",
-  "settingsUseFlareResponse": "直接用 FlareSolverr 的返回内容",
+  "settingsUseFlareResponse": "使用 FlareSolverr 返回内容",
   "settingsUseFlareResponseHint": "验证后请求仍失败时，改用 FlareSolverr 返回内容",
   "settingsUseFlareSolverr": "使用 FlareSolverr",
-  "settingsUseFlareSolverrHint": "需另行运行 FlareSolverr",
   "settingsUserSettings": "各账号的个人设置",
   "settingsViewDownloadQueue": "查看下载队列",
   "settingsWarmth": "暖色",
@@ -3903,9 +3876,7 @@
   "labOpticsCoversReal": "真实封面素材 ({n} 张)",
   "labOpticsCoversFallback": "内置测试封面 ({n} 张)",
   "settingsGlassReflect": "外部环境反射",
-  "settingsGlassReflectHint": "侧栏映出封面色",
   "settingsTopBlur": "顶部渐进模糊",
-  "settingsTopBlurHint": "关闭后只变淡",
   "labNavIcons": "图标",
   "labIconsControls": "线性图标参数与实时演练",
   "labIconsSearchPlaceholder": "筛选图标名称或动效…",
@@ -4383,7 +4354,7 @@
   "labWorkUnlinkPanel": "作品来源 · 解除首选来源与解散分组",
   "labWorkUnlinkPrimary": "解除首选来源",
   "workLibraryGroup": "书库里",
-  "touchBarBrowseSetting": "浏览时 Touch Bar",
+  "touchBarBrowseSetting": "Touch Bar",
   "touchBarSetting": "阅读时 Touch Bar",
   "touchBarFull": "占用整条",
   "touchBarShared": "与控制条并存",
@@ -4524,7 +4495,6 @@
   "settingsActionDownloadUpdate": "获取新版本",
   "settingsActionRestartUpdate": "重启并更新",
   "settingsUpdateAutoCheck": "自动检查新版本",
-  "settingsUpdateAutoCheckHint": "有新版本时提醒，阅读时不打扰",
   "updateFound": "有新的 Dev 版本",
   "updateShow": "查看",
   "@updateRolledBack": {
@@ -6127,5 +6097,25 @@
       }
     }
   },
-  "bookmarkMediaRebuildFailed": "重建页书签图片索引失败：{detail}"
+  "bookmarkMediaRebuildFailed": "重建页书签图片索引失败：{detail}",
+  "settingsPageCacheUsage": "已用 {used} / {limit}",
+  "settingsPageCacheTip": "超限先删最久未看的页。来源换图后请在阅读器重新载入本话。",
+  "settingsTipAria": "{label}说明",
+  "@settingsPageCacheUsage": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "@settingsTipAria": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  }
 }
