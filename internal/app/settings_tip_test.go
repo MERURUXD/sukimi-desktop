@@ -28,6 +28,9 @@ func TestSettingTipBehavior(t *testing.T) {
 		t.Fatal("suwayomi import intro should be collapsed inside its section info tip")
 	}
 
+	// Opening the tab requests the real omissions. Wait for that result, or it may land later and overwrite the simulated one.
+	h.until("backup omissions loaded", func() bool { return !h.a.backupView.loadingWorkPreview })
+
 	// Simulate omitted works and verify alert indicator flips on.
 	h.a.backupView.backupOmissions = backend.WorkBackupOmissions{Groups: 2, MarkedWorks: 5}
 	epoch.Set(epoch.Get() + 1)
