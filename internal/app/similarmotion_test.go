@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/anilist"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/egoist/mygo/ui"
 )
@@ -135,6 +136,84 @@ func TestSimilarFindsLibraryByBinding(t *testing.T) {
 		}
 		return len(got) == len(want)
 	})
+}
+
+// Correcting the work of an entry takes the mark off the work it was taken for, even when the title says otherwise.
+func TestSimilarChoiceMovesLibraryMark(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	s.open()
+	entry := s.a.mangaByID(2) // Carries the title of work 2.
+	marked := func(work, manga int64) {
+		t.Helper()
+		if got := s.libraryOf(); got[2] != int(work) || got[3] != int(manga) {
+			t.Errorf("works 2 and 3 are entries %d and %d, want %d and %d", got[2], got[3], work, manga)
+		}
+	}
+	choose := func(id int64) {
+		act(func() {
+			s.a.fixSimilar(s.a.similar, &similarStep{m: entry}, s.a.similarStore().results[1].Recommendations[id-2])
+		})()
+		s.until("choice", func() bool { return s.a.similarStore().results[id] != nil })
+	}
+	marked(2, 0)
+	act(func() { // Nor does a binding keep it.
+		links := &s.a.similarStore().links
+		links.of = map[int][]similarLink{2: {{siteKey(siteAniList, 5), ""}}}
+		links.version++
+	})()
+	if s.libraryOf()[5] != 2 {
+		t.Fatal("the binding does not count")
+	}
+	choose(3)
+	marked(0, 2)
+	if got := s.libraryOf()[5]; got != 0 {
+		t.Errorf("work 5 is still entry %d by its binding", got)
+	}
+	choose(4)
+	marked(0, 0)
+	choose(2)
+	marked(2, 0)
+
+	// The other sources of the work follow it.
+	act(func() {
+		other := &manga{id: 40, title: entry.title}
+		s.a.mangas = append(s.a.mangas, other)
+		card := &manga{id: 2, work: &shelfWork{Work: backend.Work{ID: 1, PrimaryMangaID: 2, MangaIDs: []int{2, 40}}}}
+		s.a.shelfWorks = map[int]*manga{2: card, 40: card}
+		s.a.libraryRev++
+	})()
+	choose(3)
+	marked(0, 2)
+}
+
+// A new binding to another work ends what the page found before, but not what the user chose.
+func TestSimilarRebindingForgetsMatch(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	s.open()
+	d := s.a.similarStore()
+	origin := s.a.similar.origin.m.id
+	trackers := []backend.Tracker{{ID: 1, Name: "AniList"}, {ID: 2, Name: "MyAnimeList"}}
+	kept := func(tracker int, remote string) bool {
+		act(func() {
+			s.a.recheckSimilarMatch(origin, []backend.Track{{TrackerID: tracker, RemoteID: remote}}, trackers)
+		})()
+		_, ok := d.matched[origin]
+		return ok
+	}
+	if !kept(1, "1") || !kept(2, "101") {
+		t.Error("the same work was forgotten")
+	}
+	if kept(2, "102") {
+		t.Error("the work stays after binding another one on MyAnimeList")
+	}
+	d.setMatch(origin, similarMatch{id: 1, sure: true})
+	if kept(1, "3") {
+		t.Error("the work stays after binding another one on AniList")
+	}
+	d.setMatch(origin, similarMatch{id: 1, sure: true, chosen: true})
+	if !kept(1, "3") {
+		t.Error("a binding overruled the user's choice")
+	}
 }
 
 func TestSimilarFindsLibraryByAlias(t *testing.T) {

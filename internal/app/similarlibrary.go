@@ -46,6 +46,7 @@ type similarLink struct{ key, title string }
 type similarLibrary struct {
 	rev   int // Of the library, which changes with every entry added or removed.
 	links int // Version of the bindings.
+	picks int // Version of the matches, among them the user's choices.
 	first *manga
 	n     int
 	at    map[string]*manga
@@ -133,30 +134,33 @@ func similarLinksOf(trackers []backend.Tracker, tracks []backend.Track) similarL
 func (a *app) similarIndex() *similarLibrary {
 	d := a.similarStore()
 	l := &d.library
-	if l.at != nil && a.libraryRev == l.rev && d.links.version == l.links && len(a.mangas) == l.n && (l.n == 0 || l.first == a.mangas[0]) {
+	if l.at != nil && a.libraryRev == l.rev && d.links.version == l.links && d.matches == l.picks && len(a.mangas) == l.n && (l.n == 0 || l.first == a.mangas[0]) {
 		return l
 	}
-	*l = similarLibrary{rev: a.libraryRev, links: d.links.version, n: len(a.mangas),
+	*l = similarLibrary{rev: a.libraryRev, links: d.links.version, picks: d.matches, n: len(a.mangas),
 		at: make(map[string]*manga, len(a.mangas)), bound: map[string]*manga{}}
 	add := func(to map[string]*manga, key string, m *manga) {
 		if key != "" && to[key] == nil {
 			to[key] = m
 		}
 	}
+	// An entry whose work the user chose is that work alone: its titles and bindings are what led to another one.
+	chosen := map[int]bool{}
 	for i, m := range a.mangas {
 		if i == 0 {
 			l.first = m
 		}
+		if id := a.similarChoice(m); id > 0 {
+			chosen[m.id] = true
+			add(l.bound, siteKey(siteAniList, id), m)
+			continue
+		}
 		add(l.at, titleKey(m.title), m)
 	}
-	if len(a.cfg.SimilarWorks) > 0 { // Entries the user picked on this page before.
-		for _, m := range a.mangas {
-			if id := a.cfg.SimilarWorks[a.similarKey(m)]; id > 0 {
-				add(l.bound, siteKey(siteAniList, id), m)
-			}
-		}
-	}
 	for _, m := range a.mangas { // The library's own titles come before those of the bindings.
+		if chosen[m.id] {
+			continue
+		}
 		for _, link := range d.links.of[m.id] {
 			add(l.bound, link.key, m)
 			add(l.at, link.title, m)
@@ -225,6 +229,62 @@ func (d *similarData) similarKeys(m *anilist.Media) []string {
 }
 
 func (s similarSubject) titles() []string { return append([]string{s.name}, s.aliases...) }
+
+// setMatch records the AniList entry of a manga.
+func (d *similarData) setMatch(manga int, m similarMatch) {
+	if d.matched[manga] != m {
+		d.matched[manga] = m
+		d.matches++
+	}
+}
+
+// similarChoice is the AniList entry that the user chose for a manga or another source of its work, or 0.
+func (a *app) similarChoice(m *manga) int64 {
+	if len(a.cfg.SimilarWorks) == 0 && a.similarStore().matches == 0 {
+		return 0
+	}
+	of := func(id int) int64 {
+		if match, ok := a.similarStore().matched[id]; ok { // Without chosen, AniList has dropped the entry chosen before.
+			if match.chosen {
+				return match.id
+			}
+			return 0
+		}
+		return a.cfg.SimilarWorks[a.similarKey(&manga{id: id})]
+	}
+	if id := of(m.id); id > 0 {
+		return id
+	}
+	if card := a.shelfWorks[m.id]; card != nil {
+		for _, member := range card.work.MangaIDs {
+			if id := of(member); id > 0 {
+				return id
+			}
+		}
+	}
+	return 0
+}
+
+// recheckSimilarMatch forgets which work a manga was found to be when it is now bound to another one.
+func (a *app) recheckSimilarMatch(manga int, records []backend.Track, trackers []backend.Tracker) {
+	d := a.similarInfo
+	if d == nil {
+		return
+	}
+	match, ok := d.matched[manga]
+	if !ok || match.chosen {
+		return
+	}
+	var mal int64
+	if got := d.results[match.id]; got != nil {
+		mal = got.Media.MALID
+	}
+	id, malID := similarTracked(records, trackers)
+	if id > 0 && id != match.id || id == 0 && malID > 0 && malID != mal {
+		delete(d.matched, manga)
+		d.matches++
+	}
+}
 
 // setSubject takes what Bangumi said of a work into the page's comparisons, a running source search included.
 func (d *similarData) setSubject(p *similarPage, id int64, s similarSubject) {

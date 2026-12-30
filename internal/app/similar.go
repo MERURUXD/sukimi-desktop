@@ -34,7 +34,8 @@ const similarTracksWait = 5 * time.Second
 type similarData struct {
 	client   *anilist.Client
 	results  map[int64]*anilist.Similar // By AniList ID.
-	matched  map[int]similarMatch       // By manga ID.
+	matched  map[int]similarMatch       // By manga ID. Change it through setMatch.
+	matches  int                        // Counts the changes of matched.
 	subjects map[int64]similarSubject   // By AniList ID; empty when Bangumi was asked in vain.
 	keys     map[int64][]string         // Normalized titles by AniList ID.
 	covers   similarCovers
@@ -43,8 +44,9 @@ type similarData struct {
 }
 
 type similarMatch struct {
-	id   int64
-	sure bool // By a tracker binding, the user's choice, or an equal title.
+	id     int64
+	sure   bool // By a tracker binding, the user's choice, or an equal title.
+	chosen bool // By the user, which no binding or title overrules.
 }
 
 type similarPage struct {
@@ -249,6 +251,11 @@ func (s similarSeek) tracked(ctx context.Context) (id, mal int64) {
 	if err != nil {
 		return 0, 0
 	}
+	return similarTracked(records, trackers)
+}
+
+// similarTracked picks the AniList and MyAnimeList IDs out of the bindings of a manga.
+func similarTracked(records []backend.Track, trackers []backend.Tracker) (id, mal int64) {
 	for _, r := range records {
 		i := slices.IndexFunc(trackers, func(t backend.Tracker) bool { return t.ID == r.TrackerID })
 		remote, err := strconv.ParseInt(r.RemoteID, 10, 64)
@@ -361,7 +368,9 @@ func (a *app) acceptSimilar(p *similarPage, step *similarStep, got *anilist.Simi
 	data := a.similarStore()
 	data.results[got.Media.ID] = got
 	if step.m != nil {
-		data.matched[step.m.id] = similarMatch{got.Media.ID, sure}
+		id := got.Media.ID
+		old := data.matched[step.m.id]
+		data.setMatch(step.m.id, similarMatch{id, sure, old.chosen && old.id == id || a.cfg.SimilarWorks[a.similarKey(step.m)] == id})
 	}
 	step.seed, step.sure, step.state, step.missing, step.fix = got.Media, sure, loadState{loaded: true}, false, nil
 	a.nameSimilar(p, got)
@@ -641,7 +650,7 @@ func (a *app) fixSimilar(p *similarPage, step *similarStep, media anilist.Media)
 	if !a.saveConfig() {
 		a.cfg.SimilarWorks = old
 	}
-	a.similarStore().matched[step.m.id] = similarMatch{media.ID, true}
+	a.similarStore().setMatch(step.m.id, similarMatch{media.ID, true, true})
 	step.seed, step.sure, step.sel, step.tags, step.shelf, step.fix = media, true, 0, nil, similarAll, nil
 	a.loadSimilar(p, step)
 }

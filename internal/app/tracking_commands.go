@@ -120,6 +120,7 @@ func (a *app) nextTrackCommand(id int) {
 				a.saved(u, result.saved, func(ch *chapter) { ch.read = true })
 			}
 			if result.changed > 0 {
+				a.recheckSimilarMatch(id, m.records, t.trackers)
 				a.loadSimilarLinks()
 			}
 			a.nextTrackCommand(id)
