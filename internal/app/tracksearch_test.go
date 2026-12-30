@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -129,6 +130,11 @@ func TestTrackerSearchUsesLinkedBangumiEntryForDefaultTitle(t *testing.T) {
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "70", Title: "中文星海", Status: 1}})
 	h.a.reloadMangaTracks(1)
 	h.until("linked", func() bool { return h.a.boundBangumi(1) == 70 })
+	// The details page loads the linked entry by itself and saves it. Let it finish, then drop that cache along with its store.
+	h.until("linked entry loaded", func() bool { m := h.a.mangaBangumi(1); return m.loaded && !m.running && h.a.inflight.Load() == 0 })
+	if err := os.Remove(filepath.Join(filepath.Dir(h.a.cfg.path), "bangumi.json")); err != nil {
+		t.Fatal(err)
+	}
 	var mu sync.Mutex
 	var paths []string
 	fakePublicBangumi(t, h, func(w http.ResponseWriter, r *http.Request) {

@@ -60,6 +60,7 @@ func (c *coverHost) count(path string) int {
 func TestTrackerSearchShowsCovers(t *testing.T) {
 	h := trackPanelHarness(t, fakeTrackers)
 	host := newCoverHost(t, h)
+	h.until("trackers", func() bool { return h.a.trackingData().loaded })
 	hits := []apitest.TrackSearch{
 		{ID: 1, RemoteID: "1", Title: "Entry 1", CoverURL: host.URL + "/1.png"},
 		{ID: 2, RemoteID: "2", Title: "Entry 2", CoverURL: host.URL + "/missing.png"},
@@ -104,6 +105,7 @@ func TestTrackerSearchShowsCovers(t *testing.T) {
 func TestClosingTrackerSearchStopsCovers(t *testing.T) {
 	h := trackPanelHarness(t, fakeTrackers)
 	host := newCoverHost(t, h)
+	h.until("trackers", func() bool { return h.a.trackingData().loaded })
 	started, release := make(chan struct{}, 16), make(chan struct{})
 	host.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		started <- struct{}{}
