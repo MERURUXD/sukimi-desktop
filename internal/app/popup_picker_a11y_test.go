@@ -33,6 +33,9 @@ func requirePopupButton(t *testing.T, tt *ui.Tester, wantName string) ui.AccessI
 	if got.HasPopup != ui.PopupMenu {
 		t.Errorf("button %q HasPopup = %v, want %v", wantName, got.HasPopup, ui.PopupMenu)
 	}
+	if got.Description != "" {
+		t.Errorf("button %q has redundant Description=%q, want empty", got.Name, got.Description)
+	}
 	return got
 }
 
@@ -52,10 +55,7 @@ func TestPopupPickerA11yLibrarySortAndIsland(t *testing.T) {
 			checkSort := func(wantField, wantDir string) {
 				t.Helper()
 				wantName := m.SettingsPickerAria(m.LibrarySort(), m.LibrarySortSummary(wantField, wantDir))
-				found := requirePopupButton(t, h.tt, wantName)
-				if found.Description != "" {
-					t.Errorf("sort button %q has redundant Description=%q, want empty", found.Name, found.Description)
-				}
+				requirePopupButton(t, h.tt, wantName)
 			}
 
 			defaultField := librarySortLabel(m, librarySorts[sortIndex(h.a.shelf.sort)].key)

@@ -1232,9 +1232,8 @@ func (a *app) islandChoiceButtonLive(key, label string, current func() string, i
 		cm := a.menus[key]
 		return cm != nil && cm.open
 	})
-	btn := ui.ButtonBase().Key(key).Label(live(func() string {
-		return m.SettingsPickerAria(label, current())
-	})).Tooltip(label).Style(
+	aria := live(func() string { return m.SettingsPickerAria(label, current()) })
+	btn := ui.ButtonBase().Key(key).Label(aria).Tooltip(aria).Style(
 		style.Height(barBtn), style.MinWidth(0), style.Shrink(1), style.MaxWidth(islandChoiceMaxW), style.Overflow(style.Clip),
 		style.Padding(0, 10, 0, 14), style.Gap(6), style.Radius(barBtn/2), style.Align(style.Center),
 		style.Background(func() style.Color {
