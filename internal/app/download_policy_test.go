@@ -931,6 +931,25 @@ func TestDownloadPolicyAccountSwitchAndLeaveReaderIsolation(t *testing.T) {
 	}
 }
 
+// Opening the last chapter leaves no successors. The request still names the
+// open chapter, since anchor 0 would release its running download.
+func TestReadAheadLastChapterKeepsAnchor(t *testing.T) {
+	conn := &fakeDownloadPolicyConn{}
+	e := newPolicyTestEnv(t, conn)
+	e.a.setReadAheadCount(2)
+	for i := range 2 {
+		e.newSingleReader(1, []int{10, 11}, i)
+		e.a.scheduleReadAhead()
+		e.fireLatestTimer()
+		e.waitUntil("window confirmed", func() bool {
+			return len(conn.getAheadCalls()) == i+1 && e.a.dlPolicy.readAhead.status == raActive
+		})
+	}
+	if got := conn.getAheadCalls()[1]; got.anchor != 11 || len(got.chapters) != 0 {
+		t.Fatalf("last chapter sent %+v; want anchor 11 without successors", got)
+	}
+}
+
 func TestPass2M3LiveChangedRetryAndClearWindowBypass(t *testing.T) {
 	failClear := true
 	conn := &fakeDownloadPolicyConn{

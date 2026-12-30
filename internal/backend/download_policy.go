@@ -54,8 +54,9 @@ type DownloadPolicy interface {
 	KeepDownloads(ctx context.Context, chapters []int) (int, error)
 	// SetDownloadAhead replaces the account's current read-ahead window with up
 	// to MaxDownloadAhead successor chapters of anchor in reading order. An
-	// empty chapters slice clears the window (anchor may be 0); a non-empty
-	// slice requires anchor > 0.
+	// empty chapters slice clears the window; its anchor is the open chapter,
+	// whose running download the server may finish, or 0 when none is open. A
+	// non-empty slice requires anchor > 0.
 	SetDownloadAhead(ctx context.Context, anchor int, chapters []int) (DownloadWindow, error)
 }
 
