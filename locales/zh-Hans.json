@@ -3474,6 +3474,7 @@
   "trackingSearchIn": "在 {service} 搜索并绑定",
   "trackingSearchQuery": "搜索关键词",
   "trackingSearchResults": "搜索结果",
+  "trackingSearchedOriginal": "也搜索了原名「{title}」",
   "trackingService": "追踪网站",
   "trackingServiceSeparator": "、",
   "trackingSignInOnWeb": "请先在网页版登录追踪网站",

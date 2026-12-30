@@ -28583,6 +28583,18 @@ func (msgs Messages) TrackingSearchResults() string {
 	return Catalog.Format(msgs.locale, "trackingSearchResults", nil)
 }
 
+// TrackingSearchedOriginal says "也搜索了原名「{title}」"
+// in the language the app shows.
+func TrackingSearchedOriginal(title string) string {
+	return Catalog.Say("trackingSearchedOriginal", map[string]any{"title": title})
+}
+
+// TrackingSearchedOriginal says "也搜索了原名「{title}」"
+// in the language of msgs.
+func (msgs Messages) TrackingSearchedOriginal(title string) string {
+	return Catalog.Format(msgs.locale, "trackingSearchedOriginal", map[string]any{"title": title})
+}
+
 // TrackingService says "追踪网站"
 // in the language the app shows.
 func TrackingService() string {

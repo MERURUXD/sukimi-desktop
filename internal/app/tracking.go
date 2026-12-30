@@ -29,8 +29,8 @@ func trackingProblem(err error, wrap func(locales.Messages, string) string) acti
 
 type trackSearchState struct {
 	trackingLoad
+	trackHits
 	query        string
-	items        []backend.TrackSearchResult
 	searchCancel context.CancelFunc
 }
 
@@ -374,10 +374,11 @@ func (a *app) searchTracker(mangaID, trackerID int, query string) {
 	search.query = strings.TrimSpace(query)
 	search.loading, search.message = false, nil
 	if search.query == "" {
-		search.items, search.loaded = nil, false
+		search.trackHits, search.loaded = trackHits{}, false
 		return
 	}
-	if _, err := usableTracker(a.conn, a.trackingData().trackers, trackerID); err != nil {
+	tracker, err := usableTracker(a.conn, a.trackingData().trackers, trackerID)
+	if err != nil {
 		search.message = trackingProblem(err, nil)
 		return
 	}
@@ -385,10 +386,14 @@ func (a *app) searchTracker(mangaID, trackerID int, query string) {
 	search.searchCancel = cancel
 	search.loading = true
 	q, s := search.query, a.conn
-	a.later(func() func() {
+	lookup := a.originalLookup(mangaID, tracker, q)
+	run := a.later
+	if lookup != nil {
+		run = a.bangumiLater
+	}
+	run(func() func() {
 		defer cancel()
-		items, err := s.SearchTracker(ctx, trackerID, q)
-		err = incomplete(err, locales.Messages.TrackingErrorMissingSearchResults)
+		hits, err := searchTrackerTitles(ctx, s, trackerID, q, lookup)
 		return func() {
 			if search.version != v {
 				return
@@ -400,7 +405,7 @@ func (a *app) searchTracker(mangaID, trackerID int, query string) {
 				a.evictTracking(mangaID)
 				return
 			}
-			search.items, search.loaded = items, true
+			search.trackHits, search.loaded = hits, true
 			a.evictTracking(mangaID)
 		}
 	})

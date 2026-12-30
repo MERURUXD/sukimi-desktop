@@ -2515,6 +2515,7 @@
   "trackingSearchIn": "Search and link on {service}",
   "trackingSearchQuery": "Search query",
   "trackingSearchResults": "Search results",
+  "trackingSearchedOriginal": "Also searched for the original title “{title}”",
   "trackingService": "Tracker",
   "trackingServiceSeparator": ", ",
   "trackingSignInOnWeb": "Sign in to the tracker in the web app first.",

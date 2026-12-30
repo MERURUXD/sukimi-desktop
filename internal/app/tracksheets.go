@@ -566,7 +566,13 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 	}
 	scrollEdgeAt(ui.ScrollView().Key("search-results").Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12)), sh.scrollState()).Children(func() {
 		ui.Column().Style(style.Gap(2), style.MinHeight(trackResultsH)).Label(locales.In(c.Locale()).TrackingSearchResults()).Children(func() {
-			ui.DynamicOn(live(func() string { return fmt.Sprint(results()) }), func(string) {
+			ui.DynamicOn(live(func() string {
+				original := ""
+				if st := a.mangaTracking(d.m.id).searches[sh.trackerID]; !bgmSearch && st != nil {
+					original = st.original
+				}
+				return fmt.Sprint(results()) + original
+			}), func(string) {
 				hits, loading, msg := results()
 				switch {
 				case loading:
@@ -578,6 +584,10 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 				}
 				if loading {
 					return
+				}
+				if st := a.mangaTracking(d.m.id).searches[sh.trackerID]; !bgmSearch && st != nil && st.original != "" {
+					ui.Text(locales.In(c.Locale()).TrackingSearchedOriginal(st.original)).Style(
+						style.FontSize(fontSmall), style.TextColor(panelMuted()), style.Wrap(true), style.Margin(2, 8, 6, 8))
 				}
 				for i, h := range hits {
 					i, h := i, h
@@ -655,7 +665,8 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 				if tk.SupportsPrivate {
 					priv = &sh.private
 				}
-				a.bindTrack(d.m.id, sh.trackerID, st.items[sh.pick].RemoteID, []string{st.query}, priv)
+				id := st.items[sh.pick].RemoteID
+				a.bindTrack(d.m.id, sh.trackerID, id, []string{st.terms[id]}, priv)
 			}),
 		},
 	}...))
