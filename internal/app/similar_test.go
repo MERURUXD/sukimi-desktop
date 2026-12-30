@@ -837,20 +837,31 @@ func TestSimilarHuntKeepsPartialFailureRetryable(t *testing.T) {
 }
 
 func TestSimilarQueriesFollowTheSource(t *testing.T) {
-	m := &anilist.Media{Native: "灯台守の手紙", Romaji: "Toudaimori no Tegami", English: "Letters to the Keeper"}
-	chinese := []string{"灯塔守的信", "守灯人的信", "第三个译名"}
+	japanese := &anilist.Media{Native: "灯台守の手紙", Romaji: "Toudaimori no Tegami", English: "Letters to the Keeper",
+		Synonyms: []string{"灯塔守的信", "등대지기의 편지", "Письма смотрителю", "Lettres au gardien"}}
+	korean := &anilist.Media{Native: "등대지기", Romaji: "Deungdaejigi", English: "The Keeper", Synonyms: []string{"灯塔守", "灯台のひと"}}
+	chinese := &anilist.Media{Native: "灯塔来信", Romaji: "Dengta Laixin", English: "Lighthouse Mail"}
+	names := []string{"灯塔守的信", "守灯人的信", "第三个译名"}
 	for _, tc := range []struct {
-		lang string
-		want []string
+		what    string
+		media   *anilist.Media
+		chinese []string
+		lang    string
+		want    []string
 	}{
-		{"zh-Hans", []string{"灯塔守的信", "燈塔守的信", "守灯人的信", "守燈人的信", m.Native, m.English}},
-		{"en", []string{m.English, m.Romaji}},
-		{"fr", []string{m.English, m.Romaji}},
-		{"ja", []string{m.Native}},
-		{"all", []string{m.English, m.Romaji, m.Native, "灯塔守的信", "燈塔守的信", "守灯人的信", "守燈人的信"}},
+		{"Japanese work", japanese, names, "zh-Hans", []string{"灯塔守的信", "燈塔守的信", "守灯人的信", "守燈人的信", japanese.Native, japanese.English}},
+		{"Japanese work", japanese, names, "en", []string{japanese.English, japanese.Romaji, japanese.Native}},
+		{"Japanese work", japanese, names, "fr", []string{japanese.English, japanese.Romaji, "Lettres au gardien", japanese.Native}},
+		{"Japanese work", japanese, names, "ja", []string{japanese.Native, japanese.English, japanese.Romaji}},
+		{"Japanese work", japanese, names, "ko", []string{"등대지기의 편지", japanese.Native, japanese.English, japanese.Romaji}},
+		{"Japanese work", japanese, names, "ru", []string{"Письма смотрителю", japanese.Native, japanese.English, japanese.Romaji}},
+		{"Japanese work", japanese, names, "all", []string{japanese.English, japanese.Romaji, japanese.Native, "灯塔守的信", "燈塔守的信", "守灯人的信", "守燈人的信"}},
+		{"Korean work", korean, nil, "ko", []string{korean.Native, korean.English, korean.Romaji}},
+		{"Korean work", korean, nil, "ja", []string{"灯台のひと", korean.Native, korean.English, korean.Romaji}},
+		{"Chinese work", chinese, nil, "zh", []string{chinese.Native, "燈塔來信", chinese.English}},
 	} {
-		if got := similarQueries(chinese, m, tc.lang); !slices.Equal(got, tc.want) {
-			t.Errorf("%s: %q, want %q", tc.lang, got, tc.want)
+		if got := similarQueries(tc.chinese, tc.media, tc.lang); !slices.Equal(got, tc.want) {
+			t.Errorf("%s, %s source: %q, want %q", tc.what, tc.lang, got, tc.want)
 		}
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/anilist"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -33,9 +34,24 @@ type similarHunt struct {
 	cancel context.CancelFunc
 }
 
-const similarChineseQueries = 2 // Chinese titles to try, besides their other script.
+const similarSynonymQueries = 2 // Translated titles to try for each source; AniList can list a dozen.
 
-// similarQueries are the titles that a source in sourceLang is likely to know. The language of the interface has no say.
+// similarScripts are the scripts that tell a title in a language apart from the others. Chinese is up to chineseTitles.
+var similarScripts = map[string][]*unicode.RangeTable{
+	"ja": {unicode.Hiragana, unicode.Katakana},
+	"ko": {unicode.Hangul},
+	"ru": {unicode.Cyrillic},
+	"uk": {unicode.Cyrillic},
+	"bg": {unicode.Cyrillic},
+	"th": {unicode.Thai},
+	"ar": {unicode.Arabic},
+	"he": {unicode.Hebrew},
+	"el": {unicode.Greek},
+}
+
+// similarQueries are the known titles that a source in sourceLang may list the work under, the likeliest first. The language
+// of the interface has no say. The native title is always one of them, since a work can come from any country and a source
+// can keep it. A search ends with the first result that has a title of the work, so the later ones rarely cost a request.
 func similarQueries(chinese []string, m *anilist.Media, sourceLang string) []string {
 	var out []string
 	add := func(titles ...string) {
@@ -45,26 +61,49 @@ func similarQueries(chinese []string, m *anilist.Media, sourceLang string) []str
 			}
 		}
 	}
+	addSynonyms := func(in ...*unicode.RangeTable) {
+		n := 0
+		for _, t := range m.Synonyms {
+			if n < similarSynonymQueries && strings.ContainsFunc(t, func(r rune) bool { return unicode.In(r, in...) }) {
+				add(t)
+				n++
+			}
+		}
+	}
 	addChinese := func() {
-		for _, t := range chinese[:min(len(chinese), similarChineseQueries)] {
+		for _, t := range chinese[:min(len(chinese), similarSynonymQueries)] {
 			add(hanzi.Spellings(t)...)
 		}
 	}
+	native := func() {
+		if translatedQuery(m.Native) {
+			add(hanzi.Spellings(m.Native)...) // Perhaps a Chinese work.
+		} else {
+			add(m.Native)
+		}
+	}
 	lang, _, _ := strings.Cut(langGroup(sourceLang), "-")
-	switch lang {
-	case "zh":
+	scripts := similarScripts[lang]
+	switch {
+	case lang == "zh":
 		addChinese()
-		add(m.Native, m.English)
-	case "ja":
-		add(m.Native)
-	case "all":
+		native()
+		add(m.English)
+	case lang == "en":
+		add(m.English, m.Romaji, m.Native)
+	case lang == "all":
 		add(m.English, m.Romaji, m.Native)
 		addChinese()
-	default:
+	case scripts != nil:
+		if strings.ContainsFunc(m.Native, func(r rune) bool { return unicode.In(r, scripts...) }) {
+			add(m.Native)
+		}
+		addSynonyms(scripts...)
+		add(m.Native, m.English, m.Romaji)
+	default: // Latin script, which says nothing about the language of a synonym.
 		add(m.English, m.Romaji)
-	}
-	if len(out) == 0 {
-		add(m.Native, m.Romaji, m.English)
+		addSynonyms(unicode.Latin)
+		add(m.Native)
 	}
 	return out
 }
