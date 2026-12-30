@@ -1610,6 +1610,7 @@
   "readerCopyPage": "Copy Page",
   "readerOffsetFirst": "Show the first page alone",
   "readerPage": "Page {page}",
+  "readerPageRange": "Pages {first}–{second}",
   "readerPageCopied": "Page copied",
   "readerPageDirection": "Reading direction",
   "readerPageFetchFailed": "Could not fetch page {page}: {detail}",
@@ -3207,6 +3208,16 @@
   "settingsRestoreBookmarkAccountNone": "Don’t claim any",
   "settingsRestoreBookmarksUnclaimed": "Page bookmarks from {count, plural, one {# Suwayomi account} other {# Suwayomi accounts}} in the backup didn’t become yours and stay in Shiki under their original accounts. To claim them, restore this backup again and choose an account.",
   "settingsRestoreBookmarksAccountMissing": "The backup has no page bookmarks for Suwayomi account {id}. Other accounts’ bookmarks didn’t become yours and stay in Shiki under their original accounts.",
+  "@readerPageRange": {
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "second": {
+        "type": "int"
+      }
+    }
+  },
   "@readerStitchAdjusted": {
     "placeholders": {
       "first": {

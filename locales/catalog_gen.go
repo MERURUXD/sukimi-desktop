@@ -17723,6 +17723,18 @@ func (msgs Messages) ReaderPage(page int) string {
 	return Catalog.Format(msgs.locale, "readerPage", map[string]any{"page": page})
 }
 
+// ReaderPageRange says "第 {first}–{second} 页"
+// in the language the app shows.
+func ReaderPageRange(first int, second int) string {
+	return Catalog.Say("readerPageRange", map[string]any{"first": first, "second": second})
+}
+
+// ReaderPageRange says "第 {first}–{second} 页"
+// in the language of msgs.
+func (msgs Messages) ReaderPageRange(first int, second int) string {
+	return Catalog.Format(msgs.locale, "readerPageRange", map[string]any{"first": first, "second": second})
+}
+
 // ReaderPageCopied says "已复制此页"
 // in the language the app shows.
 func ReaderPageCopied() string {
