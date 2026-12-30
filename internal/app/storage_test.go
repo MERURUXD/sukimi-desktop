@@ -659,7 +659,9 @@ func TestStorageScanCanceledByResetAndQuit(t *testing.T) {
 		}
 
 		// Force readyToQuit() into quitFlushing (where stopSession() has not run yet).
-		a.unsaved.sending = true
+		// Use an unlimited-wait blocker (offlineMoving) so settleQuit() does not arm
+		// a residual quitWait timer or unexpectedly call finishQuit() during the test.
+		a.offlineMoving = true
 		a.scanStorage()
 		select {
 		case <-entered:
@@ -668,7 +670,7 @@ func TestStorageScanCanceledByResetAndQuit(t *testing.T) {
 		}
 
 		if ready := a.readyToQuit(); ready {
-			t.Fatal("readyToQuit() returned true with pending unsaved write; want quitFlushing")
+			t.Fatal("readyToQuit() returned true with active offline move; want quitFlushing")
 		}
 		if a.quitting != quitFlushing {
 			t.Fatalf("quitting = %v; want quitFlushing", a.quitting)
@@ -681,6 +683,9 @@ func TestStorageScanCanceledByResetAndQuit(t *testing.T) {
 		runPosts(t, post, "drain canceled scan during quitFlushing", func() bool {
 			return !a.storage.scanning && a.inflight.Load() == 0
 		})
+		if a.quitting != quitFlushing || a.quitDeadline {
+			t.Fatalf("unexpected quit state during quitFlushing: quitting=%v quitDeadline=%v", a.quitting, a.quitDeadline)
+		}
 		if firstHits.Load() != 1 || cancelErrs.Load() == 0 {
 			t.Fatalf("readyToQuit did not immediately abort WalkDir during quitFlushing: hits=%d cancelErrs=%d", firstHits.Load(), cancelErrs.Load())
 		}
