@@ -313,7 +313,7 @@ func (a *app) leaveLibrary(ids []int) {
 				}
 				a.runShelfWrites()
 				a.refreshLibraryEdit(selection.targets)
-				a.finishTrackingQuit()
+				a.settleQuit()
 			}
 		})
 	})
@@ -344,7 +344,7 @@ func (a *app) createShelf(name string, t shelfTargets, done func(error)) {
 					a.fillNewShelf(id, name, t, done)
 				}
 				a.runShelfWrites()
-				a.finishTrackingQuit()
+				a.settleQuit()
 			}
 		})
 	})
@@ -411,7 +411,7 @@ func (a *app) dropNewShelf(id int, name string, ids []int) {
 				}
 				a.loadLibrary()
 				a.runShelfWrites()
-				a.finishTrackingQuit()
+				a.settleQuit()
 			}
 		})
 	})

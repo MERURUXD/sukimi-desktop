@@ -192,7 +192,6 @@ func (a *app) loadTimeline(scope timelineScope, r timelineRange, fallbackMangaID
 
 	t.status = timelineLoading
 	seq := t.seq
-	gen := a.gen
 	needProbe := !t.supportKnown
 	initWorkKnown := t.workQueryKnown
 	initWorkSupported := t.workQuerySupported
@@ -211,7 +210,7 @@ func (a *app) loadTimeline(scope timelineScope, r timelineRange, fallbackMangaID
 				}
 				if errors.Is(err, backend.ErrNotSupported) {
 					return func() {
-						if gen != a.gen || a.timeline != t || seq != t.seq {
+						if a.timeline != t || seq != t.seq {
 							return
 						}
 						t.cancel = nil
@@ -221,7 +220,7 @@ func (a *app) loadTimeline(scope timelineScope, r timelineRange, fallbackMangaID
 					}
 				}
 				return func() {
-					if gen != a.gen || a.timeline != t || seq != t.seq {
+					if a.timeline != t || seq != t.seq {
 						return
 					}
 					t.cancel = nil
@@ -231,7 +230,7 @@ func (a *app) loadTimeline(scope timelineScope, r timelineRange, fallbackMangaID
 			}
 			if !ok {
 				return func() {
-					if gen != a.gen || a.timeline != t || seq != t.seq {
+					if a.timeline != t || seq != t.seq {
 						return
 					}
 					t.cancel = nil
@@ -279,7 +278,7 @@ func (a *app) loadTimeline(scope timelineScope, r timelineRange, fallbackMangaID
 		}
 
 		return func() {
-			if gen != a.gen || a.timeline != t || seq != t.seq {
+			if a.timeline != t || seq != t.seq {
 				return
 			}
 			t.cancel = nil
@@ -344,7 +343,6 @@ func (a *app) loadMoreTimeline() {
 	t.status = timelineLoadingMore
 	t.err = nil
 	seq := t.seq
-	gen := a.gen
 	cursor := t.next
 	q := backend.ReadingTimelineQuery{
 		WorkID:  t.activeScope.WorkID,
@@ -366,7 +364,7 @@ func (a *app) loadMoreTimeline() {
 			return nil
 		}
 		return func() {
-			if gen != a.gen || a.timeline != t || seq != t.seq {
+			if a.timeline != t || seq != t.seq {
 				return
 			}
 			t.cancel = nil

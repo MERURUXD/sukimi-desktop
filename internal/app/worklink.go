@@ -307,7 +307,7 @@ func (a *app) linkWorkCandidate(d *detail, cand *manga, inLib bool) {
 		}
 		return func() {
 			a.workWrites--
-			defer a.finishTrackingQuit()
+			defer a.settleQuit()
 			if add {
 				a.endLibraryWrite()
 			}
@@ -391,7 +391,7 @@ func (a *app) undoWorkLink(u workLinkUndo) {
 		}
 		return func() {
 			a.workWrites--
-			defer a.finishTrackingQuit()
+			defer a.settleQuit()
 			if u.added {
 				a.endLibraryWrite()
 			}

@@ -95,8 +95,6 @@ type smartUpdatesState struct {
 	writeSeq      int
 	readCancel    context.CancelFunc
 	writeCancel   context.CancelFunc
-	lastDesired   bool
-	hasLastWrite  bool
 }
 
 // updateForecastsState coordinates calendar forecast queries, per-work forecast
@@ -326,7 +324,6 @@ func (a *app) loadUpdateForecastCalendar(since, until time.Time, loc *time.Locat
 	cal.err = nil
 	cal.retryable = false
 	reqSeq := cal.seq
-	gen := a.gen
 	needProbe := s.support == forecastSupportUnknown
 	reqCtx, cancel := context.WithCancel(a.sessionCtx)
 	cal.cancel = cancel
@@ -337,12 +334,12 @@ func (a *app) loadUpdateForecastCalendar(since, until time.Time, loc *time.Locat
 			supported, err := api.UpdateForecastsSupported(reqCtx)
 			if err != nil {
 				return func() {
-					a.finishCalendarProbeError(s, gen, reqSeq, err)
+					a.finishCalendarProbeError(s, reqSeq, err)
 				}
 			}
 			if !supported {
 				return func() {
-					if gen != a.gen || a.updateForecasts != s || reqSeq != s.calendar.seq {
+					if a.updateForecasts != s || reqSeq != s.calendar.seq {
 						return
 					}
 					s.markUnsupported()
@@ -351,7 +348,7 @@ func (a *app) loadUpdateForecastCalendar(since, until time.Time, loc *time.Locat
 		}
 		got, err := api.UpdateForecasts(reqCtx, q)
 		return func() {
-			if gen != a.gen || a.updateForecasts != s || reqSeq != s.calendar.seq {
+			if a.updateForecasts != s || reqSeq != s.calendar.seq {
 				return
 			}
 			s.calendar.cancel = nil
@@ -385,8 +382,8 @@ func (a *app) loadUpdateForecastCalendar(since, until time.Time, loc *time.Locat
 	})
 }
 
-func (a *app) finishCalendarProbeError(s *updateForecastsState, gen, reqSeq int, err error) {
-	if gen != a.gen || a.updateForecasts != s || reqSeq != s.calendar.seq {
+func (a *app) finishCalendarProbeError(s *updateForecastsState, reqSeq int, err error) {
+	if a.updateForecasts != s || reqSeq != s.calendar.seq {
 		return
 	}
 	s.calendar.cancel = nil
@@ -400,39 +397,6 @@ func (a *app) finishCalendarProbeError(s *updateForecastsState, gen, reqSeq int,
 	s.calendar.status = forecastsFailed
 	s.calendar.err = err
 	s.calendar.retryable = isForecastRetryable(err)
-}
-
-func (a *app) retryUpdateForecastCalendar() {
-	s := a.ensureUpdateForecasts()
-	a.loadUpdateForecastCalendar(s.calendar.since, s.calendar.until, s.calendar.loc)
-}
-
-func (a *app) cancelUpdateForecastCalendar() {
-	s := a.updateForecasts
-	if s == nil {
-		return
-	}
-	cal := &s.calendar
-	if cal.cancel != nil {
-		cal.cancel()
-		cal.cancel = nil
-	}
-	cal.seq++
-	if cal.status != forecastsLoading {
-		return
-	}
-	cal.err = nil
-	cal.retryable = false
-	if !cal.loadedAt.IsZero() {
-		cal.stale = true
-		if cal.calendar.IsEmpty() {
-			cal.status = forecastsEmpty
-		} else {
-			cal.status = forecastsReady
-		}
-		return
-	}
-	cal.status = forecastsUnloaded
 }
 
 func (a *app) ensureDetailEntry(key forecasts.WorkKey) *forecastDetailState {
@@ -494,15 +458,6 @@ func matchWorkSummary(summaries []forecasts.WorkSummary, key forecasts.WorkKey) 
 	return forecasts.WorkSummary{}, false
 }
 
-// loadMangaForecast resolves mangaID via current work membership so grouped
-// editions share a single work-keyed entry while standalone manga never collide
-// with identically numbered work IDs.
-func (a *app) loadMangaForecast(mangaID int) forecasts.WorkKey {
-	key := a.forecastKeyForManga(mangaID)
-	a.loadWorkForecast(key)
-	return key
-}
-
 func (a *app) loadWorkForecast(key forecasts.WorkKey) {
 	s := a.ensureUpdateForecasts()
 	d := a.ensureDetailEntry(key)
@@ -531,7 +486,6 @@ func (a *app) loadWorkForecast(key forecasts.WorkKey) {
 	d.err = nil
 	d.retryable = false
 	reqSeq := d.seq
-	gen := a.gen
 	needProbe := s.support == forecastSupportUnknown
 	reqCtx, cancel := context.WithCancel(a.sessionCtx)
 	d.cancel = cancel
@@ -542,12 +496,12 @@ func (a *app) loadWorkForecast(key forecasts.WorkKey) {
 			supported, err := api.UpdateForecastsSupported(reqCtx)
 			if err != nil {
 				return func() {
-					a.finishDetailProbeError(s, d, gen, reqSeq, err)
+					a.finishDetailProbeError(s, d, reqSeq, err)
 				}
 			}
 			if !supported {
 				return func() {
-					if gen != a.gen || a.updateForecasts != s || s.details[key] != d || reqSeq != d.seq {
+					if a.updateForecasts != s || s.details[key] != d || reqSeq != d.seq {
 						return
 					}
 					s.markUnsupported()
@@ -556,7 +510,7 @@ func (a *app) loadWorkForecast(key forecasts.WorkKey) {
 		}
 		got, err := api.UpdateForecasts(reqCtx, q)
 		return func() {
-			if gen != a.gen || a.updateForecasts != s || s.details[key] != d || reqSeq != d.seq {
+			if a.updateForecasts != s || s.details[key] != d || reqSeq != d.seq {
 				return
 			}
 			d.cancel = nil
@@ -601,8 +555,8 @@ func (a *app) loadWorkForecast(key forecasts.WorkKey) {
 	})
 }
 
-func (a *app) finishDetailProbeError(s *updateForecastsState, d *forecastDetailState, gen, reqSeq int, err error) {
-	if gen != a.gen || a.updateForecasts != s || s.details[d.key] != d || reqSeq != d.seq {
+func (a *app) finishDetailProbeError(s *updateForecastsState, d *forecastDetailState, reqSeq int, err error) {
+	if a.updateForecasts != s || s.details[d.key] != d || reqSeq != d.seq {
 		return
 	}
 	d.cancel = nil
@@ -641,9 +595,7 @@ func (a *app) loadSmartUpdates() {
 	sm.err = nil
 	sm.retryable = false
 
-	reqReadSeq := sm.readSeq
-	reqWriteSeq := sm.writeSeq
-	gen := a.gen
+	reqReadSeq := sm.readSeq // A write moves this too, so it also discards reads a write has overtaken.
 	needProbe := s.support == forecastSupportUnknown
 	reqCtx, cancel := context.WithCancel(a.sessionCtx)
 	sm.readCancel = cancel
@@ -653,12 +605,12 @@ func (a *app) loadSmartUpdates() {
 			supported, err := api.UpdateForecastsSupported(reqCtx)
 			if err != nil {
 				return func() {
-					a.finishSmartReadProbeError(s, gen, reqReadSeq, reqWriteSeq, err)
+					a.finishSmartReadProbeError(s, reqReadSeq, err)
 				}
 			}
 			if !supported {
 				return func() {
-					if gen != a.gen || a.updateForecasts != s || reqReadSeq != s.smart.readSeq {
+					if a.updateForecasts != s || reqReadSeq != s.smart.readSeq {
 						return
 					}
 					s.markUnsupported()
@@ -667,7 +619,7 @@ func (a *app) loadSmartUpdates() {
 		}
 		enabled, err := api.SmartUpdates(reqCtx)
 		return func() {
-			if gen != a.gen || a.updateForecasts != s || reqReadSeq != s.smart.readSeq {
+			if a.updateForecasts != s || reqReadSeq != s.smart.readSeq {
 				return
 			}
 			s.smart.readCancel = nil
@@ -675,9 +627,6 @@ func (a *app) loadSmartUpdates() {
 				s.support = forecastSupportYes
 			}
 			if errors.Is(err, context.Canceled) {
-				return
-			}
-			if reqWriteSeq != s.smart.writeSeq {
 				return
 			}
 			if errors.Is(err, backend.ErrNotSupported) {
@@ -699,12 +648,12 @@ func (a *app) loadSmartUpdates() {
 	})
 }
 
-func (a *app) finishSmartReadProbeError(s *updateForecastsState, gen, reqReadSeq, reqWriteSeq int, err error) {
-	if gen != a.gen || a.updateForecasts != s || reqReadSeq != s.smart.readSeq {
+func (a *app) finishSmartReadProbeError(s *updateForecastsState, reqReadSeq int, err error) {
+	if a.updateForecasts != s || reqReadSeq != s.smart.readSeq {
 		return
 	}
 	s.smart.readCancel = nil
-	if errors.Is(err, context.Canceled) || reqWriteSeq != s.smart.writeSeq {
+	if errors.Is(err, context.Canceled) {
 		return
 	}
 	if errors.Is(err, backend.ErrNotSupported) {
@@ -737,13 +686,10 @@ func (a *app) setSmartUpdates(enabled bool) {
 	sm.writeSeq++
 	sm.saving = true
 	sm.pending = smartUpdatesValueOf(enabled)
-	sm.lastDesired = enabled
-	sm.hasLastWrite = true
 	sm.saveErr = nil
 	sm.saveRetryable = false
 
 	reqWriteSeq := sm.writeSeq
-	gen := a.gen
 	needProbe := s.support == forecastSupportUnknown
 	reqCtx, cancel := context.WithCancel(a.sessionCtx)
 	sm.writeCancel = cancel
@@ -753,12 +699,12 @@ func (a *app) setSmartUpdates(enabled bool) {
 			supported, err := api.UpdateForecastsSupported(reqCtx)
 			if err != nil {
 				return func() {
-					a.finishSmartWriteError(s, gen, reqWriteSeq, err)
+					a.finishSmartWriteError(s, reqWriteSeq, err)
 				}
 			}
 			if !supported {
 				return func() {
-					if gen != a.gen || a.updateForecasts != s || reqWriteSeq != s.smart.writeSeq {
+					if a.updateForecasts != s || reqWriteSeq != s.smart.writeSeq {
 						return
 					}
 					s.markUnsupported()
@@ -767,7 +713,7 @@ func (a *app) setSmartUpdates(enabled bool) {
 		}
 		stored, err := api.SetSmartUpdates(reqCtx, enabled)
 		return func() {
-			if gen != a.gen || a.updateForecasts != s || reqWriteSeq != s.smart.writeSeq {
+			if a.updateForecasts != s || reqWriteSeq != s.smart.writeSeq {
 				return
 			}
 			s.smart.writeCancel = nil
@@ -810,8 +756,8 @@ func (a *app) setSmartUpdates(enabled bool) {
 	})
 }
 
-func (a *app) finishSmartWriteError(s *updateForecastsState, gen, reqWriteSeq int, err error) {
-	if gen != a.gen || a.updateForecasts != s || reqWriteSeq != s.smart.writeSeq {
+func (a *app) finishSmartWriteError(s *updateForecastsState, reqWriteSeq int, err error) {
+	if a.updateForecasts != s || reqWriteSeq != s.smart.writeSeq {
 		return
 	}
 	s.smart.writeCancel = nil
@@ -834,14 +780,6 @@ func (a *app) finishSmartWriteError(s *updateForecastsState, gen, reqWriteSeq in
 	if again {
 		a.loadSmartUpdates()
 	}
-}
-
-func (a *app) retrySmartUpdatesSave() {
-	s := a.updateForecasts
-	if s == nil || s.smart.saving || !s.smart.hasLastWrite {
-		return
-	}
-	a.setSmartUpdates(s.smart.lastDesired)
 }
 
 // abandonRead cancels any in-flight SmartUpdates read and, if one was loading,

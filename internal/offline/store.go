@@ -125,6 +125,11 @@ type Store struct {
 	writing map[int]int
 	// open tracks chapters currently in the reader; Trim and Expire must not delete their files.
 	open map[int]bool
+	// seq orders listings against local progress. progressed and listed hold the seq of each chapter's
+	// last recorded progress or mark and of each title's last listing (see Stamp).
+	seq        uint64
+	progressed map[int]uint64
+	listed     map[int]uint64
 	// reading holds unreported reading sessions (see reading.go).
 	reading []backend.ReadingSession
 	// broken and setAside record damaged files found by Open (see damage.go).
@@ -554,18 +559,41 @@ func clone(m *Manga) Manga {
 	return out
 }
 
+// Stamp marks when a listing was taken, for PutMangaAt.
+func (s *Store) Stamp() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.nextSeq()
+}
+
+func (s *Store) nextSeq() uint64 {
+	s.seq++
+	return s.seq
+}
+
+// PutMangaAt is PutManga for a listing taken earlier, when Stamp returned at. Progress recorded since then
+// is newer than the listing and stays, and a listing older than the stored one is ignored.
+func (s *Store) PutMangaAt(in Manga, now int64, at uint64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.putMangaAt(in, now, at)
+}
+
 // PutManga refreshes a title manifest without discarding saved chapters,
 // even if the server removed them. If progress is queued, keep the further
 // reading position. now is local Unix time in seconds.
 func (s *Store) PutManga(in Manga, now int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.putManga(in, now)
+	return s.putMangaAt(in, now, s.nextSeq())
 }
 
-func (s *Store) putManga(in Manga, now int64) error {
+func (s *Store) putMangaAt(in Manga, now int64, at uint64) error {
 	if err := s.checkManga(in.ID); err != nil {
 		return err
+	}
+	if at < s.listed[in.ID] {
+		return nil
 	}
 	old := s.manga(in.ID)
 	next := clone(&in)
@@ -598,7 +626,7 @@ func (s *Store) putManga(in Manga, now int64) error {
 				}
 				o := old.Chapters[k]
 				c.Pages, c.Bytes, c.SavedAt, c.DoneAt = o.Pages, o.Bytes, o.SavedAt, o.DoneAt
-				if _, pending := pendingSet[c.ID]; pending && further(o, *c) {
+				if _, pending := pendingSet[c.ID]; pending && further(o, *c) || s.progressed[c.ID] > at {
 					c.LastPage, c.Read, c.LastReadAt = o.LastPage, o.Read, o.LastReadAt
 				}
 			}
@@ -612,7 +640,7 @@ func (s *Store) putManga(in Manga, now int64) error {
 			}
 		}
 		slices.SortStableFunc(next.Chapters, func(x, y Chapter) int { return x.Order - y.Order })
-		if _, pending := pendingSet[old.LastRead]; pending {
+		if _, pending := pendingSet[old.LastRead]; pending || s.progressed[old.LastRead] > at {
 			next.LastRead = old.LastRead
 		}
 	}
@@ -629,6 +657,7 @@ func (s *Store) putManga(in Manga, now int64) error {
 		if err := s.saveManga(&next); err != nil {
 			return err
 		}
+		s.noteListed(next.ID, at)
 		prevChapters := old.Chapters
 		*old = next
 		s.updateChapterIndex(old.ID, prevChapters, old.Chapters)
@@ -641,9 +670,24 @@ func (s *Store) putManga(in Manga, now int64) error {
 	if err := s.saveManga(&next); err != nil {
 		return err
 	}
+	s.noteListed(next.ID, at)
 	s.idx.Mangas = append(s.idx.Mangas, &next)
 	s.updateChapterIndex(next.ID, nil, next.Chapters)
 	return nil
+}
+
+func (s *Store) noteListed(manga int, at uint64) {
+	if s.listed == nil {
+		s.listed = map[int]uint64{}
+	}
+	s.listed[manga] = at
+}
+
+func (s *Store) noteProgress(chapter int) {
+	if s.progressed == nil {
+		s.progressed = map[int]uint64{}
+	}
+	s.progressed[chapter] = s.nextSeq()
 }
 
 func further(a, b Chapter) bool {
@@ -821,7 +865,8 @@ func (s *Store) BeginFromListing(manga, chapter int, listing *Manga) (*Writer, e
 				}
 			}
 		}
-		if err := s.putManga(in, time.Now().Unix()); err != nil {
+		// The merged listing is as old as the stored one, so a refresh already on its way still applies.
+		if err := s.putMangaAt(in, time.Now().Unix(), s.listed[manga]); err != nil {
 			s.mu.Unlock()
 			return nil, err
 		}
@@ -1974,6 +2019,7 @@ func (s *Store) record(p Progress, queue bool, trash *[]string) error {
 		return err
 	}
 	*m = nextManga
+	s.noteProgress(p.Chapter)
 	if settled {
 		return s.delete(nil, trash) // prune manifests retained only for deferred progress
 	}
@@ -2040,6 +2086,11 @@ func (s *Store) markChapters(targets map[int]bool, read bool, now int64, trash *
 				continue
 			}
 			*m = updated
+		}
+		for _, c := range m.Chapters {
+			if targets[c.ID] {
+				s.noteProgress(c.ID)
+			}
 		}
 	}
 	return err

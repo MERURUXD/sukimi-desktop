@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"slices"
@@ -48,9 +49,8 @@ type smartShelvesState struct {
 	supported    bool
 	previews     bool // The server can evaluate conditions before they are saved.
 
-	// Monotonic sequence counters discard out-of-order async responses.
-	readSeq  uint64
-	writeSeq uint64
+	// readSeq discards out-of-order reads. A write moves it too, as it makes reads in flight outdated.
+	readSeq uint64
 
 	// workDuration resolves a primary manga ID to an estimated remaining reading
 	// duration. Defaults to unknown until reading-speed estimation (#374) is wired.
@@ -152,9 +152,7 @@ func (a *app) loadSmartShelves() {
 	s.err = nil
 	s.readSeq++
 	ctx := a.sessionCtx
-	gen := a.gen
 	readSeq := s.readSeq
-	writeSeq := s.writeSeq
 	checkSupport := !s.supportKnown
 
 	a.later(func() func() {
@@ -163,7 +161,7 @@ func (a *app) loadSmartShelves() {
 			supported, err := server.SmartShelvesSupported(ctx)
 			if err != nil {
 				return func() {
-					if gen != a.gen || a.smartShelves != s || readSeq != s.readSeq {
+					if a.smartShelves != s || readSeq != s.readSeq {
 						return
 					}
 					if errors.Is(err, backend.ErrNotSupported) {
@@ -177,7 +175,7 @@ func (a *app) loadSmartShelves() {
 			}
 			if !supported {
 				return func() {
-					if gen != a.gen || a.smartShelves != s || readSeq != s.readSeq {
+					if a.smartShelves != s || readSeq != s.readSeq {
 						return
 					}
 					a.markSmartShelvesUnsupported(s)
@@ -189,17 +187,13 @@ func (a *app) loadSmartShelves() {
 		}
 		got, err := server.SmartShelves(ctx)
 		return func() {
-			if gen != a.gen || a.smartShelves != s || readSeq != s.readSeq {
+			if a.smartShelves != s || readSeq != s.readSeq {
 				return
 			}
 			if checkSupport {
 				s.supportKnown = true
 				s.supported = true
 				s.previews = previews
-			}
-			// Discard reads overtaken by a mutation; the mutation triggers its own reload.
-			if writeSeq != s.writeSeq {
-				return
 			}
 			if err != nil {
 				if errors.Is(err, backend.ErrNotSupported) {
@@ -273,40 +267,20 @@ func (a *app) createSmartShelf(def backend.SmartShelfDefinition, done func(backe
 		return err
 	}
 	req := shelves.CloneDefinition(def)
-	s.saving = true
-	s.writeSeq++
-	s.readSeq++ // Supersede any pre-mutation read in flight.
-	ctx, gen, writeSeq := a.sessionCtx, a.gen, s.writeSeq
-
-	a.later(func() func() {
-		created, err := server.CreateSmartShelf(ctx, req)
-		return func() {
-			if gen != a.gen || a.smartShelves != s || writeSeq != s.writeSeq {
-				return
-			}
-			s.saving = false
-			a.kickShelfWrites()
-			again := s.again
-			s.again = false
-			if err != nil {
-				a.handleSmartShelfMutationError(s, err, again, false)
-				if done != nil {
-					done(backend.SmartShelf{}, err)
-				}
-				return
-			}
-			s.raw = append(s.raw, backend.SmartShelfResult{SmartShelf: shelves.CloneShelf(created)})
-			s.outdate(created.ID)
-			shelves.SortResults(s.raw)
-			s.rebuildViews()
-			a.rememberShelves()
-			s.stale = true
-			a.loadSmartShelves()
-			if done != nil {
-				done(shelves.CloneShelf(created), nil)
-			}
+	var created backend.SmartShelf
+	a.mutateSmartShelves(s, false, func(ctx context.Context) (err error) {
+		created, err = server.CreateSmartShelf(ctx, req)
+		return err
+	}, func(err error) {
+		if err != nil {
+			return
 		}
-	})
+		s.raw = append(s.raw, backend.SmartShelfResult{SmartShelf: shelves.CloneShelf(created)})
+		s.outdate(created.ID)
+		shelves.SortResults(s.raw)
+		s.rebuildViews()
+		a.rememberShelves()
+	}, shelfSaved(&created, done))
 	return nil
 }
 
@@ -324,35 +298,11 @@ func (a *app) updateSmartShelf(id, revision int64, def backend.SmartShelfDefinit
 		return err
 	}
 	req := shelves.CloneDefinition(def)
-	s.saving = true
-	s.writeSeq++
-	s.readSeq++
-	ctx, gen, writeSeq := a.sessionCtx, a.gen, s.writeSeq
-
-	a.later(func() func() {
-		updated, err := server.UpdateSmartShelf(ctx, id, revision, req)
-		return func() {
-			if gen != a.gen || a.smartShelves != s || writeSeq != s.writeSeq {
-				return
-			}
-			s.saving = false
-			a.kickShelfWrites()
-			again := s.again
-			s.again = false
-			if err != nil {
-				a.handleSmartShelfMutationError(s, err, again, false)
-				if done != nil {
-					done(backend.SmartShelf{}, err)
-				}
-				return
-			}
-			s.stale = true
-			a.loadSmartShelves()
-			if done != nil {
-				done(shelves.CloneShelf(updated), nil)
-			}
-		}
-	})
+	var updated backend.SmartShelf
+	a.mutateSmartShelves(s, false, func(ctx context.Context) (err error) {
+		updated, err = server.UpdateSmartShelf(ctx, id, revision, req)
+		return err
+	}, nil, shelfSaved(&updated, done))
 	return nil
 }
 
@@ -366,37 +316,15 @@ func (a *app) deleteSmartShelf(id, revision int64, done func(error)) error {
 	if id <= 0 || revision <= 0 {
 		return backend.ErrRejected
 	}
-	s.saving = true
-	s.writeSeq++
-	s.readSeq++
-	ctx, gen, writeSeq := a.sessionCtx, a.gen, s.writeSeq
-
-	a.later(func() func() {
-		err := server.DeleteSmartShelf(ctx, id, revision)
-		return func() {
-			if gen != a.gen || a.smartShelves != s || writeSeq != s.writeSeq {
-				return
-			}
-			s.saving = false
-			a.kickShelfWrites()
-			again := s.again
-			s.again = false
-			if err != nil {
-				a.handleSmartShelfMutationError(s, err, again, false)
-				if done != nil {
-					done(err)
-				}
-				return
-			}
-			s.raw = slices.DeleteFunc(s.raw, func(r backend.SmartShelfResult) bool { return r.ID == id })
-			s.rebuildViews()
-			s.stale = true
-			a.loadSmartShelves()
-			if done != nil {
-				done(nil)
-			}
+	a.mutateSmartShelves(s, false, func(ctx context.Context) error {
+		return server.DeleteSmartShelf(ctx, id, revision)
+	}, func(err error) {
+		if err != nil {
+			return
 		}
-	})
+		s.raw = slices.DeleteFunc(s.raw, func(r backend.SmartShelfResult) bool { return r.ID == id })
+		s.rebuildViews()
+	}, done)
 	return nil
 }
 
@@ -417,40 +345,65 @@ func (a *app) reorderSmartShelves(items []backend.SmartShelfOrder, done func([]b
 		return nil
 	}
 	req := slices.Clone(items)
-	s.saving = true
-	s.writeSeq++
-	s.readSeq++
-	ctx, gen, writeSeq := a.sessionCtx, a.gen, s.writeSeq
+	var updated []backend.SmartShelf
+	a.mutateSmartShelves(s, true, func(ctx context.Context) (err error) {
+		updated, err = server.ReorderSmartShelves(ctx, req)
+		return err
+	}, func(error) {
+		a.applyUpdatedSmartShelves(s, updated) // Even a failed request may have moved some shelves.
+	}, func(err error) {
+		if done != nil {
+			done(cloneShelves(updated), err)
+		}
+	})
+	return nil
+}
 
+// mutateSmartShelves runs one write and then reads the shelves again. smartShelfWriter refuses
+// another until it ends. apply, if any, shows its result before that read, done reports it to the caller.
+// After an error the shelves are read again if it may have changed them, or always if reload is set.
+func (a *app) mutateSmartShelves(s *smartShelvesState, reload bool, write func(context.Context) error, apply, done func(error)) {
+	s.saving = true
+	s.readSeq++ // Supersede any read in flight.
+	ctx := a.sessionCtx
 	a.later(func() func() {
-		updated, err := server.ReorderSmartShelves(ctx, req)
+		err := write(ctx)
 		return func() {
-			if gen != a.gen || a.smartShelves != s || writeSeq != s.writeSeq {
+			if a.smartShelves != s {
 				return
 			}
 			s.saving = false
 			a.kickShelfWrites()
 			again := s.again
 			s.again = false
-			// Apply any completed shelf updates returned by the server before reloading.
-			if len(updated) > 0 {
-				a.applyUpdatedSmartShelves(s, updated)
+			if apply != nil {
+				apply(err)
 			}
 			if err != nil {
-				a.handleSmartShelfMutationError(s, err, again, true)
-				if done != nil {
-					done(cloneShelves(updated), err)
-				}
-				return
+				a.handleSmartShelfMutationError(s, err, again, reload)
+			} else {
+				s.stale = true
+				a.loadSmartShelves()
 			}
-			s.stale = true
-			a.loadSmartShelves()
 			if done != nil {
-				done(cloneShelves(updated), nil)
+				done(err)
 			}
 		}
 	})
-	return nil
+}
+
+// shelfSaved adapts done to mutateSmartShelves, passing the shelf the server returned.
+func shelfSaved(saved *backend.SmartShelf, done func(backend.SmartShelf, error)) func(error) {
+	if done == nil {
+		return nil
+	}
+	return func(err error) {
+		if err != nil {
+			done(backend.SmartShelf{}, err)
+			return
+		}
+		done(shelves.CloneShelf(*saved), nil)
+	}
 }
 
 func cloneShelves(list []backend.SmartShelf) []backend.SmartShelf {

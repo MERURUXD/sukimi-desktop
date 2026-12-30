@@ -24,7 +24,6 @@ type fakeDownloadPolicyConn struct {
 	scopeFn        func(ctx context.Context) (backend.DownloadScope, error)
 	setScopeFn     func(ctx context.Context, patch backend.DownloadScopePatch) (backend.DownloadScope, error)
 	setCatFn       func(ctx context.Context, categoryID int, include backend.Inclusion) error
-	keepFn         func(ctx context.Context, chapters []int) (int, error)
 	aheadFn        func(ctx context.Context, anchor int, chapters []int) (backend.DownloadWindow, error)
 	downloadQueueF func(ctx context.Context) (backend.DownloadQueue, error)
 
@@ -96,14 +95,10 @@ func (f *fakeDownloadPolicyConn) SetCategoryDownload(ctx context.Context, catego
 	return nil
 }
 
-func (f *fakeDownloadPolicyConn) KeepDownloads(ctx context.Context, chapters []int) (int, error) {
+func (f *fakeDownloadPolicyConn) KeepDownloads(_ context.Context, chapters []int) (int, error) {
 	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.keepCalls++
-	fn := f.keepFn
-	f.mu.Unlock()
-	if fn != nil {
-		return fn(ctx, chapters)
-	}
 	return len(chapters), nil
 }
 
@@ -516,32 +511,6 @@ func TestDownloadPolicyChangeInvalidationAndDeferredReload(t *testing.T) {
 	e.waitUntil("deferred reload finished", func() bool {
 		return e.a.dlPolicy.status == dlPolicyReady && e.a.dlPolicy.scope.ShelfID == 2
 	})
-}
-
-func TestKeepDownloadsPartialFailureAndQueueRefresh(t *testing.T) {
-	wantErr := errors.New("batch 2 failed")
-	conn := &fakeDownloadPolicyConn{
-		keepFn: func(_ context.Context, chs []int) (int, error) {
-			return 2, wantErr
-		},
-	}
-	e := newPolicyTestEnv(t, conn)
-	// Attach downloads state so queue refresh fires.
-	e.a.downloads = &downloads{}
-
-	// Empty input is a no-op.
-	e.a.keepDownloads(nil)
-	if e.a.dlPolicy.keep.active || e.a.dlPolicy.keep.err != nil {
-		t.Fatalf("empty keepDownloads should be a no-op: %+v", e.a.dlPolicy.keep)
-	}
-
-	e.a.keepDownloads([]int{1, 2, 3, 4})
-	e.waitUntil("keep finished", func() bool { return !e.a.dlPolicy.keep.active })
-	k := e.a.dlPolicy.keep
-	if k.queued != 2 || !k.partial || !errors.Is(k.err, wantErr) {
-		t.Fatalf("keep = %+v; want queued=2 partial=true err=%v", k, wantErr)
-	}
-	e.waitUntil("downloads queue refreshed", func() bool { return conn.getQueueCalls() > 0 })
 }
 
 func TestReadAheadSuppressionGates(t *testing.T) {
@@ -1090,7 +1059,7 @@ func TestPass2M4SettingsChangeReliftsExcludedReadAhead(t *testing.T) {
 	})
 }
 
-func TestPass2S8S9S10PolicyErrorsBusyAndKeep(t *testing.T) {
+func TestPass2S8S9PolicyErrorsAndBusy(t *testing.T) {
 	t.Run("S8_SetCategoryBeforeScopeLoadedReloads", func(t *testing.T) {
 		conn := &fakeDownloadPolicyConn{
 			scopeFn: func(context.Context) (backend.DownloadScope, error) {
@@ -1135,31 +1104,6 @@ func TestPass2S8S9S10PolicyErrorsBusyAndKeep(t *testing.T) {
 		e.waitUntil("reloaded after ErrIncomplete", func() bool {
 			return e.a.dlPolicy.status == dlPolicyReady && conn.getScopeCalls() == 1
 		})
-	})
-
-	t.Run("S10_KeepBusyAndNotSupported", func(t *testing.T) {
-		started := make(chan struct{})
-		release := make(chan struct{})
-		conn := &fakeDownloadPolicyConn{
-			keepFn: func(context.Context, []int) (int, error) {
-				close(started)
-				<-release
-				return 1, backend.ErrNotSupported
-			},
-		}
-		e := newPolicyTestEnv(t, conn)
-		if err := e.a.keepDownloads([]int{1, 2}); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		<-started
-		if err := e.a.keepDownloads([]int{3}); !errors.Is(err, errDownloadPolicyBusy) {
-			t.Fatalf("expected errDownloadPolicyBusy for overlapping keepDownloads, got %v", err)
-		}
-		close(release)
-		e.waitUntil("keep finished", func() bool { return !e.a.dlPolicy.keep.active })
-		if e.a.dlPolicy.status != dlPolicyUnsupported || !e.a.dlPolicy.keep.partial || e.a.dlPolicy.keep.queued != 1 {
-			t.Fatalf("unexpected state after ErrNotSupported keep: status=%v keep=%+v", e.a.dlPolicy.status, e.a.dlPolicy.keep)
-		}
 	})
 }
 

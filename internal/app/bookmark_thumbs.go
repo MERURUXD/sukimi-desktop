@@ -445,7 +445,6 @@ func (a *app) ensureBookmarkOriginalSaved(d *detail, chID, page int) {
 	if ctx == nil {
 		return
 	}
-	gen := a.gen
 	maxW := a.bmThumbMaxW()
 	c := a.ensureBookmarkThumbs()
 	c.seq++
@@ -533,7 +532,7 @@ func (a *app) ensureBookmarkOriginalSaved(d *detail, chID, page int) {
 			}
 		}
 		return func() {
-			if gen != a.gen || a.bmThumbs != c {
+			if a.bmThumbs != c {
 				return
 			}
 			if len(fetchedPages) > 0 {
@@ -594,7 +593,6 @@ func (a *app) deleteBookmarkMediaForPages(mangaID, chID int, pages ...int) {
 	mates, _ := a.bookmarkMateStore()
 	st, _ := a.bookmarkMediaStore()
 	if st != nil {
-		a.cancelBookmarkOriginalSaves(keys...)
 		dir := st.Dir()
 		if a.bmPendingDeletes == nil {
 			a.bmPendingDeletes = map[bmPendingDeleteKey]chan struct{}{}
@@ -612,7 +610,6 @@ func (a *app) deleteBookmarkMediaForPages(mangaID, chID int, pages ...int) {
 			}
 			a.bmPendingDeletes[pk] = done
 		}
-		gen := a.gen
 		a.bmMediaWork.Add(1)
 		a.later(func() func() {
 			defer a.bmMediaWork.Done()
@@ -632,9 +629,6 @@ func (a *app) deleteBookmarkMediaForPages(mangaID, chID int, pages ...int) {
 							delete(a.bmPendingDeletes, pk)
 						}
 					}
-				}
-				if gen != a.gen {
-					return
 				}
 				touch()
 			}
@@ -763,7 +757,6 @@ func (a *app) pumpBookmarkThumbs() {
 		if maxW <= 0 {
 			maxW = a.bmThumbMaxW()
 		}
-		gen := a.gen
 
 		a.bmMediaWork.Add(1)
 		a.later(func() func() {
@@ -832,7 +825,7 @@ func (a *app) pumpBookmarkThumbs() {
 			}
 			canceled := reqCtx.Err() != nil
 			return func() {
-				if gen != a.gen || a.bmThumbs != c {
+				if a.bmThumbs != c {
 					return
 				}
 				if c.inFlight > 0 {

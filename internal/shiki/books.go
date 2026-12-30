@@ -119,14 +119,9 @@ func mangaOf(sum api.MangaSummary, names map[int64]string) backend.Manga {
 	return m
 }
 
-// sourceNames fills in display names for entries that carry only a source ID.
+// sourceNamesOn fills in display names for entries that carry only a source ID.
 // If a non-auth lookup fails while the request and session are still active, use the last known names or leave the names empty.
 // Missing display names alone should not fail the library, Continue Reading, or download queue.
-func (s *Session) sourceNames(ctx context.Context) (map[int64]string, error) {
-	c, epoch := s.conn()
-	return s.sourceNamesOn(ctx, c, epoch)
-}
-
 func (s *Session) sourceNamesOn(ctx context.Context, c *client.Client, epoch int) (map[int64]string, error) {
 	sources, err := callOn(s, c, epoch, func(c *client.Client) ([]api.Source, error) { return c.Sources(ctx) })
 	if err != nil {

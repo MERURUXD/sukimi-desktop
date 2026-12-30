@@ -51,7 +51,8 @@ func run(fn func()) {
 	}
 }
 
-// Quit state machine: wait for migrations and background writes, with quitWait bounding the ordinary write wait.
+// quitState moves one way: quitRunning, then quitFlushing while work is still
+// pending, then quitDone. readyToQuit starts it and settleQuit advances it.
 type quitState int
 
 const (
@@ -103,47 +104,52 @@ func (a *app) readyToQuit() bool {
 	a.mbClosed()
 	run(a.shell.hide)
 	run(a.shell.hideMenuBar)
-	if !a.quitPending() {
-		// Pending disk-cache work finished while entering quitFlushing before quitWaiting became visible.
-		if a.post != nil {
-			a.post(a.finishImageCacheQuit)
-		} else {
-			a.finishImageCacheQuit()
-		}
-		return false
-	}
-	// Do not time out an active migration, including offline folder moves and background cleanup. Interrupting it costs more than waiting, and completion resumes shutdown.
-	if !a.migrationActive() && !a.offlineMoving && !a.offlineCleaning {
-		a.scheduleQuitDeadline()
+	// Work may have finished between the first check and quitWaiting, with nothing left to report it.
+	// Settle after returning: this call has already refused the quit.
+	if a.post != nil {
+		a.post(a.settleQuit)
+	} else {
+		a.settleQuit()
 	}
 	return false
 }
 
-func (a *app) scheduleQuitDeadline() {
-	time.AfterFunc(quitWait, func() { a.post(a.finishQuit) })
+// quitBlocked reports work that quitting waits for without a time limit.
+// Interrupting a migration, an offline folder move or a cache deletion costs more
+// than waiting, and an update install may be waiting on a keychain prompt.
+func (a *app) quitBlocked() bool {
+	return a.migrationActive() || a.offlineMoving || a.offlineCleaning || a.cacheJobsActive() || a.updateBusy()
 }
 
-func (a *app) finishMigrationQuit() {
-	if a.quitting != quitFlushing {
-		return
-	}
-	if a.quitPending() {
-		a.scheduleQuitDeadline()
-		return
-	}
-	a.finishQuit()
+// quitPending reports whether quitting now would interrupt or lose any work.
+func (a *app) quitPending() bool {
+	return a.quitBlocked() || a.writesPending() || a.trackingPending() || a.libraryWriting || a.workWrites > 0 ||
+		a.metaWrites.busy() || a.tagBusy || len(a.tagQueue) > 0 || a.marks.personal.writing > 0 || a.shelfWrites.unsent() ||
+		a.widgetsPending() || a.reading.sending || a.pageCache.activeWork()
 }
 
-func (a *app) finishImageCacheQuit() {
-	if a.quitting == quitFlushing && !a.quitPending() {
+// settleQuit advances a waiting quit. Call it on the UI thread whenever work
+// counted by quitPending ends; it does nothing unless the app is quitting.
+// Ordinary writes get quitWait once nothing in quitBlocked is left.
+func (a *app) settleQuit() {
+	switch {
+	case a.quitting != quitFlushing || a.quitBlocked():
+	case !a.quitPending():
 		a.finishQuit()
+	case !a.quitDeadline:
+		a.quitDeadline = true
+		time.AfterFunc(quitWait, func() {
+			a.post(func() {
+				a.quitDeadline = false
+				a.finishQuit()
+			})
+		})
 	}
 }
 
+// finishQuit ends the app even if ordinary writes are still pending.
 func (a *app) finishQuit() {
-	// Cache removal also has no timeout; cacheJob resumes shutdown on completion.
-	// An update install also has no timeout: its signing step may wait on a keychain prompt, and its completion resumes shutdown.
-	if a.quitting != quitFlushing || a.migrationActive() || a.offlineMoving || a.offlineCleaning || a.cacheJobsActive() || a.updateBusy() {
+	if a.quitting != quitFlushing || a.quitBlocked() {
 		return
 	}
 	a.quitting = quitDone

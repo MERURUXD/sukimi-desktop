@@ -206,9 +206,7 @@ func (a *app) progress() *progress.Syncer {
 				if a.syncer != nil {
 					a.syncer.Flush()
 				}
-				if !a.quitPending() {
-					a.finishQuit()
-				}
+				a.settleQuit()
 			}
 		},
 	}
@@ -396,9 +394,7 @@ func (a *app) resendProgress(again bool) {
 				sync.Set(w)
 			}
 			sync.Flush()
-			if a.quitting == quitFlushing && !a.quitPending() {
-				a.finishQuit()
-			}
+			a.settleQuit()
 		}
 	})
 }
@@ -415,9 +411,7 @@ func (a *app) resumeDeferredResend() {
 		return
 	}
 	a.resendProgress(again)
-	if a.quitting == quitFlushing && !a.quitPending() {
-		a.finishQuit()
-	}
+	a.settleQuit()
 }
 
 type progressManga struct {
@@ -773,7 +767,7 @@ func (a *app) markChapterIDsWithSame(ids, same []int, read bool, failed func(err
 		a.unsaved.forget(same) // Already unread locally: drop failed in-memory writes so resend will not overwrite it later.
 	}
 	appliedSnap := replays.snapshotApplied(same)
-	s, ctx, gen, turn := a.conn, a.sessionCtx, a.gen, a.progressLock()
+	s, ctx, turn := a.conn, a.sessionCtx, a.progressLock()
 	ids, same = slices.Clone(ids), slices.Clone(same)
 	a.later(func() func() {
 		var unread []backend.Unread
@@ -808,9 +802,6 @@ func (a *app) markChapterIDsWithSame(ids, same []int, read bool, failed func(err
 			turn.release()
 		}
 		return func() {
-			if gen != a.gen {
-				return
-			}
 			a.endLibraryWrite()
 			if err != nil {
 				if failed != nil {

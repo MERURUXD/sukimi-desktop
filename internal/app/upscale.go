@@ -261,7 +261,7 @@ func (a *app) cacheJob() func(then func()) {
 			if then != nil {
 				then()
 			}
-			a.finishMigrationQuit()
+			a.settleQuit()
 		})
 	}
 }

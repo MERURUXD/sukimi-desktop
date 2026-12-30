@@ -321,9 +321,7 @@ func (a *app) readingSent(e readingEntry, err error) {
 			fn(len(st.outbox) == 0)
 		}
 	}
-	if a.quitting == quitFlushing && !a.quitPending() {
-		a.finishQuit()
-	}
+	a.settleQuit()
 }
 
 // resetReading finishes the active visit while the old account and offline store are still selected.

@@ -131,7 +131,7 @@ func (a *app) loadStats(p *homePage) {
 			cursor = page.Next
 		}
 		return func() {
-			defer a.finishTrackingQuit() // On quit, wait for the fetch used to prepare the Reading Statistics widget.
+			defer a.settleQuit() // On quit, wait for the fetch used to prepare the Reading Statistics widget.
 			if seq != st.seq {
 				return
 			}
@@ -438,14 +438,6 @@ func (a *app) statsRoomOf(p *homePage, w float32) statsRoom {
 		return statsRoom{w, e[0], e[1]}
 	}
 	return statsRoom{w, w, w}
-}
-
-func (x statsRoom) mix(f func(w float32) float32) float32 {
-	to, other := f(x.to), f(x.other)
-	if x.to == x.other {
-		return to
-	}
-	return lerp(to, other, clamp01((x.w-x.to)/(x.other-x.to)))
 }
 
 func (a *app) statsView(p *homePage, room statsRoom) {

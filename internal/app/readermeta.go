@@ -136,16 +136,13 @@ func (a *app) sendLayout(id int) {
 	for _, k := range slices.Sorted(maps.Keys(sent)) {
 		metas = append(metas, backend.MetaEntry{Key: k, Value: sent[k]})
 	}
-	s, ctx, gen := a.conn, a.sessionCtx, a.gen
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		err := s.SetMangaMeta(ctx, id, metas)
 		if errors.Is(err, backend.ErrMetaUnconfirmed) {
 			err = catalogError(locales.Messages.ReaderServerUnconfirmed)
 		}
 		return func() {
-			if gen != a.gen {
-				return // Ignore writes completed for a previous session.
-			}
 			delete(w.flying, id)
 			if err == nil {
 				w.acks++
@@ -166,9 +163,7 @@ func (a *app) sendLayout(id int) {
 				}
 			}
 			a.sendLayout(id)
-			if a.quitting == quitFlushing {
-				a.finishTrackingQuit()
-			}
+			a.settleQuit()
 		}
 	})
 }

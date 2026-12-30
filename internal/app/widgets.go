@@ -270,7 +270,7 @@ func (a *app) writeWidget(kind widgetsnap.Kind, covers []widgetCover, fill func(
 		}
 		a.post(func() {
 			a.widgetWrites--
-			a.finishTrackingQuit()
+			a.settleQuit()
 		})
 	}()
 }

@@ -86,7 +86,7 @@ func (a *app) writeRandomWidget() {
 				a.writeRandom(writes, in)
 			}
 			a.widgetWrites--
-			a.finishTrackingQuit()
+			a.settleQuit()
 		})
 	}()
 }

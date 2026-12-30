@@ -1801,8 +1801,7 @@ func TestDetailBookmarkThumbsAutoSaveBackfillAndDelete(t *testing.T) {
 	h.a.togglePageBookmark(d, chID, 1)
 	keyAdded := bookmarkmedia.Key{MangaID: d.m.id, ChapterID: chID, Page: 1}
 	h.until("bookmark original auto-saved from reader memory", func() bool {
-		_, hasFile, ok := h.a.lookupBookmarkOriginal(keyAdded)
-		return ok && hasFile
+		return storedBookmarkOriginal(h.a, keyAdded)
 	})
 	if got := fetchCalls.Load(); got != 0 {
 		t.Fatalf("expected 0 extra server Fetch calls when reader holds page.data, got %d", got)
@@ -1812,8 +1811,7 @@ func TestDetailBookmarkThumbsAutoSaveBackfillAndDelete(t *testing.T) {
 	// 2. Removing that bookmark synchronously deletes the stored original and evicts the memory thumbnail.
 	h.a.togglePageBookmark(d, chID, 1)
 	h.until("bookmark removed and media deleted", func() bool {
-		_, hasFile, ok := h.a.lookupBookmarkOriginal(keyAdded)
-		return !ok && !hasFile
+		return !storedBookmarkOriginal(h.a, keyAdded)
 	})
 	if h.a.bmThumbs != nil && h.a.bmThumbs.entries[keyAdded] != nil {
 		t.Fatalf("expected thumbnail evicted after unbookmarking")
@@ -1825,9 +1823,8 @@ func TestDetailBookmarkThumbsAutoSaveBackfillAndDelete(t *testing.T) {
 	bumpEpoch()
 	h.settle()
 	h.until("existing bookmark backfilled to bookmarkmedia and decoded", func() bool {
-		_, hasFile, ok := h.a.lookupBookmarkOriginal(keyOld)
 		c := h.a.bmThumbs
-		return ok && hasFile && c != nil && c.entries[keyOld] != nil && c.entries[keyOld].bmp != nil
+		return storedBookmarkOriginal(h.a, keyOld) && c != nil && c.entries[keyOld] != nil && c.entries[keyOld].bmp != nil
 	})
 	if fetchCalls.Load() == 0 {
 		t.Fatalf("expected server Fetch for pre-existing bookmark without local copy")

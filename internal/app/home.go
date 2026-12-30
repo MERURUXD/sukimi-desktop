@@ -130,7 +130,7 @@ func (a *app) loadHome(p *homePage) {
 				return
 			}
 			p.loading = false
-			defer a.finishTrackingQuit() // Quit can wait for this fetch because widgets use its result.
+			defer a.settleQuit() // Quit can wait for this fetch because widgets use its result.
 			if err != nil {
 				p.err = detailOf(err)
 				return

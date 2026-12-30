@@ -509,13 +509,14 @@ func (s *trackingProbeStats) recordEnter() {
 	}
 }
 
+// recordLeave counts the outcome first: tests read canceled once inFlight drops.
 func (s *trackingProbeStats) recordLeave(canceled bool) {
-	s.inFlight.Add(-1)
 	if canceled {
 		s.canceled.Add(1)
 	} else {
 		s.completed.Add(1)
 	}
+	s.inFlight.Add(-1)
 }
 
 type trackingProbeConn struct {

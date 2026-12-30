@@ -267,7 +267,7 @@ func (a *app) loadWeek(p *homePage) {
 			cursor = page.Next
 		}
 		return func() {
-			defer a.finishTrackingQuit() // On quit, wait for the fetch used to prepare the Updates widget.
+			defer a.settleQuit() // On quit, wait for the fetch used to prepare the Updates widget.
 			if gen != p.gen || seq != w.seq {
 				return
 			}

@@ -283,7 +283,7 @@ func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
 			if result.err != nil {
 				m.phase, m.message = migrationFailed, func(msg locales.Messages) string { return errorDetail(msg, result.err) }
 			}
-			a.finishMigrationQuit()
+			a.settleQuit()
 		}
 	})
 }
@@ -349,7 +349,7 @@ func (a *app) refreshMigration(m *migrationState) {
 			if len(result.readIDs()) > 0 {
 				m.warnings = append(m.warnings, locales.Messages.MigrationStatusReloaded)
 			}
-			a.finishMigrationQuit()
+			a.settleQuit()
 		}
 	})
 }
