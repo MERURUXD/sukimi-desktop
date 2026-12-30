@@ -12083,6 +12083,18 @@ func (msgs Messages) LibrarySortRead() string {
 	return Catalog.Format(msgs.locale, "librarySortRead", nil)
 }
 
+// LibrarySortSummary says "{sort}，{direction}"
+// in the language the app shows.
+func LibrarySortSummary(sort string, direction string) string {
+	return Catalog.Say("librarySortSummary", map[string]any{"sort": sort, "direction": direction})
+}
+
+// LibrarySortSummary says "{sort}，{direction}"
+// in the language of msgs.
+func (msgs Messages) LibrarySortSummary(sort string, direction string) string {
+	return Catalog.Format(msgs.locale, "librarySortSummary", map[string]any{"sort": sort, "direction": direction})
+}
+
 // LibrarySortTitle says "书名"
 // in the language the app shows.
 func LibrarySortTitle() string {

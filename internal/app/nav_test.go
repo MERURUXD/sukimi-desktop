@@ -195,7 +195,7 @@ func TestLibraryIslandMidFlightInterrupt(t *testing.T) {
 	if _, ok := h.tt.Find(zh.CommonBackToTop()); ok {
 		t.Fatal("Floating bar remained after interrupting the animation and returning to the top")
 	}
-	h.click(zh.LibrarySort())
+	h.click(h.a.librarySortAria(zh))
 	h.until("sort menu", func() bool { return h.tt.HasText(zh.LibrarySortTitle()) })
 }
 
@@ -209,7 +209,7 @@ func TestLibraryIslandSwitchesCategoryAndOpensFilter(t *testing.T) {
 	h.tt.Wheel(ui.Point{X: 700, Y: 400}, 0, 500, false, 0)
 	h.tt.Advance(time.Second)
 	h.until("sticky header", h.a.shelfStuck)
-	h.click(zh.ShelfTabs())
+	h.click(zh.SettingsPickerAria(zh.ShelfTabs(), h.a.libraryName(zh)))
 	following := "在追"
 	h.until("category menu", func() bool { return h.tt.HasText(following) })
 	h.click(following)

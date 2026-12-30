@@ -95,7 +95,7 @@ func TestGlassButtonStaysStill(t *testing.T) {
 func TestMenuHoldsItsGlassButtonStill(t *testing.T) {
 	h := shelfHarness(t)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
-	n, ok := h.tt.AccessNamed(zh.LibrarySort())
+	n, ok := h.tt.AccessNamed(h.a.librarySortAria(zh))
 	if !ok {
 		t.Fatal("missing the sort button")
 	}

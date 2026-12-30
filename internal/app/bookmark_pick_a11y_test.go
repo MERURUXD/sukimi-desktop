@@ -344,11 +344,12 @@ func TestBookmarkPickA11yFocusRestore(t *testing.T) {
 		if !ok {
 			t.Fatalf("expected fallback focus on header control when pickBtn is disabled, got <none>")
 		}
-		if !b.tt.Focused(zh.GalleryArrange()) {
-			t.Errorf("expected fallback focus on %q, got %+v", zh.GalleryArrange(), got)
+		wantArrange := zh.SettingsPickerAria(zh.GalleryArrange(), zh.GalleryByTime())
+		if !b.tt.Focused(wantArrange) {
+			t.Errorf("expected fallback focus on %q, got %+v", wantArrange, got)
 		}
 		if !h.marks.arrangeBtn.FocusVisible() {
-			t.Errorf("expected FocusVisible on fallback header control %q", zh.GalleryArrange())
+			t.Errorf("expected FocusVisible on fallback header control %q", wantArrange)
 		}
 	})
 }

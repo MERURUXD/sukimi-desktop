@@ -203,9 +203,10 @@ func TestBrowseMenusCoverButtons(t *testing.T) {
 	h.tt.Resize(testerW, 320)
 	h.settle()
 	h.tt.Wheel(ui.Point{X: 600, Y: 200}, 0, 4000, false, 0)
-	h.until("browse island", func() bool { return h.hasNamed(zh.BrowseContent()) })
+	browseTab := zh.SettingsPickerAria(zh.BrowseContent(), zh.BrowseSourcesTab())
+	h.until("browse island", func() bool { return h.hasNamed(browseTab) })
 	h.settle()
-	h.requireOpensOver(zh.BrowseContent(), zh.BrowseContent(), "browse-island-tab")
+	h.requireOpensOver(browseTab, zh.BrowseContent(), "browse-island-tab")
 	h.requireOpensOver(all, zh.BrowseChooseLanguage(), "browse-island-language")
 }
 
@@ -215,7 +216,8 @@ func TestSourceIslandMenuCoversButton(t *testing.T) {
 	h.tt.Resize(testerW, 420)
 	h.settle()
 	h.tt.Wheel(ui.Point{X: 600, Y: 300}, 0, 4000, false, 0)
-	h.until("source island", func() bool { return h.hasNamed(zh.BrowseSourceList()) })
+	sourceTab := zh.SettingsPickerAria(zh.BrowseSourceList(), h.a.browse.open.tabs(zh)[0])
+	h.until("source island", func() bool { return h.hasNamed(sourceTab) })
 	h.settle()
-	h.requireOpensOver(zh.BrowseSourceList(), zh.BrowseSourceList(), "source-island-tab")
+	h.requireOpensOver(sourceTab, zh.BrowseSourceList(), "source-island-tab")
 }

@@ -466,7 +466,7 @@ func TestLibraryIslandLongShelfNameBounded(t *testing.T) {
 			}
 		}
 		if expectSwitch {
-			sw, ok := findInIsland(zh.ShelfTabs())
+			sw, ok := findInIsland(zh.SettingsPickerAria(zh.ShelfTabs(), h.a.libraryName(zh)))
 			if !ok {
 				t.Fatalf("%s: shelf switcher not found in floating island", scene)
 			}
@@ -483,7 +483,7 @@ func TestLibraryIslandLongShelfNameBounded(t *testing.T) {
 	checkIsland("860x720 folded", 860, true)
 
 	// Open the shelf switcher menu directly from the floating island and verify panel width and trailing hint.
-	sw, ok := findInIsland(zh.ShelfTabs())
+	sw, ok := findInIsland(zh.SettingsPickerAria(zh.ShelfTabs(), h.a.libraryName(zh)))
 	if !ok {
 		t.Fatal("shelf switcher not found in floating island")
 	}
@@ -530,7 +530,7 @@ func TestLibraryIslandLongShelfNameBounded(t *testing.T) {
 	act(func() { h.a.selectShelf(shelfKey{kind: shelfCategory, id: 2}) })()
 	h.tt.Advance(time.Second)
 	scrollDown()
-	if shortSw, ok := findInIsland(zh.ShelfTabs()); !ok || shortSw.W >= islandChoiceMaxW {
+	if shortSw, ok := findInIsland(zh.SettingsPickerAria(zh.ShelfTabs(), h.a.libraryName(zh))); !ok || shortSw.W >= islandChoiceMaxW {
 		t.Errorf("short shelf switcher width = %.1f (ok=%v), want < %.1f", shortSw.W, ok, float32(islandChoiceMaxW))
 	}
 }

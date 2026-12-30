@@ -428,7 +428,8 @@ func (a *app) bookmarkArrange(h *history) {
 	var hov bool
 	hovSig := ui.NewSignal(false)
 	label := live(func() string { return bookmarkArrangeLabel(m, h) })
-	b := ui.ButtonBase().Key("bookmark-arrange").Label(m.GalleryArrange()).Tooltip(m.GalleryArrange()).Style(
+	aria := live(func() string { return m.SettingsPickerAria(m.GalleryArrange(), label()) })
+	b := ui.ButtonBase().Key("bookmark-arrange").Label(aria).Tooltip(aria).Style(
 		style.Height(ctrlH), style.NoShrink(true), style.Padding(0, 10, 0, 14), style.Gap(6), style.Radius(ctrlR), style.Align(style.Center),
 	)
 	b.Ref(&h.marks.arrangeBtn)

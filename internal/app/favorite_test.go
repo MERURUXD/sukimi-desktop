@@ -202,7 +202,7 @@ func TestFavoriteBadgeAndFirstSwitch(t *testing.T) {
 	if _, ok := h.tt.Find(zh.LibraryFavoriteBadge()); !ok {
 		t.Fatalf("Missing favorite star on the cover; UI text: %q", h.tt.Texts())
 	}
-	h.click(zh.LibrarySort())
+	h.click(h.a.librarySortAria(zh))
 	h.tt.Advance(time.Second)
 	h.click(zh.LibraryFavoriteFirst())
 	h.until("favorite no longer pinned", func() bool { return visibleIDs(h)[0] != 3 })
