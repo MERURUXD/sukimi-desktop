@@ -27,30 +27,14 @@ type Edges struct {
 }
 
 type edgeStrip struct {
-	h       int
-	inkCut  float64
-	fineCut float64
-	luma0   []uint8   // Outermost 1px column at the edge.
-	luma1   []uint8   // Second 1px column inward from the edge.
-	bLuma0  []float32 // Outermost 4x4 block column luminance.
-	bLuma1  []float32 // Second 4x4 block column luminance.
-	bR0     []float32 // Outermost 4x4 block column RGB for color continuity.
-	bG0     []float32
-	bB0     []float32
-}
-
-func (s edgeStrip) inkThreshold() float64 {
-	if s.inkCut > 0 {
-		return s.inkCut
-	}
-	return inkCutoff
-}
-
-func (s edgeStrip) fineThreshold() float64 {
-	if s.fineCut > 0 {
-		return s.fineCut
-	}
-	return fineCutoff
+	h      int
+	luma0  []uint8   // Outermost 1px column at the edge.
+	luma1  []uint8   // Second 1px column inward from the edge.
+	bLuma0 []float32 // Outermost 4x4 block column luminance.
+	bLuma1 []float32 // Second 4x4 block column luminance.
+	bR0    []float32 // Outermost 4x4 block column RGB for color continuity.
+	bG0    []float32
+	bB0    []float32
 }
 
 // Result reports the seam continuity comparison between two adjacent pages in reading order.
@@ -77,87 +61,26 @@ func Extract(img image.Image) *Edges {
 	if w < stripWidth*2 || h < blockSize*16 {
 		return nil
 	}
-	paper := estimatePaperLuma(img)
-	inkCut := min(inkCutoff, paper-13.0)
-	fineCut := min(fineCutoff, paper-15.0)
 	return &Edges{
 		W:     w,
 		H:     h,
-		Left:  extractStrip(img, b, true, inkCut, fineCut),
-		Right: extractStrip(img, b, false, inkCut, fineCut),
+		Left:  extractStrip(img, b, true),
+		Right: extractStrip(img, b, false),
 	}
 }
 
-// estimatePaperLuma detects the page's bright paper background luminance (e.g. #EBEBEB off-white scans)
-// so toned paper margins are not mistaken for continuous ink.
-func estimatePaperLuma(img image.Image) float64 {
-	b := img.Bounds()
-	w, h := b.Dx(), b.Dy()
-	stepX := max(1, w/64)
-	stepY := max(1, h/64)
-	at := func(x, y int) float64 {
-		rv, gv, bv, _ := img.At(x, y).RGBA()
-		return (0.299*float64(rv) + 0.587*float64(gv) + 0.114*float64(bv)) / 257.0
-	}
-	if fast, ok := img.(image.RGBA64Image); ok {
-		at = func(x, y int) float64 {
-			c := fast.RGBA64At(x, y)
-			return (0.299*float64(c.R) + 0.587*float64(c.G) + 0.114*float64(c.B)) / 257.0
-		}
-	}
-	var hist [256]int
-	total := 0
-	for y := b.Min.Y; y < b.Max.Y; y += stepY {
-		for x := b.Min.X; x < b.Max.X; x += stepX {
-			hist[clampU8(at(x, y))]++
-			total++
-		}
-	}
-	if total == 0 {
-		return 255.0
-	}
-	cum, p95 := 0, 255
-	for v := range 256 {
-		cum += hist[v]
-		if cum >= total*95/100 {
-			p95 = v
-			break
-		}
-	}
-	if p95 < 200 {
-		return 255.0
-	}
-	modeV, modeC := p95, -1
-	for v := max(200, p95-8); v <= min(255, p95+8); v++ {
-		if hist[v] > modeC {
-			modeC = hist[v]
-			modeV = v
-		}
-	}
-	peak := 0
-	for v := max(0, modeV-3); v <= min(255, modeV+3); v++ {
-		peak += hist[v]
-	}
-	if peak >= total/20 {
-		return float64(modeV)
-	}
-	return 255.0
-}
-
-func extractStrip(img image.Image, b image.Rectangle, isLeft bool, inkCut, fineCut float64) edgeStrip {
+func extractStrip(img image.Image, b image.Rectangle, isLeft bool) edgeStrip {
 	h := b.Dy()
 	bh := h / blockSize
 	s := edgeStrip{
-		h:       h,
-		inkCut:  inkCut,
-		fineCut: fineCut,
-		luma0:   make([]uint8, h),
-		luma1:   make([]uint8, h),
-		bLuma0:  make([]float32, bh),
-		bLuma1:  make([]float32, bh),
-		bR0:     make([]float32, bh),
-		bG0:     make([]float32, bh),
-		bB0:     make([]float32, bh),
+		h:      h,
+		luma0:  make([]uint8, h),
+		luma1:  make([]uint8, h),
+		bLuma0: make([]float32, bh),
+		bLuma1: make([]float32, bh),
+		bR0:    make([]float32, bh),
+		bG0:    make([]float32, bh),
+		bB0:    make([]float32, bh),
 	}
 
 	at := func(x, y int) (r, g, bl float64) {
@@ -286,19 +209,6 @@ type stripMetric struct {
 }
 
 func measureStrips(a, b edgeStrip) stripMetric {
-	aInkCut, bInkCut := a.inkThreshold(), b.inkThreshold()
-	aFineCut, bFineCut := a.fineThreshold(), b.fineThreshold()
-	m := measureStripsWithCutoffs(a, b, aInkCut, bInkCut, aFineCut, bFineCut)
-	if m.inkFrac == 0 && (aInkCut < inkCutoff || bInkCut < inkCutoff) {
-		// If adaptive paper thresholds excluded the entire seam (e.g. a light full-bleed
-		// spread with no exposed paper), fall back to the default thresholds; flat margins
-		// are still rejected by the texture variance guard.
-		m = measureStripsWithCutoffs(a, b, inkCutoff, inkCutoff, fineCutoff, fineCutoff)
-	}
-	return m
-}
-
-func measureStripsWithCutoffs(a, b edgeStrip, aInkCut, bInkCut, aFineCut, bFineCut float64) stripMetric {
 	var m stripMetric
 	bh := min(len(a.bLuma0), len(b.bLuma0))
 	if bh < 16 {
@@ -318,14 +228,14 @@ func measureStripsWithCutoffs(a, b edgeStrip, aInkCut, bInkCut, aFineCut, bFineC
 		for y := 2; y < bh-2; y++ {
 			y2 := y + dy
 			al, bl := float64(a.bLuma0[y]), float64(b.bLuma0[y2])
-			aInk := al < aInkCut || float64(a.bLuma1[y]) < aInkCut
-			bInk := bl < bInkCut || float64(b.bLuma1[y2]) < bInkCut
+			aInk := al < inkCutoff || float64(a.bLuma1[y]) < inkCutoff
+			bInk := bl < inkCutoff || float64(b.bLuma1[y2]) < inkCutoff
 			if !aInk && !bInk {
 				continue
 			}
 			active++
-			bNear := bInk || float64(b.bLuma0[y2-1]) < bInkCut || float64(b.bLuma0[y2+1]) < bInkCut
-			aNear := aInk || float64(a.bLuma0[y-1]) < aInkCut || float64(a.bLuma0[y+1]) < aInkCut
+			bNear := bInk || float64(b.bLuma0[y2-1]) < inkCutoff || float64(b.bLuma0[y2+1]) < inkCutoff
+			aNear := aInk || float64(a.bLuma0[y-1]) < inkCutoff || float64(a.bLuma0[y+1]) < inkCutoff
 			if aNear && bNear {
 				both++
 				if y >= bh/10 && y < bh*9/10 {
@@ -394,11 +304,11 @@ func measureStripsWithCutoffs(a, b edgeStrip, aInkCut, bInkCut, aFineCut, bFineC
 		for y := 4; y < h-4; y += 2 {
 			y2 := y + fdy
 			al, bl := float64(a.luma0[y]), float64(b.luma0[y2])
-			if al < aFineCut || bl < bFineCut {
+			if al < fineCutoff || bl < fineCutoff {
 				fs += math.Abs(al - bl)
 				fi += 0.5 * (math.Abs(al-float64(a.luma1[y])) + math.Abs(bl-float64(b.luma1[y2])))
 				fc++
-				if edgeInkNear(a, y, aFineCut) && edgeInkNear(b, y2, bFineCut) {
+				if edgeInkNear(a, y) && edgeInkNear(b, y2) {
 					fBoth++
 				}
 			}
@@ -481,9 +391,9 @@ func sliceVarF32(vals []float32) float64 {
 
 // edgeInkNear checks the outermost 2px columns within ±2px vertically so binary halftone dots
 // that skip a single 1px column still count as overlapping, while ≥2px white margins do not.
-func edgeInkNear(s edgeStrip, y int, cut float64) bool {
+func edgeInkNear(s edgeStrip, y int) bool {
 	for dy := -2; dy <= 2; dy++ {
-		if float64(s.luma0[y+dy]) < cut || float64(s.luma1[y+dy]) < cut {
+		if float64(s.luma0[y+dy]) < fineCutoff || float64(s.luma1[y+dy]) < fineCutoff {
 			return true
 		}
 	}
@@ -491,31 +401,20 @@ func edgeInkNear(s edgeStrip, y int, cut float64) bool {
 }
 
 func selfSymmetry(e *Edges) float64 {
-	lCut, rCut := e.Left.fineThreshold(), e.Right.fineThreshold()
-	d, ok := selfSymmetryWithCutoffs(e, lCut, rCut)
-	if !ok && (lCut < fineCutoff || rCut < fineCutoff) {
-		// Mirror measureStrips' default-threshold fallback so light decorative borders on
-		// off-white paper do not bypass self-symmetry suppression.
-		d, _ = selfSymmetryWithCutoffs(e, fineCutoff, fineCutoff)
-	}
-	return d
-}
-
-func selfSymmetryWithCutoffs(e *Edges, lCut, rCut float64) (float64, bool) {
 	bh := min(len(e.Left.bLuma0), len(e.Right.bLuma0))
 	var diff float64
 	cnt := 0
 	for y := range bh {
 		l, r := float64(e.Left.bLuma0[y]), float64(e.Right.bLuma0[y])
-		if l < lCut || r < rCut {
+		if l < fineCutoff || r < fineCutoff {
 			diff += math.Abs(l - r)
 			cnt++
 		}
 	}
 	if cnt < 8 {
-		return 255, false
+		return 255
 	}
-	return diff / float64(cnt), true
+	return diff / float64(cnt)
 }
 
 // Join concatenates two oriented page images horizontally in reading order.

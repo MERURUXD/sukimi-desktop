@@ -531,3 +531,27 @@ func TestCompareRejectsLightDecorativeBordersOnOffWhitePaper(t *testing.T) {
 		t.Fatalf("light decorative borders on off-white paper should be rejected: %+v", res)
 	}
 }
+
+func TestCompareMatchesAsymmetricBackgroundSpread(t *testing.T) {
+	// Two halves with different bright backgrounds away from a continuous seam must still match
+	// without asymmetric ink masks lowering overlap.
+	const w, h = 240, 360
+	paint := func(x, y int) color.RGBA {
+		switch {
+		case x < 30:
+			return color.RGBA{40, 40, 40, 255}
+		case x >= 220 && x < 260:
+			u := clampU8(225.0 + 5.0*math.Sin(float64(y)/22.0))
+			return color.RGBA{u, u, u, 255}
+		case x >= 260:
+			return color.RGBA{235, 235, 235, 255}
+		default:
+			return color.RGBA{255, 255, 255, 255}
+		}
+	}
+	first, second := splitSpread(w, h, 0, paint, true)
+	res := Compare(Extract(first), Extract(second), true)
+	if !res.Match {
+		t.Fatalf("asymmetric background spread should match: %+v", res)
+	}
+}
