@@ -471,6 +471,8 @@ func TestTagRowsStatesAndInlineEsc(t *testing.T) {
 	})
 
 	// 4. Inline rename: pressing Esc clears tagManage.editing without leaving Settings.
+	// A row's actions take clicks only while it is hovered or focused. Hover it: the Retry click above does not reliably leave it so.
+	hoverRow(h, "热血")
 	h.click(zh.LibraryRenameTag("热血"))
 	h.until("rename input shown", func() bool { return h.a.tagManage.editing == "热血" })
 	h.tt.Frame()
