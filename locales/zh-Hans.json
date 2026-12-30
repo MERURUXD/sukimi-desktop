@@ -894,6 +894,16 @@
       }
     }
   },
+  "@readerPageRange": {
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "second": {
+        "type": "int"
+      }
+    }
+  },
   "@readerStitchAdjusted": {
     "placeholders": {
       "first": {
@@ -2569,6 +2579,7 @@
   "readerCopyPage": "复制此页",
   "readerOffsetFirst": "首页单独显示",
   "readerPage": "第 {page} 页",
+  "readerPageRange": "第 {first}–{second} 页",
   "readerPageCopied": "已复制此页",
   "readerPageDirection": "翻页方向",
   "readerPageFetchFailed": "第 {page} 页获取失败：{detail}",

@@ -17,6 +17,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/seam"
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -1777,5 +1778,242 @@ func TestReaderDockShowsStitchedIndicator(t *testing.T) {
 	}
 	if !strings.Contains(nSlider.Name, zh.ReaderStitchJoined()) {
 		t.Errorf("slider-mode dockCounter Name=%q should contain %q", nSlider.Name, zh.ReaderStitchJoined())
+	}
+}
+
+func TestReaderPreviewShowsStitchedSpread(t *testing.T) {
+	heavyTest(t)
+	h := newHarness(t, "NONE", nil, "")
+	h.a.cacheRoot = ""
+	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 1, 6
+	h.a.cfg.Reading = "rtl"
+	h.a.cfg.ReaderDouble = true
+	h.a.cfg.ReaderOffset = "on"
+	h.a.cfg.ReaderStitch = true
+
+	const halfW, pageH = 160, 240
+	s1, s2 := syntheticSplitSpreadPNG(t, halfW, pageH, 0, 0, true)
+	h.fake.PageImage = func(_, n int) []byte {
+		switch n {
+		case 2:
+			return s1
+		case 3:
+			return s2
+		default:
+			return syntheticDistinctPagePNG(t, halfW, pageH, n+1)
+		}
+	}
+
+	h.connect()
+	h.openReader("虚构作品 1", "第 1 话")
+	r := h.a.reader
+	h.until("seam detected and window loaded", func() bool {
+		r = h.a.reader
+		if h.a.screen != screenReader || r == nil || len(r.pages) != 6 || !r.stitchedAt(2) {
+			return false
+		}
+		for i := range r.pages {
+			if r.pages[i].data == nil || r.pages[i].loading {
+				return false
+			}
+		}
+		return true
+	})
+	h.tt.Resize(1200, 700)
+	h.tt.Frame()
+	revealDock(h)
+
+	en := locales.In("en")
+	zhCap := joinDot(zh.ReaderPageRange(3, 4), zh.ReaderStitchJoined())
+	enCap := joinDot(en.ReaderPageRange(3, 4), en.ReaderStitchJoined())
+
+	// 1. RTL stitched pair: hovering either half yields the same wide thumbnail and stitched caption, with no fetches.
+	beforeReq := h.fake.ImageRequests()
+	h.tt.MoveTo(pointAtPage(h, 2))
+	h.until("RTL stitched preview thumb from page 3", func() bool { return previewThumb(h, 2) != nil })
+	rtlThumb := previewThumb(h, 2)
+	if w, ht := rtlThumb.Size(); w <= ht {
+		t.Fatalf("RTL stitched preview thumb should be landscape (spread), got %dx%d", w, ht)
+	}
+	if !h.tt.HasText(zhCap) {
+		t.Errorf("expected stitched preview caption %q; texts=%q", zhCap, h.tt.Texts())
+	}
+	if slices.Contains(h.tt.Texts(), zh.ReaderPage(3)) || slices.Contains(h.tt.Texts(), zh.ReaderPage(4)) {
+		t.Errorf("expected no single-page preview caption for stitched pair; texts=%q", h.tt.Texts())
+	}
+
+	h.tt.MoveTo(pointAtPage(h, 3))
+	h.tt.Frame()
+	if got := previewThumb(h, 3); got != rtlThumb {
+		t.Fatalf("hovering second half of stitched pair should reuse identical thumbnail: got %p, want %p", got, rtlThumb)
+	}
+	if !h.tt.HasText(zhCap) {
+		t.Errorf("expected stitched preview caption %q on page 4 hover; texts=%q", zhCap, h.tt.Texts())
+	}
+	if n := h.fake.ImageRequests() - beforeReq; n != 0 {
+		t.Errorf("hovering stitched pair requested %d images, want 0", n)
+	}
+
+	// English locale caption.
+	p2 := pointAtPage(h, 2)
+	h.tt.SetLocale("en")
+	h.tt.Frame()
+	h.tt.MoveTo(ui.Point{X: 430, Y: h.a.reader.viewH - 5})
+	h.tt.Advance(300 * time.Millisecond)
+	h.tt.MoveTo(p2)
+	h.tt.Frame()
+	if !h.tt.HasText(enCap) {
+		t.Errorf("expected English stitched preview caption %q; texts=%q", enCap, h.tt.Texts())
+	}
+	h.tt.SetLocale("zh-Hans")
+	h.tt.Frame()
+	revealDock(h)
+
+	// Unstitched page 1 shows portrait thumbnail and single-page caption.
+	h.tt.MoveTo(pointAtPage(h, 0))
+	h.until("unstitched page 1 preview thumb", func() bool { return previewThumb(h, 0) != nil })
+	if w, ht := previewThumb(h, 0).Size(); w >= ht {
+		t.Errorf("unstitched page 1 preview thumb should be portrait, got %dx%d", w, ht)
+	}
+	if !slices.Contains(h.tt.Texts(), zh.ReaderPage(1)) {
+		t.Errorf("expected single-page preview caption %q; texts=%q", zh.ReaderPage(1), h.tt.Texts())
+	}
+
+	// 2. LTR stitched pair: switching direction builds and caches a fresh spread thumbnail.
+	s1L, s2L := syntheticSplitSpreadPNG(t, halfW, pageH, 0, 0, false)
+	h.fake.PageImage = func(_, n int) []byte {
+		switch n {
+		case 2:
+			return s1L
+		case 3:
+			return s2L
+		default:
+			return syntheticDistinctPagePNG(t, halfW, pageH, n+1)
+		}
+	}
+	act(func() {
+		h.a.setMode("ltr")
+		r.dropChapterSeams(r.stepOf(r.pages[0]).id)
+		r.pages[2].data, r.pages[3].data = s1L, s2L
+		r.pages[2].edges, r.pages[3].edges = nil, nil
+		r.pages[2].reload++
+		r.pages[3].reload++
+		h.a.ensureWindowEdges()
+	})()
+	h.until("LTR seam detected", func() bool { return r.stitchedAt(2) })
+	h.tt.Frame()
+	revealDock(h)
+	h.tt.MoveTo(pointAtPage(h, 2))
+	h.until("LTR stitched preview thumb", func() bool { return previewThumb(h, 2) != nil })
+	ltrThumb := previewThumb(h, 2)
+	if w, ht := ltrThumb.Size(); w <= ht {
+		t.Fatalf("LTR stitched preview thumb should be landscape, got %dx%d", w, ht)
+	}
+	if ltrThumb == rtlThumb {
+		t.Error("expected LTR stitched preview to build a distinct thumbnail from RTL")
+	}
+	if got := previewThumb(h, 3); got != ltrThumb {
+		t.Errorf("hovering LTR second half should reuse identical thumbnail: got %p, want %p", got, ltrThumb)
+	}
+	if !h.tt.HasText(zhCap) {
+		t.Errorf("expected LTR stitched preview caption %q; texts=%q", zhCap, h.tt.Texts())
+	}
+
+	// 3. Keyboard focus on stitched segment shows stitched caption and thumbnail.
+	h.tt.MoveTo(ui.Point{X: 430, Y: 200})
+	h.tt.Frame()
+	for range 12 {
+		h.tt.Key(0, ui.KeyTab)
+		h.tt.Frame()
+		if h.tt.Focused(zh.ReaderJumpToPage(1)) {
+			break
+		}
+	}
+	if !h.tt.Focused(zh.ReaderJumpToPage(1)) {
+		t.Fatalf("Tab did not focus %q", zh.ReaderJumpToPage(1))
+	}
+	for range 2 {
+		h.tt.Key(0, ui.KeyRight)
+		h.tt.Frame()
+	}
+	if !h.tt.Focused(zh.ReaderJumpToPage(3)) {
+		t.Fatalf("ArrowRight did not focus %q", zh.ReaderJumpToPage(3))
+	}
+	if !h.tt.HasText(zhCap) {
+		t.Errorf("keyboard focus on stitched segment: expected caption %q; texts=%q", zhCap, h.tt.Texts())
+	}
+	if previewThumb(h, 2) == nil {
+		t.Error("keyboard focus on stitched segment: expected cached thumbnail")
+	}
+
+	// 4. Disabling ReaderStitch reverts preview to single-page portrait thumbnail and caption.
+	act(func() {
+		r.cfg.ReaderStitch = false
+		h.a.syncReaderStitch()
+	})()
+	h.tt.Frame()
+	h.tt.MoveTo(pointAtPage(h, 2))
+	h.until("single-page preview thumb after stitch off", func() bool { return previewThumb(h, 2) != nil })
+	if w, ht := previewThumb(h, 2).Size(); w >= ht {
+		t.Errorf("after disabling stitch, page 3 preview thumb should be portrait, got %dx%d", w, ht)
+	}
+	if !slices.Contains(h.tt.Texts(), zh.ReaderPage(3)) {
+		t.Errorf("after disabling stitch, expected caption %q; texts=%q", zh.ReaderPage(3), h.tt.Texts())
+	}
+
+	// 5. Missing local bytes for one half: no network fetch, no thumbnail, stitched caption still shown.
+	h2 := newHarness(t, "NONE", nil, "")
+	h2.a.cacheRoot = ""
+	h2.fake.Mangas, h2.fake.Chapters, h2.fake.Pages = 1, 1, 6
+	h2.a.cfg.Reading = "rtl"
+	h2.a.cfg.ReaderDouble = true
+	h2.a.cfg.ReaderOffset = "on"
+	h2.a.cfg.ReaderStitch = true
+	h2.fake.PageImage = func(_, n int) []byte {
+		switch n {
+		case 2:
+			return s1
+		case 3:
+			return s2
+		default:
+			return syntheticDistinctPagePNG(t, halfW, pageH, n+1)
+		}
+	}
+	h2.connect()
+	h2.openReader("虚构作品 1", "第 1 话")
+	var r2 *reader
+	h2.until("second harness seam detected and preload finished", func() bool {
+		r2 = h2.a.reader
+		if h2.a.screen != screenReader || r2 == nil || len(r2.pages) != 6 || !r2.stitchedAt(2) {
+			return false
+		}
+		lo, hi := r2.window()
+		for i := max(0, lo); i <= min(hi, len(r2.pages)-1); i++ {
+			if r2.pages[i].data == nil || r2.pages[i].loading {
+				return false
+			}
+		}
+		return true
+	})
+	h2.tt.Resize(1200, 700)
+	act(func() {
+		r2.pages[3].data = nil
+		r2.preview.thumbs = nil
+		r2.preview.recent = nil
+	})()
+	beforeMissingReq := h2.fake.ImageRequests()
+	revealDock(h2)
+	h2.tt.MoveTo(pointAtPage(h2, 2))
+	h2.tt.Frame()
+	h2.until("missing-half preview attempt finished", func() bool { return !r2.preview.busy })
+	h2.tt.Advance(200 * time.Millisecond)
+	if n := h2.fake.ImageRequests() - beforeMissingReq; n != 0 {
+		t.Errorf("preview with missing half requested %d images, want 0", n)
+	}
+	if previewThumb(h2, 2) != nil {
+		t.Error("expected nil thumbnail when one stitched half is missing locally")
+	}
+	if !h2.tt.HasText(zhCap) {
+		t.Errorf("expected stitched caption %q even without local thumbnail; texts=%q", zhCap, h2.tt.Texts())
 	}
 }
