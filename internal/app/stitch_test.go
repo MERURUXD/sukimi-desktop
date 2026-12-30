@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -1504,4 +1505,277 @@ func TestPrepareStitchedSpreadsLateCallbackRechecksWindowAndState(t *testing.T) 
 			t.Errorf("re-entry after look change failed: loading=%v image=%v look=%+v want=%+v", e.loading, e.image != nil, e.look, r.look)
 		}
 	})
+}
+
+func TestReaderDockShowsStitchedIndicator(t *testing.T) {
+	heavyTest(t)
+	h := newHarness(t, "NONE", nil, "")
+	h.a.cacheRoot = t.TempDir()
+	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 1, 6
+	h.a.cfg.Reading = "rtl"
+	h.a.cfg.ReaderDouble = true
+	h.a.cfg.ReaderOffset = "on"
+	h.a.cfg.ReaderStitch = true
+
+	const halfW, pageH = 160, 240
+	s1, s2 := syntheticSplitSpreadPNG(t, halfW, pageH, 0, 0, true)
+	h.fake.PageImage = func(_, n int) []byte {
+		switch n {
+		case 2:
+			return s1
+		case 3:
+			return s2
+		default:
+			return syntheticDistinctPagePNG(t, halfW, pageH, n+1)
+		}
+	}
+
+	h.connect()
+	h.openReader("虚构作品 1", "第 1 话")
+	h.until("seam detected", func() bool {
+		r := h.a.reader
+		return h.a.screen == screenReader && r != nil && len(r.pages) == 6 && r.stitchedAt(2)
+	})
+	h.tt.Resize(1200, 700)
+	revealDock(h)
+
+	r := h.a.reader
+	findStatus := func(wantPage string) ui.AccessInfo {
+		t.Helper()
+		n, ok := findDockAccessNode(h.tt.AccessAll(), func(a ui.AccessInfo) bool {
+			return a.Role == ui.RoleStatus && strings.Contains(a.Name, wantPage)
+		})
+		if !ok {
+			t.Fatalf("dockCounter status node containing %q not found", wantPage)
+		}
+		return n
+	}
+	findSeg := func(label string) ui.AccessInfo {
+		t.Helper()
+		n, ok := findDockAccessNode(h.tt.AccessAll(), func(a ui.AccessInfo) bool {
+			return a.Role == ui.RoleButton && a.Name == label
+		})
+		if !ok {
+			t.Fatalf("progress segment %q not found", label)
+		}
+		return n
+	}
+
+	// Unstitched initial spread [0]: no stitched indicator in dockCounter.
+	before := findStatus("1 / 6")
+	if strings.Contains(before.Name, zh.ReaderStitchJoined()) {
+		t.Errorf("unstitched dockCounter Name=%q should not contain %q", before.Name, zh.ReaderStitchJoined())
+	}
+	if before.Description != "" {
+		t.Errorf("unstitched dockCounter Description=%q, want empty", before.Description)
+	}
+
+	// Check segment descriptions while on page 0.
+	if d := findSeg(zh.ReaderJumpToPage(1)).Description; d != "" {
+		t.Errorf("unstitched segment 1 Description=%q, want empty", d)
+	}
+	if d := findSeg(zh.ReaderJumpToPage(3)).Description; d != zh.ReaderStitchJoined() {
+		t.Errorf("stitched segment 3 Description=%q, want %q", d, zh.ReaderStitchJoined())
+	}
+	if d := findSeg(zh.ReaderJumpToPage(4)).Description; d != zh.ReaderStitchJoined() {
+		t.Errorf("stitched segment 4 Description=%q, want %q", d, zh.ReaderStitchJoined())
+	}
+
+	// Navigate to stitched spread [2, 3].
+	act(func() { h.a.show(2) })()
+	h.until("stitched spread ready", func() bool {
+		return slices.Equal(r.spread(), []int{2, 3}) && r.readyStitched([]int{2, 3}) != nil
+	})
+	h.tt.Frame()
+	revealDock(h)
+
+	after := findStatus("3-4 / 6")
+	if !strings.Contains(after.Name, zh.ReaderStitchJoined()) {
+		t.Errorf("stitched dockCounter Name=%q should contain %q", after.Name, zh.ReaderStitchJoined())
+	}
+	if !strings.Contains(after.Description, zh.ReaderStitchMerged(3, 4)) {
+		t.Errorf("stitched dockCounter Description=%q should contain %q", after.Description, zh.ReaderStitchMerged(3, 4))
+	}
+	if !h.tt.HasText(zh.ReaderStitchJoined()) {
+		t.Errorf("expected visible text %q in dock; texts=%q", zh.ReaderStitchJoined(), h.tt.Texts())
+	}
+
+	// Check pixel fusion across the 3 DIP gap between stitched segments 3 and 4 vs unstitched segments 1 and 2.
+	checkGapFused := func(label string, pA, pB int) {
+		t.Helper()
+		bA, okA := h.tt.Find(zh.ReaderJumpToPage(pA))
+		bB, okB := h.tt.Find(zh.ReaderJumpToPage(pB))
+		if !okA || !okB {
+			t.Fatalf("%s: segments %d/%d not found", label, pA, pB)
+		}
+		img := h.tt.Image()
+		// Midpoint X between the two segments (works for both RTL and LTR).
+		midX := int(math.Round(float64(bA.X+bA.W+bB.X) / 2.0))
+		if bB.X < bA.X {
+			midX = int(math.Round(float64(bB.X+bB.W+bA.X) / 2.0))
+		}
+		segMidX := int(math.Round(float64(bA.X + bA.W/2)))
+		midY := int(math.Round(float64(bA.Y + bA.H/2)))
+		colorDist := func(c1, c2 color.RGBA) int {
+			dr := int(c1.R) - int(c2.R)
+			dg := int(c1.G) - int(c2.G)
+			db := int(c1.B) - int(c2.B)
+			if dr < 0 {
+				dr = -dr
+			}
+			if dg < 0 {
+				dg = -dg
+			}
+			if db < 0 {
+				db = -db
+			}
+			return dr + dg + db
+		}
+		cSeg := color.RGBAModel.Convert(img.At(segMidX, midY)).(color.RGBA)
+		cGap := color.RGBAModel.Convert(img.At(midX, midY)).(color.RGBA)
+		if dist := colorDist(cSeg, cGap); dist > 12 {
+			t.Errorf("%s: gap pixel at (%d,%d)=%v differs from segment pixel (%d,%d)=%v (dist=%d); stitched pair may not be fused",
+				label, midX, midY, cGap, segMidX, midY, cSeg, dist)
+		}
+		// Unstitched gap between pages 1 and 2 must remain visibly distinct from page 3's fused bar.
+		if p1, ok1 := h.tt.Find(zh.ReaderJumpToPage(1)); ok1 {
+			if p2, ok2 := h.tt.Find(zh.ReaderJumpToPage(2)); ok2 {
+				uMidX := int(math.Round(float64(p1.X+p1.W+p2.X) / 2.0))
+				if p2.X < p1.X {
+					uMidX = int(math.Round(float64(p2.X+p2.W+p1.X) / 2.0))
+				}
+				cUnstitchedGap := color.RGBAModel.Convert(img.At(uMidX, midY)).(color.RGBA)
+				if colorDist(cGap, cUnstitchedGap) < 20 {
+					t.Errorf("%s: stitched gap %v is not visually distinct from unstitched gap %v", label, cGap, cUnstitchedGap)
+				}
+			}
+		}
+	}
+	checkGapFused("rtl", 3, 4)
+
+	// Optional screenshot capture for visual inspection.
+	if shotDir := os.Getenv("SUKIMI_STITCH_DOCK_SHOTS"); shotDir != "" {
+		if err := os.MkdirAll(shotDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		saveShot := func(name string) {
+			f, err := os.Create(filepath.Join(shotDir, name+".png"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			if err := png.Encode(f, h.tt.Image()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		h.tt.SetDark(false)
+		h.tt.Frame()
+		revealDock(h)
+		saveShot("rtl-light-1200")
+		h.tt.SetDark(true)
+		h.tt.Frame()
+		revealDock(h)
+		saveShot("rtl-dark-1200")
+		h.tt.SetDark(false)
+		h.tt.Resize(860, 480)
+		h.tt.Frame()
+		revealDock(h)
+		saveShot("rtl-light-860")
+		h.tt.SetLocale("en")
+		h.tt.Frame()
+		h.tt.MoveTo(ui.Point{X: 430, Y: h.a.reader.viewH - 5})
+		h.tt.Advance(300 * time.Millisecond)
+		saveShot("rtl-en-860")
+		h.tt.SetLocale("zh-Hans")
+		h.tt.Resize(1200, 700)
+	}
+
+	// Verify narrow window (860x480) and English locale render cleanly without losing the indicator.
+	h.tt.Resize(860, 480)
+	h.tt.SetLocale("en")
+	h.tt.Frame()
+	h.tt.MoveTo(ui.Point{X: 430, Y: 200})
+	h.tt.Advance(barIdle + time.Second)
+	h.tt.MoveTo(ui.Point{X: 430, Y: h.a.reader.viewH - 5})
+	h.tt.Advance(300 * time.Millisecond)
+	if !h.tt.HasText("Reader settings") || h.tt.HasText("Back") {
+		t.Fatalf("only English dock should be shown; visible text: %q", h.tt.Texts())
+	}
+	en := findStatus("3-4 / 6")
+	if !strings.Contains(en.Name, "Stitched") {
+		t.Errorf("en dockCounter Name=%q should contain %q", en.Name, "Stitched")
+	}
+	if !h.tt.HasText("Stitched") {
+		t.Errorf("expected visible text %q in English dock", "Stitched")
+	}
+	h.tt.SetLocale("zh-Hans")
+	h.tt.Resize(1200, 700)
+
+	// Switch to LTR with LTR-oriented split spread and verify gap fusion in LTR order as well.
+	s1L, s2L := syntheticSplitSpreadPNG(t, halfW, pageH, 0, 0, false)
+	h.fake.PageImage = func(_, n int) []byte {
+		switch n {
+		case 2:
+			return s1L
+		case 3:
+			return s2L
+		default:
+			return syntheticDistinctPagePNG(t, halfW, pageH, n+1)
+		}
+	}
+	act(func() {
+		h.a.setMode("ltr")
+		r.dropChapterSeams(r.stepOf(r.pages[0]).id)
+		r.pages[2].data, r.pages[3].data = s1L, s2L
+		r.pages[2].edges, r.pages[3].edges = nil, nil
+		r.pages[2].reload++
+		r.pages[3].reload++
+		h.a.ensureWindowEdges()
+	})()
+	h.until("LTR seam detected", func() bool {
+		return r.stitchedAt(2) && slices.Equal(r.spread(), []int{2, 3})
+	})
+	h.tt.Frame()
+	revealDock(h)
+	checkGapFused("ltr", 3, 4)
+
+	// Slider mode (> segMax pages): dockCounter still announces stitched status.
+	h2 := newHarness(t, "NONE", nil, "")
+	h2.a.cacheRoot = t.TempDir()
+	h2.fake.Mangas, h2.fake.Chapters, h2.fake.Pages = 1, 1, segMax+4
+	h2.a.cfg.Reading = "rtl"
+	h2.a.cfg.ReaderDouble = true
+	h2.a.cfg.ReaderOffset = "on"
+	h2.a.cfg.ReaderStitch = true
+	h2.fake.PageImage = func(_, n int) []byte {
+		switch n {
+		case 2:
+			return s1
+		case 3:
+			return s2
+		default:
+			return syntheticDistinctPagePNG(t, halfW, pageH, n+1)
+		}
+	}
+	h2.connect()
+	h2.openReader("虚构作品 1", "第 1 话")
+	h2.until("slider chapter seam detected", func() bool {
+		r2 := h2.a.reader
+		return h2.a.screen == screenReader && r2 != nil && len(r2.pages) == segMax+4 && r2.stitchedAt(2)
+	})
+	h2.tt.Resize(1200, 700)
+	act(func() { h2.a.show(2) })()
+	h2.until("slider stitched spread active", func() bool {
+		return slices.Equal(h2.a.reader.spread(), []int{2, 3})
+	})
+	revealDock(h2)
+	nSlider, ok := findDockAccessNode(h2.tt.AccessAll(), func(a ui.AccessInfo) bool {
+		return a.Role == ui.RoleStatus && strings.Contains(a.Name, "3-4 /")
+	})
+	if !ok {
+		t.Fatalf("slider-mode dockCounter status node not found")
+	}
+	if !strings.Contains(nSlider.Name, zh.ReaderStitchJoined()) {
+		t.Errorf("slider-mode dockCounter Name=%q should contain %q", nSlider.Name, zh.ReaderStitchJoined())
+	}
 }

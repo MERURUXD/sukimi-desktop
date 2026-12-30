@@ -1652,6 +1652,7 @@
   "readerStatusRead": "Read",
   "readerStatusUnread": "Unread",
   "readerStitchAdjusted": "Pages {first}–{second} auto-stitched; adjusted current spread",
+  "readerStitchJoined": "Stitched",
   "readerStitchMerged": "Auto-stitched pages {first}–{second}",
   "readerStitchSoloBefore": "Showing page alone before stitched spread {first}–{second}",
   "readerStitchSpreads": "Auto-stitch spreads (experimental)",
