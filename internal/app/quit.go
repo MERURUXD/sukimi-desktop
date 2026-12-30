@@ -76,6 +76,7 @@ func (a *app) readyToQuit() bool {
 	}
 	// Release reader-owned fullscreen before exiting or hiding so mygo does not persist fullScreen: true.
 	a.leaveFullScreen()
+	a.cancelStorageScan()
 	if a.syncer != nil {
 		a.syncer.Flush()
 	}
