@@ -979,11 +979,19 @@ func (a *app) mainView() {
 		ui.Column().Key("content").Role(ui.RoleMain).Label(locales.In(ui.Current().Locale()).NavMainContent()).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			ui.DynamicOn(pane, func(p paneKey) {
 				from := contentFrom.next(p)
+				enter := pageEnter(from, p.section, true)
+				if x := a.similarDrill(&contentFrom, from, p); x != 0 {
+					enter = drillEnter(x, true)
+					if p.detail != nil {
+						ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), enter).Children(a.detailView)
+						return
+					}
+				}
 				if p.detail != nil {
 					a.detailView()
 					return
 				}
-				ui.Column().Key(p.section).Style(style.Width(style.Fill), style.Height(style.Fill), pageEnter(from, p.section, true)).Children(func() {
+				ui.Column().Key(p.section).Style(style.Width(style.Fill), style.Height(style.Fill), enter).Children(func() {
 					a.sectionView(p.section)
 				})
 			})
@@ -1002,14 +1010,19 @@ func (a *app) mainView() {
 		a.sidebar()                                                        // Keep the sidebar above the drag strip so Settings Back remains clickable; empty space can still drag the window.
 		ui.DynamicOn(pane, func(p paneKey) {
 			from := barFrom.next(p)
-			if p.detail != nil {
+			enter := pageEnter(from, p.section, false)
+			if x := a.similarDrill(&barFrom, from, p); x != 0 {
+				enter = drillEnter(x, false)
+			} else if p.detail != nil {
 				a.detailBar()
 				return
 			}
-			ui.Box().Key(p.section).PassThrough(true).Style(
-				style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
-				pageEnter(from, p.section, false),
-			).Children(func() {
+			layer := ui.Box().PassThrough(true).Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), enter)
+			if p.detail != nil {
+				layer.Children(a.detailBar)
+				return
+			}
+			layer.Key(p.section).Children(func() {
 				a.sectionBar(p.section, ui.Untrack(rootSize.Get).Width)
 			})
 		})

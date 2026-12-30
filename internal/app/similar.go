@@ -48,13 +48,14 @@ type similarMatch struct {
 }
 
 type similarPage struct {
-	origin *detail
-	from   string // Section of the detail that the page was opened from.
-	trail  []*similarStep
-	list   legacyListState
-	place  feedPlace
-	bar    pageBar
-	hunts  map[int64]*similarHunt
+	origin  *detail
+	from    string // Section of the detail that the page was opened from.
+	trail   []*similarStep
+	list    legacyListState
+	place   feedPlace
+	entries int // Times the page was opened from a detail.
+	bar     pageBar
+	hunts   map[int64]*similarHunt
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -130,6 +131,7 @@ func (a *app) openSimilar(d *detail) {
 	case p != nil && p.origin == d:
 		// Back to the page as it was left.
 		a.section = sectionSimilar
+		p.entries++
 		a.loadSimilarLinks()
 		return
 	default:
@@ -141,6 +143,7 @@ func (a *app) openSimilar(d *detail) {
 		a.similar = p
 	}
 	a.section = sectionSimilar
+	p.entries++
 	p.list.ScrollTo(0, style.Start)
 	a.loadSimilarLinks()
 	if !step.state.loaded {

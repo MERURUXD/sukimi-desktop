@@ -79,7 +79,10 @@ type paneKey struct {
 
 // pageFrom remembers the section a layer last showed, so each layer can tell
 // a switch between sections from a rebuild or a return from a detail page.
-type pageFrom struct{ last paneKey }
+type pageFrom struct {
+	last    paneKey
+	similar similarEntered
+}
 
 func (f *pageFrom) next(p paneKey) (from string) {
 	if f.last.detail == nil {
@@ -87,6 +90,37 @@ func (f *pageFrom) next(p paneKey) (from string) {
 	}
 	f.last = p
 	return from
+}
+
+// similarEntered tells one opening of the Similar page from the next.
+type similarEntered struct {
+	page *similarPage
+	n    int
+}
+
+// The Similar page is a level below the detail it is opened from: it comes in from the right, and going back brings the
+// detail in from the left. Returning to the page from a work opened there keeps to the covers' own flight.
+func (a *app) similarDrill(f *pageFrom, from string, p paneKey) (x float32) {
+	switch {
+	case p.detail != nil:
+		if from == sectionSimilar && p.detail.from != sectionSimilar {
+			return -sideSlideOffset
+		}
+	case p.section == sectionSimilar && a.similar != nil:
+		if now := (similarEntered{a.similar, a.similar.entries}); now != f.similar {
+			f.similar = now
+			return sideSlideOffset
+		}
+	}
+	return 0
+}
+
+// drillEnter styles the root of a page that comes in from x. Floating bars only fade, as in pageEnter.
+func drillEnter(x float32, move bool) style.Attr {
+	if !move || kitPrefs().ReduceMotion {
+		return fadeEnter(pageEnterAnim)
+	}
+	return style.Of(style.Enter(style.Opacity(0), style.X(x)), ui.Animate(&ui.Transition{Animation: pageEnterAnim, Opacity: true, Pose: true}))
 }
 
 // Entering Settings swaps the sidebar for the settings list. The new list

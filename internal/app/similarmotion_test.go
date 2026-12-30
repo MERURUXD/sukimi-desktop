@@ -155,7 +155,7 @@ func TestSimilarMotionVideo(t *testing.T) {
 	if dir == "" {
 		t.Skip("set SUKIMI_SIMILAR_VIDEO to record the page")
 	}
-	s, arrive := similarArriving(t)
+	var s *similarHarness
 	frames, n := t.TempDir(), 0
 	record := func(count int) {
 		for range count {
@@ -164,7 +164,10 @@ func TestSimilarMotionVideo(t *testing.T) {
 			n++
 		}
 	}
-	s.until("recommendations", func() bool { return s.a.similar.step().state.loaded })
+	page := func(count int) func(*similarHarness) {
+		return func(h *similarHarness) { s = h; record(count) }
+	}
+	s, arrive := similarArriving(t, page(20), page(20))
 	record(25)
 	for _, step := range arrive {
 		step.do()
@@ -182,6 +185,8 @@ func TestSimilarMotionVideo(t *testing.T) {
 	set(12, func() { s.a.hopSimilar(s.a.similar, *similarByID(s, 3)) })
 	s.until("the next recommendations", func() bool { return s.a.similar.step().state.loaded })
 	record(45)
+	set(20, s.a.similarBack)
+	set(40, s.a.similarBack)
 	cmd := exec.Command("ffmpeg", "-y", "-loglevel", "error", "-framerate", "62.5", "-i", filepath.Join(frames, "%04d.png"),
 		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", filepath.Join(dir, "similar-motion.mp4"))
 	if b, err := cmd.CombinedOutput(); err != nil {
@@ -206,7 +211,7 @@ type arrival struct {
 }
 
 // similarArriving opens the page with nothing but AniList's answer, and returns what comes in after it.
-func similarArriving(t *testing.T) (*similarHarness, []arrival) {
+func similarArriving(t *testing.T, beforeOpen, opened func(*similarHarness)) (*similarHarness, []arrival) {
 	s := newSimilarHarness(t, 1200, 800)
 	hold := make(chan struct{})
 	s.hold.Store(&hold)
@@ -215,7 +220,14 @@ func similarArriving(t *testing.T) (*similarHarness, []arrival) {
 	s.ani.works = slices.Clone(fakeSimilarWorks)
 	s.ani.works[2].chinese = ""
 	s.motionOn()
+	s.settle()
+	if beforeOpen != nil {
+		beforeOpen(s)
+	}
 	s.click(zh.SimilarEntryAria())
+	if opened != nil {
+		opened(s)
+	}
 	s.until("recommendations", func() bool { return s.a.similar.step().state.loaded })
 	card := func() ui.Rect {
 		for _, name := range []string{"灯台守の手紙", "灯塔守的信"} {
@@ -253,7 +265,7 @@ func similarArriving(t *testing.T) (*similarHarness, []arrival) {
 
 // Covers, Chinese titles and library marks come in one after another. Each passes through states between before and after.
 func TestSimilarArrivalsFade(t *testing.T) {
-	s, arrive := similarArriving(t)
+	s, arrive := similarArriving(t, nil, nil)
 	s.settle()
 	look := func(r ui.Rect) *image.RGBA {
 		full := s.tt.Image()
@@ -286,4 +298,40 @@ func TestSimilarArrivalsFade(t *testing.T) {
 			t.Errorf("%s: jumped; %d from before and %d from after of %d on the way", step.name, far(half, before), far(half, after), whole)
 		}
 	}
+}
+
+// The page comes in from the right of its detail, and the detail from the left on the way back. A work opened on the page
+// returns to it at once.
+func TestSimilarEntersAsDrill(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	s.open()
+	act(s.a.similarBack)()
+	s.settle()
+	s.motionOn()
+	x := func(name string) float32 {
+		r, ok := s.tt.Find(name)
+		if !ok {
+			t.Fatalf("%q does not show", name)
+		}
+		return r.X
+	}
+	way := func(what, name string, from float32, do func()) {
+		t.Helper()
+		act(do)()
+		s.tt.Frame()
+		s.tt.Frame()
+		start := x(name)
+		s.settle()
+		if off := start - x(name); from == 0 && off != 0 || from != 0 && (off*from <= 0 || off/from > 1) {
+			t.Errorf("%s: started %v from its place, want towards %v", what, off, from)
+		}
+	}
+	origin := s.a.detail
+	way("opening", zh.SimilarTitle(), sideSlideOffset, func() { s.a.openSimilar(origin) })
+	way("back", zh.SimilarEntryAria(), -sideSlideOffset, s.a.similarBack)
+	way("opening again", zh.SimilarTitle(), sideSlideOffset, func() { s.a.openSimilar(origin) })
+	lib := s.a.similarItems(s.a.similar.step())[0].lib
+	act(func() { s.a.openDetailFrom(lib, sectionSimilar) })()
+	s.settle()
+	way("back from a work", zh.SimilarTitle(), 0, s.a.closeDetail)
 }
