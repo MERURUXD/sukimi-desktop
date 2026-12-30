@@ -22,6 +22,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/anilist"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -648,6 +649,12 @@ func TestSimilarHuntTargets(t *testing.T) {
 	if hits, lang := similarHuntTargets(sources, "2", true); !slices.Equal(ids(hits), []string{"2", "1", "9"}) || lang != "" {
 		t.Errorf("all languages: %v, %q", ids(hits), lang)
 	}
+	if hits, lang := similarHuntTargets(sources, "9", false); !slices.Equal(ids(hits), []string{"9"}) || lang != "en" {
+		t.Errorf("the only source of its language: %v, %q", ids(hits), lang)
+	}
+	if hits, lang := similarHuntTargets(sources[:3], "2", false); !slices.Equal(ids(hits), []string{"2", "1"}) || lang != "" {
+		t.Errorf("no other language installed: %v, %q", ids(hits), lang)
+	}
 	if hits, lang := similarHuntTargets(sources, "0", false); len(hits) != 3 || lang != "" {
 		t.Errorf("local manga: %v, %q", ids(hits), lang)
 	}
@@ -765,4 +772,66 @@ func TestSimilarEntryPlaces(t *testing.T) {
 	if !slices.Contains(labels(), m.SimilarTitle()) {
 		t.Error("the menu lacks the entry while the strip is off")
 	}
+}
+
+func TestSimilarTagLabelsWithHyphens(t *testing.T) {
+	for _, locale := range []string{"zh-Hans", "en"} {
+		m := locales.In(locale)
+		for _, tag := range []string{"Sci-Fi", "Post-Apocalyptic", "Anti-Hero", "Slice of Life", "Boys' Love"} {
+			if similarTagLabel(m, tag) == "" {
+				t.Errorf("%s: no label for %q", locale, tag)
+			}
+		}
+	}
+}
+
+// A title without an answer may be the one that a source knows, so results for another title do not settle the search.
+func TestSimilarHuntKeepsPartialFailureRetryable(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	phase := 0
+	s.conn.browse = func(_ context.Context, src, q string) ([]backend.Manga, error) {
+		s.conn.mu.Lock()
+		now := phase
+		s.conn.mu.Unlock()
+		original := q == "灯台守の手紙"
+		switch {
+		case src != "1":
+			return nil, nil
+		case original && now == 2:
+			return []backend.Manga{{ID: 901, Title: q, SourceID: src}}, nil
+		case original || now == 1:
+			return nil, errors.New("timed out")
+		}
+		return []backend.Manga{{ID: 902, Title: "灯塔日记", SourceID: src}}, nil
+	}
+	s.open()
+	s.click("灯塔守的信")
+	s.settle()
+	s.click(zh.SimilarHunt())
+	finished := func() bool {
+		h := s.a.similar.hunts[3]
+		return h.srcState.loaded && h.count().waiting == 0
+	}
+	s.until("search finished", finished)
+	check := func(what string, failed, wantSame, wantNear int) {
+		t.Helper()
+		h := s.a.similar.hunts[3]
+		same, near := h.found()
+		if h.count().failed != failed || len(same) != wantSame || len(near) != wantNear || h.absent() {
+			t.Fatalf("%s: %+v, %d same, %d near, absent %v", what, h.count(), len(same), len(near), h.absent())
+		}
+	}
+	retry := func(to int) {
+		s.conn.mu.Lock()
+		phase = to
+		s.conn.mu.Unlock()
+		s.settle()
+		s.click(zh.CommonRetry())
+		s.until("retry finished", finished)
+	}
+	check("one title without an answer", 1, 0, 1)
+	retry(1)
+	check("no answer at all", 1, 0, 1)
+	retry(2)
+	check("every title answered", 0, 1, 1)
 }

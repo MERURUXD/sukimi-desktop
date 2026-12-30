@@ -557,6 +557,7 @@ func similarChips(items []similarItem, step *similarStep, m locales.Messages) []
 }
 
 // similarTagLabel translates an AniList tag. It is empty for tags the catalog leaves out, which say little about a work.
+// Catalog keys join words with underscores and drop other punctuation: "Sci-Fi" is scifi.
 func similarTagLabel(m locales.Messages, tag string) string {
 	id := strings.Map(func(r rune) rune {
 		switch {
@@ -564,7 +565,7 @@ func similarTagLabel(m locales.Messages, tag string) string {
 			return r
 		case r >= 'A' && r <= 'Z':
 			return r + 'a' - 'A'
-		case r == ' ' || r == '-':
+		case r == ' ':
 			return '_'
 		}
 		return -1

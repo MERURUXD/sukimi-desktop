@@ -95,22 +95,35 @@ func (a *app) startSimilarHunt(p *similarPage, m *anilist.Media, custom string, 
 	})
 }
 
-// similarHuntTargets searches the source of the original manga first. lang is empty when no language was left out.
+// similarHuntTargets picks the sources in the language of the original manga's source, which comes first. Unlike a source
+// migration, it never goes on to other languages by itself. lang is empty when no language was left out.
 func similarHuntTargets(sources []source, nearID string, all bool) (hits []*searchHit, lang string) {
-	hits = workLinkTargets(sources, nearID, all)
-	if n := len(hits); n > 1 && hits[n-1].src.id == nearID {
-		hits = append(hits[n-1:n:n], hits[:n-1]...)
+	base := func(s source) string {
+		b, _, _ := strings.Cut(langGroup(s.lang), "-")
+		return b
 	}
-	remote := 0
 	for _, s := range sources {
-		if s.id == nearID {
-			lang = langGroup(s.lang)
-		}
-		if s.id != "0" {
-			remote++
+		if s.id == nearID && !s.local() && base(s) != "all" {
+			lang = base(s)
 		}
 	}
-	if len(hits) >= remote {
+	skipped := false
+	for _, s := range sources {
+		if s.local() {
+			continue
+		}
+		if b := base(s); !all && lang != "" && b != lang && b != "all" {
+			skipped = true
+			continue
+		}
+		hit := &searchHit{src: s, state: searchWait}
+		if s.id == nearID {
+			hits = slices.Insert(hits, 0, hit)
+		} else {
+			hits = append(hits, hit)
+		}
+	}
+	if !skipped {
 		lang = ""
 	}
 	return hits, lang
@@ -130,20 +143,28 @@ func (a *app) huntSimilar(p *similarPage, h *similarHunt, hit *searchHit, title 
 			return nil
 		}
 		return func() {
-			hit.items, hit.inLib = nil, map[int]bool{}
-			if len(found) == 0 && err != nil {
-				hit.state, hit.err = searchFail, func(m locales.Messages) string { return m.MigrationSearchFailed(errorDetail(m, err)) }
-				return
+			if err == nil || hit.inLib == nil {
+				hit.items, hit.inLib = nil, map[int]bool{}
 			}
-			hit.state = searchNone
 			for _, n := range found {
-				m := a.strayFrom(a.mangaRef(n.ID, n.Title, n.Cover), src.id)
-				if m.sourceName == "" {
-					m.sourceName = src.displayName(a.messages())
+				if _, listed := hit.inLib[n.ID]; !listed {
+					m := a.strayFrom(a.mangaRef(n.ID, n.Title, n.Cover), src.id)
+					if m.sourceName == "" {
+						m.sourceName = src.displayName(a.messages())
+					}
+					hit.items = append(hit.items, m)
 				}
-				hit.items = append(hit.items, m)
 				hit.inLib[n.ID] = n.InLibrary
+			}
+			exact := slices.ContainsFunc(hit.items, func(m *manga) bool { return slices.Contains(h.keys, titleKey(m.title)) })
+			switch {
+			case err != nil && !exact:
+				// The title that got no answer may be the one this source knows, so other results do not settle it.
+				hit.state, hit.err = searchFail, func(m locales.Messages) string { return m.MigrationSearchFailed(errorDetail(m, err)) }
+			case len(hit.items) > 0:
 				hit.state = searchOK
+			default:
+				hit.state = searchNone
 			}
 		}
 	})
