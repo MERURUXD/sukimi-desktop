@@ -6,12 +6,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
@@ -79,6 +81,85 @@ func TestDownloadsIslandMoreMorphs(t *testing.T) {
 	h.tt.Advance(time.Second)
 	if m := h.a.menus["dlmore-island"]; m == nil || !m.open || h.a.menu != nil {
 		t.Fatalf("the floating bar's button at %+v should open the morphing menu", at)
+	}
+}
+
+func TestDownloadsMoreBulkConfirmInPlaceAndRepeatClickGuard(t *testing.T) {
+	h := downloadHarness(t)
+	q := apitest.FakeQueue(3)
+	q[5].State = "FINISHED"
+	h.fake.SetQueue(q)
+	h.until("completed chapters", func() bool { return h.a.downloads.counts()[backend.DownloadFinished] == 1 })
+
+	// 1. Clear queued confirms in place without closing the menu or showing a confirmation toast.
+	h.click(zh.DownloadsMore())
+	h.tt.Advance(time.Second)
+	h.click(zh.DownloadsClearQueued(3))
+	h.tt.Frame()
+	if m := h.a.menus["dlmore"]; m == nil || !m.open {
+		t.Fatalf("clearing queued closed the dlmore menu: %+v", m)
+	}
+	if _, ok := h.tt.AccessByRole(ui.RoleMenuItem, zh.DownloadsConfirmRemove(3)); !ok {
+		t.Fatalf("confirm item %q not shown in place; visible text: %q", zh.DownloadsConfirmRemove(3), h.tt.Texts())
+	}
+	if h.tt.HasText(zh.DownloadsConfirmAgain(zh.DownloadsConfirmRemove(3))) {
+		t.Fatalf("unexpected confirmation toast shown: %q", h.tt.Texts())
+	}
+	if len(h.fake.DownloadQueue()) != 6 {
+		t.Fatal("first click executed clear queued before confirmation")
+	}
+
+	// Rapid repeat click (< repeatClickTime) is ignored and keeps the menu open.
+	h.tt.Advance(100 * time.Millisecond)
+	h.click(zh.DownloadsConfirmRemove(3))
+	h.tt.Frame()
+	if m := h.a.menus["dlmore"]; m == nil || !m.open {
+		t.Fatalf("rapid repeat click closed the dlmore menu: %+v", m)
+	}
+	if len(h.fake.DownloadQueue()) != 6 {
+		t.Fatal("rapid repeat click executed clear queued")
+	}
+
+	// After repeatClickTime, clicking confirms, executes, and closes the menu.
+	h.tt.Advance(repeatClickTime)
+	h.click(zh.DownloadsConfirmRemove(3))
+	waitDownload(h, zh.DownloadsCommandRemoveSuccess())
+	if m := h.a.menus["dlmore"]; m != nil && m.open {
+		t.Fatal("confirmed clear queued did not close the dlmore menu")
+	}
+	if !slices.Equal(queueIDs(h.fake.DownloadQueue()), []int{1001, 1002, 3002}) {
+		t.Fatalf("unexpected queue after clear queued: %v", queueIDs(h.fake.DownloadQueue()))
+	}
+
+	// 2. Delete finished also confirms in place and guards rapid repeat clicks.
+	h.tt.Advance(time.Second)
+	h.click(zh.DownloadsMore())
+	h.tt.Advance(time.Second)
+	h.click(zh.DownloadsDeleteFinished())
+	h.tt.Frame()
+	if m := h.a.menus["dlmore"]; m == nil || !m.open {
+		t.Fatalf("deleting finished closed the dlmore menu: %+v", m)
+	}
+	if _, ok := h.tt.AccessByRole(ui.RoleMenuItem, zh.DownloadsConfirmDelete(1)); !ok {
+		t.Fatalf("confirm item %q not shown in place; visible text: %q", zh.DownloadsConfirmDelete(1), h.tt.Texts())
+	}
+	if h.tt.HasText(zh.DownloadsConfirmAgain(zh.DownloadsConfirmDelete(1))) {
+		t.Fatalf("unexpected confirmation toast shown: %q", h.tt.Texts())
+	}
+	h.tt.Advance(100 * time.Millisecond)
+	h.click(zh.DownloadsConfirmDelete(1))
+	h.tt.Frame()
+	if m := h.a.menus["dlmore"]; m == nil || !m.open || len(h.fake.DownloadQueue()) != 3 {
+		t.Fatal("rapid repeat click executed delete finished")
+	}
+	h.tt.Advance(repeatClickTime)
+	h.click(zh.DownloadsConfirmDelete(1))
+	waitDownload(h, zh.DownloadsCommandDeleteSuccess())
+	if m := h.a.menus["dlmore"]; m != nil && m.open {
+		t.Fatal("confirmed delete finished did not close the dlmore menu")
+	}
+	if !slices.Equal(queueIDs(h.fake.DownloadQueue()), []int{1001, 1002}) {
+		t.Fatalf("unexpected queue after delete finished: %v", queueIDs(h.fake.DownloadQueue()))
 	}
 }
 

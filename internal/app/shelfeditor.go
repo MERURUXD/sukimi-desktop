@@ -1072,7 +1072,7 @@ func (a *app) shelfEditorFooter(m locales.Messages, e *shelfEditor, refs *shelfF
 			})
 			if ask {
 				quietButton(m.ShelfEditKeep(), sizeMD).Key("shelf-editor-keep").OnClick(act(func() { e.ask = false })).AutoFocus()
-				kitButton(m.ShelfEditDrop(), kitButtonOpts{Variant: btnDanger, Size: sizeMD}).Key("shelf-editor-drop").OnClick(act(func() { e.open = false }))
+				onConfirmClick(kitButton(m.ShelfEditDrop(), kitButtonOpts{Variant: btnDanger, Size: sizeMD}).Key("shelf-editor-drop"), act(func() { e.open = false }))
 				return
 			}
 			quietButton(m.CommonCancel(), sizeMD).Key("shelf-editor-cancel").OnClick(act(func() { a.closeShelfEditor() }))

@@ -115,19 +115,18 @@ func TestDownloadClearOnlyQueuedAndDeleteFinished(t *testing.T) {
 		t.Fatal("Clearing the queue did not ask first")
 	}
 	h.tt.Advance(repeatClickTime)
-	h.click(zh.DownloadsMore())
 	h.click(zh.DownloadsConfirmRemove(3))
 	waitDownload(h, zh.DownloadsCommandRemoveSuccess())
 	if !slices.Equal(queueIDs(h.fake.DownloadQueue()), []int{1001, 1002, 3002}) {
 		t.Fatal("Clearing the queue removed an active, failed, or finished download")
 	}
+	h.tt.Advance(time.Second)
 	h.click(zh.DownloadsMore())
 	h.click(zh.DownloadsDeleteFinished())
 	if len(h.fake.DownloadQueue()) != 3 {
 		t.Fatal("Deleting finished downloads did not ask first")
 	}
 	h.tt.Advance(repeatClickTime)
-	h.click(zh.DownloadsMore())
 	h.click(zh.DownloadsConfirmDelete(1))
 	waitDownload(h, zh.DownloadsCommandDeleteSuccess())
 	if !slices.Equal(queueIDs(h.fake.DownloadQueue()), []int{1001, 1002}) {
@@ -136,6 +135,7 @@ func TestDownloadClearOnlyQueuedAndDeleteFinished(t *testing.T) {
 	if h.tt.HasText(zh.CommonSectionGroup(zh.DownloadsGroupFinished())) {
 		t.Fatal("UI did not refresh after deletion")
 	}
+	h.tt.Advance(time.Second)
 	h.click(zh.DownloadsMore())
 	h.click(zh.DownloadsViewDownloaded())
 	h.until("library download filter", func() bool {
@@ -424,27 +424,37 @@ func TestDownloadToastRetryShowsProgressAtOnce(t *testing.T) {
 	waitDownload(h, zh.DownloadsCommandRetrySuccess())
 }
 
-// The group menu deletes a whole title's files; it asks first too, and a queue that grew since
-// asking is asked about again.
-func TestDownloadBulkItemAsksAgainWhenTheSetGrows(t *testing.T) {
+// downloadBulkItem uses confirmItem so the first choice arms the item in place,
+// rapid repeat clicks within repeatClickTime keep it armed, and a later choice runs the command.
+func TestDownloadBulkItemConfirmsInPlaceAndGuardsRepeatClick(t *testing.T) {
 	h := downloadHarness(t)
-	h.a.downloadBulkItem("delete", "confirm", downloadCommand{kind: downloadDelete, ids: []int{1, 2}}).do()
-	for _, c := range []struct {
-		cmd  downloadCommand
-		want bool
-	}{
-		{downloadCommand{kind: downloadDelete, ids: []int{1, 2}}, true},
-		{downloadCommand{kind: downloadDelete, ids: []int{2}}, true},
-		{downloadCommand{kind: downloadDelete, ids: []int{1, 2, 3}}, false},
-		{downloadCommand{kind: downloadRemove, ids: []int{1, 2}}, false},
-	} {
-		if got := h.a.downloadArmed(c.cmd); got != c.want {
-			t.Errorf("armed for %v = %v, want %v", c.cmd, got, c.want)
-		}
+	q := apitest.FakeQueue(3)
+	q[5].State = "FINISHED"
+	h.fake.SetQueue(q)
+	h.until("completed chapters", func() bool { return h.a.downloads.counts()[backend.DownloadFinished] == 1 })
+
+	it := h.a.downloadBulkItem("delete", "confirm", downloadCommand{kind: downloadDelete, ids: []int{3002}})
+	if it.armed == nil || it.armed() || it.confirm != "confirm" {
+		t.Fatalf("unexpected initial bulk item state: armed=%v confirm=%q", it.armed != nil, it.confirm)
 	}
-	h.tt.Advance(removeArm)
-	tick()
-	if h.a.downloadArmed(downloadCommand{kind: downloadDelete, ids: []int{1, 2}}) {
-		t.Error("the confirmation did not expire")
+	act(it.do)()
+	if !it.armed() || len(h.fake.DownloadQueue()) != 6 {
+		t.Fatal("first choice should arm in place without running")
+	}
+	h.tt.Advance(100 * time.Millisecond)
+	h.tt.Frame()
+	act(it.do)()
+	if !it.armed() || len(h.fake.DownloadQueue()) != 6 {
+		t.Fatal("repeat click within repeatClickTime should keep item armed without running")
+	}
+	h.tt.Advance(repeatClickTime)
+	h.tt.Frame()
+	act(it.do)()
+	if it.armed() {
+		t.Fatal("confirmed choice should disarm the item")
+	}
+	waitDownload(h, zh.DownloadsCommandDeleteSuccess())
+	if slices.Contains(queueIDs(h.fake.DownloadQueue()), 3002) {
+		t.Fatal("confirmed bulk delete did not remove chapter 3002")
 	}
 }

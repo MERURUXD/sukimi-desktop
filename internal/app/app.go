@@ -140,7 +140,6 @@ type app struct {
 	trackSheet           *trackSheet
 	libraryQuery         int
 	libraryListed        int // The libraryQuery whose snapshot was last accepted.
-	downloadArm          downloadArm
 	removeConfirm        *librarySelection
 	removedLibrary       map[int]bool
 	removeUntil          time.Time
@@ -537,7 +536,6 @@ func (a *app) resetSession() {
 	a.offlineOrphans.items, a.offlineOrphans.confirm = nil, nil
 	a.sourcePrefs = nil
 	a.removeConfirm = nil
-	a.downloadArm = downloadArm{}
 	a.offlineDeleteConfirm = nil
 	a.removedLibrary = nil
 	a.downloadChanges = downloadChanges{}
