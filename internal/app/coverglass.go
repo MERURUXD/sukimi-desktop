@@ -163,7 +163,7 @@ func (bc badgeCover) face(b ui.Element, right, bottom bool) ui.Element {
 }
 
 // mark is the text badge at the cover's top left. A nonempty tip adds a tooltip.
-func (bc badgeCover) mark(text, tip string, icon *ui.SVG) {
+func (bc badgeCover) mark(text, tip string, icon *ui.SVG) ui.Element {
 	badge := bc.face(ui.Row().Style(style.Height(coverBadgeH), style.Padding(0, 8), style.Gap(4), style.Radius(coverBadgeH/2)), false, false)
 	if tip != "" {
 		badge.Tooltip(tip)
@@ -172,6 +172,7 @@ func (bc badgeCover) mark(text, tip string, icon *ui.SVG) {
 		ui.Icon(icon).Style(style.Width(11), style.Height(11))
 		ui.Text(text).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(coverBadgeInk))
 	})
+	return badge
 }
 
 // count is a number at the cover's top left. Screen readers get it from the label of the row or card.

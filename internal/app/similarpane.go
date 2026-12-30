@@ -14,13 +14,14 @@ import (
 func (a *app) similarPane(p *similarPage, step *similarStep, it similarItem) ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
+	lib := a.similarLib(it.media)
 	pane := ui.Column().Key("similar-pane").Role(ui.RoleComplementary).Label(m.SimilarPreview()).Style(
 		style.Position(style.Absolute), style.Right(similarPaneRight), style.Top(similarPaneTop), style.Bottom(similarPaneEnd), style.Width(similarPaneW),
 		style.Radius(radiusLG), style.Overflow(style.Clip), kitSolidSurface())
 	pane.Children(func() {
 		ui.ScrollView().Style(style.Grow(1), style.MinHeight(0), fadeEnter(similarSwap)).Children(func() {
 			ui.Column().Style(style.Padding(20, 20, 16, 20), style.Gap(16)).Children(func() {
-				a.similarCover(it.media, it.lib, 132, 176, coverR)
+				a.similarCover(it.media, lib, 132, 176, coverR)
 				ui.Column().Style(style.Gap(4)).Children(func() { a.similarFacts(it.media, 3) })
 				a.similarHuntView(p, it)
 				a.similarTagList(m, step, it.media)
@@ -50,7 +51,7 @@ func (a *app) similarDock(p *similarPage, step *similarStep, it similarItem, hun
 		style.Position(style.Absolute), style.Left(a.pageLeft), style.Right(similarPaneRight), style.Bottom(similarPaneEnd), style.Height(h),
 		style.Radius(radiusLG), style.Padding(16), style.Gap(16), style.Align(style.Start))
 	panelGlass(dock).Children(func() {
-		a.similarCover(it.media, it.lib, 111, 148, radiusMD)
+		a.similarCover(it.media, a.similarLib(it.media), 111, 148, radiusMD)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.Gap(8)).Children(func() {
 			ui.Column().Style(style.Gap(2), style.NoShrink(true)).Children(func() { a.similarFacts(it.media, 1) })
 			if hunting {
@@ -73,7 +74,7 @@ func (a *app) similarFacts(media *anilist.Media, lines int) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	muted := panelMuted()
-	ui.Text(live(func() string { return a.similarTitle(c.Locale(), media) })).Role(ui.RoleHeading).Level(2).TooltipTruncated().
+	ui.Text(live(func() string { return a.similarTitle(c.Locale(), media) })).ContentTransition(similarRename).Role(ui.RoleHeading).Level(2).TooltipTruncated().
 		Style(style.FontSize(fontTitle), style.FontWeight(600), style.LineHeight(1.35), style.Wrap(true), style.MaxLines(lines))
 	line := func(s string) {
 		if s != "" {
@@ -124,6 +125,7 @@ func (a *app) similarSummary(m locales.Messages, media *anilist.Media, lines int
 
 // similarAct is the state behind the main button.
 type similarAct struct {
+	lib     *manga
 	hunt    *similarHunt
 	running bool
 	best    *manga
@@ -133,12 +135,16 @@ func (a *app) similarActions(p *similarPage, step *similarStep, it similarItem, 
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	primary := func(label string, icon *ui.SVG, do func()) {
-		b := kitButton(label, kitButtonOpts{Variant: btnPrimary, Icon: icon, Shrink: true}).Key("similar-primary").OnClick(act(do))
+		b := kitButton(label, kitButtonOpts{Variant: btnPrimary, Icon: icon, Shrink: true}).Style(fadeEnter(similarSwap)).Key("similar-primary").OnClick(act(do))
 		if grow {
 			b.Style(style.Grow(1), style.Justify(style.Center))
 		}
 	}
+	lib := a.similarLib(it.media)
 	ui.DynamicOn(live(func() similarAct {
+		if m := lib(); m != nil {
+			return similarAct{lib: m}
+		}
 		h := p.hunts[it.media.ID]
 		if h == nil {
 			return similarAct{}
@@ -150,13 +156,13 @@ func (a *app) similarActions(p *similarPage, step *similarStep, it similarItem, 
 		return s
 	}), func(s similarAct) {
 		switch h := s.hunt; {
-		case it.lib != nil:
-			resume := a.resumeItem(it.lib, func() *detail {
-				a.openDetailFrom(it.lib, sectionSimilar)
+		case s.lib != nil:
+			resume := a.resumeItem(s.lib, func() *detail {
+				a.openDetailFrom(s.lib, sectionSimilar)
 				return a.shownDetail()
 			})
 			primary(resume.label, resume.icon, resume.do)
-			quietButton(m.SimilarDetails(), sizeMD).OnClick(act(func() { a.openDetailFrom(it.lib, sectionSimilar) }))
+			quietButton(m.SimilarDetails(), sizeMD).Style(fadeEnter(similarSwap)).OnClick(act(func() { a.openDetailFrom(s.lib, sectionSimilar) }))
 		case h == nil:
 			primary(m.SimilarHunt(), iconSearch, func() { a.startSimilarHunt(p, it.media, "", false) })
 		case s.best != nil:
@@ -196,9 +202,7 @@ func (a *app) openSimilarFound(h *similarHunt, m *manga) {
 
 // similarHuntView lists what the sources have so far. Results stay while the user looks at other works.
 func (a *app) similarHuntView(p *similarPage, it similarItem) {
-	if it.lib != nil {
-		return
-	}
+	lib := a.similarLib(it.media)
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	type face struct {
@@ -213,7 +217,7 @@ func (a *app) similarHuntView(p *similarPage, it similarItem) {
 	}
 	ui.DynamicOn(live(func() face {
 		h := p.hunts[it.media.ID]
-		if h == nil {
+		if h == nil || lib() != nil {
 			return face{}
 		}
 		same, near := h.found()

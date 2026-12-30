@@ -60,7 +60,7 @@ func stripSimilarWidthWith(measure func(string, stripMeasureAttr) float32, cell 
 func (a *app) similarEntryArt(cell similarCell) {
 	items := a.similarEntryItems(cell.art)
 	for _, it := range items[:min(cell.covers, len(items))] {
-		a.similarCover(it.media, it.lib, similarEntryCoverW, similarEntryCoverH, radiusSM-2)
+		a.similarCover(it.media, a.similarLib(it.media), similarEntryCoverW, similarEntryCoverH, radiusSM-2)
 	}
 }
 

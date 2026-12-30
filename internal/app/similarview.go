@@ -75,7 +75,10 @@ func (p *similarPage) rows(shown []similarItem, cols int) []similarRow {
 	tiles := func(key string, items []similarItem) {
 		for i := 0; i < len(items); i += cols {
 			r := similarRow{kind: similarRowTiles, cols: cols}
-			copy(r.items[:cols], items[i:])
+			for k, it := range items[i:min(i+cols, len(items))] {
+				it.lib = nil // Tiles follow it themselves: a mark must not make the row anew.
+				r.items[k] = it
+			}
 			r.key = key + p.place.key(r.ids())
 			out = append(out, r)
 		}
@@ -200,17 +203,10 @@ func (a *app) similarHead(p *similarPage) {
 		ui.Text(m.SimilarTitle()).Role(ui.RoleHeading).Level(1).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true))
 	})
 	type trailKey struct {
-		step   *similarStep
-		n      int
-		titles string
+		step *similarStep
+		n    int
 	}
-	ui.DynamicOn(live(func() trailKey {
-		k := trailKey{step: p.step(), n: len(p.trail)}
-		for _, s := range p.trail {
-			k.titles += a.similarSeedTitle(c.Locale(), s) + "\n"
-		}
-		return k
-	}), func(trailKey) {
+	ui.DynamicOn(live(func() trailKey { return trailKey{p.step(), len(p.trail)} }), func(trailKey) {
 		ui.Row().Role(ui.RoleNavigation).Label(m.SimilarBasis()).Style(style.Gap(8), style.Align(style.Center), style.Wrap(true)).Children(func() {
 			ui.Text(m.SimilarBasis()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 			for i, s := range p.trail {
@@ -237,13 +233,13 @@ func (a *app) similarSeedTitle(locale string, s *similarStep) string {
 func (a *app) similarSeedChip(p *similarPage, i int, s *similarStep) {
 	c := ui.Current()
 	tk := kitTokens()
-	title, current := a.similarSeedTitle(c.Locale(), s), i == len(p.trail)-1
+	title, current := live(func() string { return a.similarSeedTitle(c.Locale(), s) }), i == len(p.trail)-1
 	var chip ui.Element
 	if current {
 		chip = ui.Row()
 		chip.Style(style.Background(tk.SurfaceSelected))
 	} else {
-		chip = ui.ButtonBase().Label(locales.In(c.Locale()).SimilarBasisBack(title)).OnClick(act(func() { a.similarBackTo(p, i) }))
+		chip = ui.ButtonBase().Label(func() string { return locales.In(c.Locale()).SimilarBasisBack(title()) }).OnClick(act(func() { a.similarBackTo(p, i) }))
 		chip.Style(style.Background(tk.SurfaceSubtle), style.Hover(style.Background(tk.SurfaceHover)))
 	}
 	chip.Key("seed-"+strconv.Itoa(i)).Style(style.Height(ctrlH), style.Padding(0, 12, 0, 5), style.Gap(8), style.Align(style.Center), style.Radius(10), style.MaxWidth(240))
@@ -251,9 +247,9 @@ func (a *app) similarSeedChip(p *similarPage, i int, s *similarStep) {
 		if s.m != nil {
 			a.workMiniCover(s.m, 20, 26)
 		} else {
-			a.similarCover(&s.seed, nil, 20, 26, miniR)
+			a.similarCover(&s.seed, noManga, 20, 26, miniR)
 		}
-		ui.Text(title).TooltipTruncated().Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
+		ui.Text(title).ContentTransition(similarRename).TooltipTruncated().Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 	})
 }
 
@@ -266,22 +262,20 @@ func (a *app) similarBasisNote(p *similarPage, step *similarStep) {
 	m := locales.In(c.Locale())
 	type note struct {
 		loaded, sure, fixing bool
-		title                string
 	}
 	ui.DynamicOn(live(func() note {
-		n := note{loaded: step.state.loaded, sure: step.sure, fixing: step.fix != nil}
-		if n.loaded {
-			n.title = a.similarTitle(c.Locale(), &step.seed)
-		}
-		return n
+		return note{loaded: step.state.loaded, sure: step.sure, fixing: step.fix != nil}
 	}), func(n note) {
 		if n.loaded {
-			text := m.SimilarBasisMatched(n.title)
-			if !n.sure {
-				text = m.SimilarBasisUnsure(n.title)
-			}
-			ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
-				ui.Text(text).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Wrap(true), style.MinWidth(0), style.Shrink(1))
+			text := live(func() string {
+				title := a.similarTitle(c.Locale(), &step.seed)
+				if !n.sure {
+					return m.SimilarBasisUnsure(title)
+				}
+				return m.SimilarBasisMatched(title)
+			})
+			ui.Row().Style(style.Gap(4), style.Align(style.Center), fadeEnter(similarSwap)).Children(func() {
+				ui.Text(text).ContentTransition(similarRename).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Wrap(true), style.MinWidth(0), style.Shrink(1))
 				if !n.fixing {
 					textButton(m.SimilarWrongWork(), kitButtonOpts{}).Key("similar-wrong").OnClick(act(func() {
 						step.fix = &similarFix{q: step.m.title}
@@ -300,7 +294,7 @@ func (a *app) similarFixView(p *similarPage, step *similarStep, cancelable bool)
 	m := locales.In(c.Locale())
 	fix := step.fix
 	search := act(func() { a.searchSimilarFix(p, fix) })
-	ui.Column().Key("similar-fix").Style(style.Gap(8), style.MaxWidth(520)).Children(func() {
+	ui.Column().Key("similar-fix").Style(style.Gap(8), style.MaxWidth(520), fadeEnter(similarSwap)).Children(func() {
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			row, input := kitTextInput(&fix.q, kitInputOpts{Search: true, Placeholder: m.SimilarFixSearch(), Label: m.SimilarFixSearch()})
 			row.Style(style.Grow(1), style.MinWidth(0))
@@ -337,7 +331,7 @@ func (a *app) similarFixView(p *similarPage, step *similarStep, cancelable bool)
 					style.Gap(12), style.Align(style.Center), style.Padding(6, rowPadX), style.Radius(rowR), style.Hover(style.Background(rowHover)))
 				b.OnClick(act(func() { a.fixSimilar(p, step, *media) }))
 				b.Children(func() {
-					a.similarCover(media, nil, 33, 44, miniR)
+					a.similarCover(media, noManga, 33, 44, miniR)
 					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 						ui.Text(title).TooltipTruncated().Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 						ui.Text(similarByline(media)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
@@ -370,7 +364,7 @@ func (a *app) similarFilters(step *similarStep) {
 		return filters{strings.Join(similarChips(items, step, m), "\n"), counts, len(items) > 0}
 	})
 	ui.Show(func() bool { return face().any }, func() {
-		ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Wrap(true)).Children(func() {
+		ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Wrap(true), fadeEnter(similarSwap)).Children(func() {
 			ui.DynamicOn(func() [3]int { return face().counts }, func(n [3]int) {
 				capsuleTabsWith(&step.shelf, capsuleTabsOpts{Size: sizeSM, TrailingCount: true},
 					m.SimilarAll(n[similarAll]), m.SimilarInLibrary(n[similarInLibrary]), m.SimilarNotInLibrary(n[similarNotInLibrary]))
@@ -471,8 +465,9 @@ func (a *app) similarSkeleton(m locales.Messages) {
 	})
 }
 
-// similarCover draws AniList's cover. It asks for the image only once it is near the view.
-func (a *app) similarCover(media *anilist.Media, lib *manga, w, h, radius float32) ui.Element {
+// similarCover draws AniList's cover. It asks for the image only once it is near the view, and fades it in if it arrives
+// after the box.
+func (a *app) similarCover(media *anilist.Media, lib func() *manga, w, h, radius float32) ui.Element {
 	box := ui.Box().Style(style.Radius(radius), style.Overflow(style.Clip), style.Background(style.Palette.Surface), style.NoShrink(true))
 	if w > 0 {
 		box.Style(style.Width(w), style.Height(h))
@@ -499,15 +494,16 @@ func (a *app) similarCover(media *anilist.Media, lib *manga, w, h, radius float3
 			return image() != nil
 		}), func() {
 			img := ui.Image(live(func() ui.ImageSource { return image() })).Fit(ui.Cover).Element
-			nsfwBlurred(img, a.similarBlur(media, lib)).Style(style.Width(style.Fill), style.Height(style.Fill))
+			nsfwBlurred(img, a.similarBlur(media, lib)).Style(style.Width(style.Fill), style.Height(style.Fill), fadeEnter(similarArrive))
 		})
 	})
 	return box
 }
 
 // similarBlur follows the settings for adult works. A library entry can also be marked as one by the user.
-func (a *app) similarBlur(media *anilist.Media, lib *manga) *ui.Animated {
+func (a *app) similarBlur(media *anilist.Media, lib func() *manga) *ui.Animated {
 	want := live(func() bool {
+		lib := lib()
 		return !a.nsfwRevealed && (media.Adult && a.nsfwBlurs() || lib != nil && a.nsfwBlurred(lib))
 	})
 	k := ui.NewAnimated(boolF(ui.Untrack(want)), nsfwBlurAnim)
@@ -525,25 +521,28 @@ func (a *app) similarTile(p *similarPage, it similarItem) ui.Element {
 		sel, ok := similarSelected(shown, step)
 		return ok && sel.media.ID == it.media.ID
 	})
+	lib := a.similarLib(it.media)
 	hov := ui.NewSignal(false)
 	card := accessibleWorkCard(func() string {
-		if it.lib != nil {
+		if lib() != nil {
 			return m.SimilarTileInLibrary(title())
 		}
 		return title()
 	}, selected).Key(strconv.FormatInt(it.media.ID, 10)).Style(style.Gap(8), style.Grow(1), style.Basis(0), style.MinWidth(0))
 	card.OnHover(hov.Set)
 	card.OnClick(act(func() { p.step().sel = it.media.ID }))
-	if it.lib != nil {
-		card.OnPointer(func(e ui.PointerEvent) {
-			if e.Kind == ui.PointerPress && e.Button == 0 && e.Clicks == 2 {
-				act(func() { a.openDetailFrom(it.lib, sectionSimilar) })()
-			}
-		})
-		a.registerFocusTarget(detailFocusKey(sectionSimilar, strconv.Itoa(it.lib.id)), detailFocusGroup(sectionSimilar), card)
-	}
+	card.OnPointer(func(e ui.PointerEvent) {
+		if m := ui.Untrack(lib); m != nil && e.Kind == ui.PointerPress && e.Button == 0 && e.Clicks == 2 {
+			act(func() { a.openDetailFrom(m, sectionSimilar) })()
+		}
+	})
 	accent := kitTokens().Accent
 	card.Children(func() {
+		ui.DynamicOn(lib, func(m *manga) {
+			if m != nil {
+				a.registerFocusTarget(detailFocusKey(sectionSimilar, strconv.Itoa(m.id)), detailFocusGroup(sectionSimilar), card)
+			}
+		})
 		ring := ui.Box().Style(style.Radius(coverR+4), style.Padding(2), style.Margin(-4), style.BorderWidth(2), style.BorderColor(func() style.Color {
 			if selected() {
 				return accent
@@ -551,22 +550,21 @@ func (a *app) similarTile(p *similarPage, it similarItem) ui.Element {
 			return style.Transparent
 		}))
 		ring.Children(func() {
-			cover := a.similarCover(it.media, it.lib, 0, 0, coverR)
+			cover := a.similarCover(it.media, lib, 0, 0, coverR)
 			liftCover(cover, func() bool { return hov.Get() })
 			bc := badgeCover{cover, live(func() *ui.Bitmap { return nil })} // Solid: these covers have no frosted copy.
 			cover.Children(func() {
-				if it.lib != nil {
-					bc.mark(m.BrowseInLibrary(), "", iconCheck)
-					return
-				}
+				ui.Show(func() bool { return lib() != nil }, func() {
+					bc.mark(m.BrowseInLibrary(), "", iconCheck).Style(similarBadgeEnter())
+				})
 				ui.Show(live(func() bool {
 					h := p.hunts[it.media.ID]
-					return h != nil && h.lang == "" && h.custom == "" && h.absent()
-				}), func() { bc.mark(m.SimilarNoSource(), "", iconMinus) })
+					return lib() == nil && h != nil && h.lang == "" && h.custom == "" && h.absent()
+				}), func() { bc.mark(m.SimilarNoSource(), "", iconMinus).Style(similarBadgeEnter()) })
 			})
 		})
 		ui.Column().Style(style.Gap(2), style.Margin(2, 0, 0, 0)).Children(func() {
-			ui.Text(title).TooltipTruncated().Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
+			ui.Text(title).ContentTransition(similarRename).TooltipTruncated().Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
 			if shared, _ := similarTags(m, &p.step().seed, it.media); len(shared) > 0 {
 				ui.Text(strings.Join(shared[:min(len(shared), 3)], " · ")).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 			}
@@ -627,7 +625,9 @@ func (a *app) similarBar() {
 		shown, _ := similarFiltered(a.similarItems(step), step)
 		it, _ := similarSelected(shown, step)
 		wide := size.Get().Width >= similarPaneFrom
-		return preview{step, it, wide, !wide && it.media != nil && it.lib == nil && p.hunts[it.media.ID] != nil}
+		hunt := !wide && it.media != nil && it.lib == nil && p.hunts[it.media.ID] != nil
+		it.lib = nil // The preview follows it itself.
+		return preview{step, it, wide, hunt}
 	}), func(v preview) {
 		now := previewNone
 		var pane ui.Element
@@ -646,3 +646,24 @@ func (a *app) similarBar() {
 }
 
 var similarSwap = ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}
+
+// What the page learns of a work bit by bit comes in on the same terms: its cover, its Chinese title, and its mark. None of
+// it plays for what is already known as an element is made.
+var (
+	similarArrive = ui.Animation{Duration: coverFadeIn, Ease: ui.EaseOut}
+	similarRename = ui.ContentTransition{Animation: ui.Animation{Duration: 240 * time.Millisecond, Ease: ui.EaseOut}}
+)
+
+func similarBadgeEnter() style.Attr {
+	if kitPrefs().ReduceMotion {
+		return fadeEnter(similarSwap)
+	}
+	return style.Of(style.Enter(style.Opacity(0), style.Scale(0.8)), ui.Animate(&ui.Transition{Animation: similarRename.Animation, Opacity: true, Pose: true}))
+}
+
+func noManga() *manga { return nil }
+
+// similarLib follows the library entry of a recommended work, which can turn up after the work shows.
+func (a *app) similarLib(media *anilist.Media) func() *manga {
+	return live(func() *manga { return a.similarEntry(media) })
+}

@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/anilist"
@@ -175,6 +176,7 @@ type similarHarness struct {
 	*harness
 	ani  *fakeAniList
 	conn *similarConn
+	hold atomic.Pointer[chan struct{}] // Covers wait for it.
 }
 
 func newSimilarHarness(t *testing.T, width, height float32) *similarHarness {
@@ -184,6 +186,13 @@ func newSimilarHarness(t *testing.T, width, height float32) *similarHarness {
 	covers := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
 			t.Error("a cover request carried credentials")
+		}
+		if hold := s.hold.Load(); hold != nil {
+			select {
+			case <-*hold:
+			case <-r.Context().Done():
+				return
+			}
 		}
 		id, _ := strconv.Atoi(strings.Trim(r.URL.Path, "/"))
 		_, _ = w.Write(similarCoverPNG(id))

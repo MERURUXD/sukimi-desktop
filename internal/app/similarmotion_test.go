@@ -2,6 +2,8 @@ package app
 
 import (
 	"fmt"
+	"image"
+	"image/draw"
 	"io"
 	"net/http"
 	"os"
@@ -10,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/anilist"
@@ -152,9 +155,7 @@ func TestSimilarMotionVideo(t *testing.T) {
 	if dir == "" {
 		t.Skip("set SUKIMI_SIMILAR_VIDEO to record the page")
 	}
-	s := newSimilarHarness(t, 1200, 800)
-	s.motionOn()
-	s.click(zh.SimilarEntryAria())
+	s, arrive := similarArriving(t)
 	frames, n := t.TempDir(), 0
 	record := func(count int) {
 		for range count {
@@ -164,16 +165,11 @@ func TestSimilarMotionVideo(t *testing.T) {
 		}
 	}
 	s.until("recommendations", func() bool { return s.a.similar.step().state.loaded })
-	record(12)
-	s.drain("covers", func() bool {
-		for _, c := range s.a.similarInfo.covers.byURL {
-			if c.image == nil {
-				return false
-			}
-		}
-		return true
-	})
 	record(25)
+	for _, step := range arrive {
+		step.do()
+		record(35)
+	}
 	for range 2 { // Folded, then open again.
 		s.tt.Key(ui.Ctrl, ui.KeyB)
 		record(55)
@@ -201,4 +197,93 @@ func similarByID(s *similarHarness, id int64) *anilist.Media {
 	}
 	s.t.Fatalf("work %d is not listed", id)
 	return nil
+}
+
+type arrival struct {
+	name string
+	at   func() ui.Rect
+	do   func()
+}
+
+// similarArriving opens the page with nothing but AniList's answer, and returns what comes in after it.
+func similarArriving(t *testing.T) (*similarHarness, []arrival) {
+	s := newSimilarHarness(t, 1200, 800)
+	hold := make(chan struct{})
+	s.hold.Store(&hold)
+	release := sync.OnceFunc(func() { close(hold) })
+	t.Cleanup(release)
+	s.ani.works = slices.Clone(fakeSimilarWorks)
+	s.ani.works[2].chinese = ""
+	s.motionOn()
+	s.click(zh.SimilarEntryAria())
+	s.until("recommendations", func() bool { return s.a.similar.step().state.loaded })
+	card := func() ui.Rect {
+		for _, name := range []string{"灯台守の手紙", "灯塔守的信"} {
+			if r, ok := s.tt.Find(name); ok {
+				return r
+			}
+		}
+		t.Fatal("the work does not show")
+		return ui.Rect{}
+	}
+	part := func(x, y, w, h float32) func() ui.Rect {
+		return func() ui.Rect { r := card(); return ui.Rect{X: r.X + x, Y: r.Y + y, W: w, H: h} }
+	}
+	return s, []arrival{
+		{"cover", part(8, 40, 160, 180), func() {
+			release()
+			s.drain("covers", func() bool {
+				for _, c := range s.a.similarInfo.covers.byURL {
+					if c.image == nil {
+						return false
+					}
+				}
+				return true
+			})
+		}},
+		{"title", part(0, 258, 160, 26), act(func() {
+			s.a.similarStore().setSubject(s.a.similar, 3, similarSubject{name: "灯塔守的信", ids: []int64{30}})
+		})},
+		{"mark", part(4, 4, 90, 32), act(func() {
+			all := append(slices.Clone(s.a.mangas), &manga{id: 903, title: "灯塔守的信"})
+			s.a.acceptLibrarySnapshot(all, s.a.categories, nil, 0, 0)
+		})},
+	}
+}
+
+// Covers, Chinese titles and library marks come in one after another. Each passes through states between before and after.
+func TestSimilarArrivalsFade(t *testing.T) {
+	s, arrive := similarArriving(t)
+	s.settle()
+	look := func(r ui.Rect) *image.RGBA {
+		full := s.tt.Image()
+		k := float32(full.Bounds().Dx()) / 1200
+		out := image.NewRGBA(image.Rect(0, 0, int(r.W*k), int(r.H*k)))
+		draw.Draw(out, out.Bounds(), full, image.Pt(int(r.X*k), int(r.Y*k)), draw.Src)
+		return out
+	}
+	far := func(a, b *image.RGBA) (sum int) {
+		for i := range a.Pix {
+			sum += max(int(a.Pix[i])-int(b.Pix[i]), int(b.Pix[i])-int(a.Pix[i]))
+		}
+		return sum
+	}
+	for _, step := range arrive {
+		at := step.at()
+		before := look(at)
+		step.do()
+		s.tt.Frame()
+		s.tt.Frame()
+		s.tt.Frame()
+		half := look(at)
+		s.settle()
+		after := look(at)
+		whole := far(before, after)
+		if whole == 0 {
+			t.Fatalf("%s: nothing changed", step.name)
+		}
+		if far(half, before) == 0 || far(half, after) < whole/20 {
+			t.Errorf("%s: jumped; %d from before and %d from after of %d on the way", step.name, far(half, before), far(half, after), whole)
+		}
+	}
 }
