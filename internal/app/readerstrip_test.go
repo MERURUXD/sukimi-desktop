@@ -452,3 +452,109 @@ func TestStripOnAskAutoNextOffEdgeActionsAndPageDown(t *testing.T) {
 	u.tt.Key(0, ui.KeyPageUp)
 	u.until("PageUp leaves the completion screen", func() bool { return r.end == nil })
 }
+
+// Online in strip mode with auto-advance on, if the background next-chapter prefetch failed,
+// turning forward at the bottom must clear the failure, retry with joinAppendGo, and land on chapter 2 page 1.
+func TestStripOnlineAutoNextPastEndRetriesFailedPrefetch(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages, h.fake.PageWidth, h.fake.PageHeight = 3, crossPages, 400, 600
+	h.a.cfg.Reading, h.a.cfg.ReaderPreload, h.a.cfg.ReaderAutoNext = "strip", preloadMin, "on"
+	h.connect()
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.reading("第 1 话", 1) })
+	r := h.a.reader
+	next, ok := r.after(r.path[0])
+	if !ok {
+		t.Fatal("expected a next chapter after chapter 1")
+	}
+
+	h.fake.SetFailOperation("ChapterPages", true)
+	h.stripToEnd()
+	last := len(r.pages) - 1
+	h.until("chapter 2 background prefetch failed", func() bool {
+		return r.miss.to == next && h.a.edgeAfter(last).kind == edgeFailed &&
+			h.tt.HasText(zh.ReaderCrossFailed("第 2 话"))
+	})
+
+	h.fake.SetFailOperation("ChapterPages", false)
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("PageDown retries chapter 2 and lands on page 1", func() bool {
+		return r.miss.to == (step{}) && len(r.path) == 2 && r.path[1] == next && h.reading("第 2 话", 1)
+	})
+}
+
+// Online in strip mode with auto-advance on, if the background next-chapter prefetch (joinAppend) is still in flight,
+// turning forward at the bottom must upgrade it to joinAppendGo and land on chapter 2 page 1 once it completes.
+func TestStripOnlineAutoNextPastEndUpgradesInflightPrefetch(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages, h.fake.PageWidth, h.fake.PageHeight = 3, crossPages, 400, 600
+	h.a.cfg.Reading, h.a.cfg.ReaderPreload, h.a.cfg.ReaderAutoNext = "strip", preloadMin, "on"
+	h.connect()
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.reading("第 1 话", 1) })
+	r := h.a.reader
+	next, ok := r.after(r.path[0])
+	if !ok {
+		t.Fatal("expected a next chapter after chapter 1")
+	}
+
+	release := h.fake.Hold("ChapterPages")
+	defer release()
+	h.stripToEnd()
+	h.until("chapter 2 prefetch in flight as joinAppend", func() bool {
+		return r.fetching[next] == joinAppend
+	})
+
+	h.tt.Key(0, ui.KeyPageDown)
+	h.tt.Frame()
+	if got := r.fetching[next]; got != joinAppendGo {
+		t.Fatalf("expected in-flight chapter 2 fetch to upgrade to joinAppendGo (%d), got %d", joinAppendGo, got)
+	}
+
+	release()
+	h.until("chapter 2 appended and entered on page 1", func() bool {
+		return len(r.path) == 2 && r.path[1] == next && h.reading("第 2 话", 1)
+	})
+}
+
+// Online in strip mode with auto-advance on, if an in-flight prefetch is upgraded to joinAppendGo by PageDown
+// and the reader then turns backward off the bottom before the response arrives, it must downgrade to a silent append.
+func TestStripOnlineAutoNextPastEndUpgradeDowngradesOffEnd(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages, h.fake.PageWidth, h.fake.PageHeight = 3, crossPages, 400, 600
+	h.a.cfg.Reading, h.a.cfg.ReaderPreload, h.a.cfg.ReaderAutoNext = "strip", preloadMin, "on"
+	h.connect()
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("reader", func() bool { return h.a.screen == screenReader && h.reading("第 1 话", 1) })
+	r := h.a.reader
+	next, ok := r.after(r.path[0])
+	if !ok {
+		t.Fatal("expected a next chapter after chapter 1")
+	}
+
+	release := h.fake.Hold("ChapterPages")
+	defer release()
+	h.stripToEnd()
+	h.until("chapter 2 prefetch in flight as joinAppend", func() bool {
+		return r.fetching[next] == joinAppend
+	})
+
+	h.tt.Key(0, ui.KeyPageDown)
+	h.tt.Frame()
+	if got := r.fetching[next]; got != joinAppendGo {
+		t.Fatalf("expected in-flight chapter 2 fetch to upgrade to joinAppendGo (%d), got %d", joinAppendGo, got)
+	}
+
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("left bottom before response arrives", func() bool { return !r.seesEnd() })
+	beforeIdx := r.index
+
+	release()
+	h.until("chapter 2 silently appended without hijacking viewport", func() bool {
+		_, busy := r.fetching[next]
+		return len(r.path) == 2 && r.path[1] == next && !busy
+	})
+	if r.index != beforeIdx || r.here() != r.path[0] {
+		t.Fatalf("expected viewport to stay on chapter 1 index %d after leaving bottom, got index=%d chapter=%v", beforeIdx, r.index, r.here())
+	}
+}

@@ -107,7 +107,7 @@ func (a *app) pastEnd(autoNext bool) {
 	case r.mode != "strip":
 		a.cross(crossing{kind: crossLoading, from: last, to: o.to})
 		a.fetchChapter(r, o.to, joinAppendGo)
-	case a.stripHeld(o.to):
+	default:
 		r.cross = crossing{}
 		if r.miss.to == o.to {
 			r.miss = missed{}
