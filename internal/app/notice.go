@@ -266,11 +266,9 @@ func (a *app) catchUp() {
 		}
 		return func() {
 			was := before != nil && before.running
-			if a.job == before {
-				a.jobChanged(jobOf(j))
-			}
+			a.jobRead(before, j)
 			// Let running checks finish normally and do not repeat completion already handled by jobChanged.
-			if u := a.updates; u != nil && !was && round == a.updatePoll && !a.job.running && at != u.feedCheck {
+			if u := a.updates; u != nil && !was && round == a.updatePoll && (a.job == nil || !a.job.running) && at != u.feedCheck {
 				a.roundEnded()
 			}
 		}

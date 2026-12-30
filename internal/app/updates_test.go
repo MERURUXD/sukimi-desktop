@@ -393,6 +393,44 @@ func serveMalformedPush(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	return nil
 }
 
+// An idle status requested before the check but answered during its start must not hide that the check is running.
+func TestCheckUpdatesOutlastsEarlierIdleStatus(t *testing.T) {
+	for _, reconnect := range []bool{false, true} {
+		t.Run(fmt.Sprintf("reconnect=%t", reconnect), func(t *testing.T) {
+			h := newHarness(t, "NONE", nil, "")
+			h.fake.CheckTime = time.Hour
+			held := func(op string) func() bool {
+				return func() bool { n, _ := h.fake.Held(op); return n == 1 }
+			}
+			var releaseStatus func()
+			if reconnect {
+				h.connect()
+				h.until("first status", func() bool { return h.a.job != nil })
+				releaseStatus = h.fake.Hold("UpdateStatus")
+				h.a.catchUp()
+			} else {
+				releaseStatus = h.fake.Hold("UpdateStatus")
+				h.connect()
+			}
+			defer releaseStatus()
+			h.until("status requested", held("UpdateStatus"))
+			h.click(zh.NavUpdates())
+			h.until("updates list", func() bool { return !h.a.updates.loading && h.tt.HasText(zh.UpdatesCheck()) })
+			releaseStart := h.fake.Hold("UpdateLibrary")
+			defer releaseStart()
+			h.click(zh.UpdatesCheck())
+			h.until("check requested", held("UpdateLibrary"))
+			releaseStatus()
+			h.until("idle status handled", func() bool { return h.a.inflight.Load() == 1 })
+			releaseStart()
+			h.drain("check reply", func() bool { return !h.a.updateStarting })
+			if h.a.job == nil || !h.a.job.running {
+				t.Fatalf("the server started a check, but the app shows %+v", h.a.job)
+			}
+		})
+	}
+}
+
 func TestCheckUpdatesRefreshesWithoutRefetchingCovers(t *testing.T) {
 	h := updatesHarness(t, 3)
 	h.until("cover", func() bool {
