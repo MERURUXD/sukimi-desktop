@@ -2611,6 +2611,7 @@
   "readerStatusRead": "已读",
   "readerStatusUnread": "未读",
   "readerStitchAdjusted": "后续第 {first}–{second} 页已自动拼页，当前排布已调整",
+  "readerStitchJoined": "已拼页",
   "readerStitchMerged": "已自动拼接第 {first}–{second} 页",
   "readerStitchSoloBefore": "下一页（第 {first}–{second} 页）为拼页，本页单独显示",
   "readerStitchSpreads": "智能拼页（实验性）",

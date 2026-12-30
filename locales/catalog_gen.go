@@ -18227,6 +18227,18 @@ func (msgs Messages) ReaderStitchAdjusted(first int, second int) string {
 	return Catalog.Format(msgs.locale, "readerStitchAdjusted", map[string]any{"first": first, "second": second})
 }
 
+// ReaderStitchJoined says "已拼页"
+// in the language the app shows.
+func ReaderStitchJoined() string {
+	return Catalog.Say("readerStitchJoined", nil)
+}
+
+// ReaderStitchJoined says "已拼页"
+// in the language of msgs.
+func (msgs Messages) ReaderStitchJoined() string {
+	return Catalog.Format(msgs.locale, "readerStitchJoined", nil)
+}
+
 // ReaderStitchMerged says "已自动拼接第 {first}–{second} 页"
 // in the language the app shows.
 func ReaderStitchMerged(first int, second int) string {

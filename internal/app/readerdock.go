@@ -217,7 +217,7 @@ func (a *app) dockChapter(r *reader) ui.Element {
 	return b
 }
 
-// dockCounter shows the page position. The estimated time left sits under it, within the dock's height, and only when there is enough data.
+// dockCounter shows the page position. The stitched status and estimated time left sit under it, within the dock's height.
 func (a *app) dockCounter(r *reader) {
 	m := locales.In(ui.Current().Locale())
 	pageText := live(func() string {
@@ -228,34 +228,51 @@ func (a *app) dockCounter(r *reader) {
 		}
 		return fmt.Sprintf("%s / %d", counter, p.total)
 	})
+	stitched := live(func() bool {
+		_, ok := r.stitchedKeyFor(r.spread())
+		return ok
+	})
 	remain := live(func() string {
 		if _, ch, _, ok := a.readerRemaining(); ok {
 			return remainText(m, ch)
 		}
 		return ""
 	})
-	tip := live(func() string {
-		pace, ch, up, ok := a.readerRemaining()
-		if !ok {
-			return ""
+	sub := live(func() string {
+		left := remain()
+		if stitched() {
+			return joinDot(m.ReaderStitchJoined(), left)
 		}
-		return readerRemainTip(m, pace, readerMode(r), ch, up)
+		return left
+	})
+	tip := live(func() string {
+		var stitchTip, remainTip string
+		if stitched() {
+			sp := r.spread()
+			stitchTip = m.ReaderStitchMerged(r.pages[sp[0]].num+1, r.pages[sp[1]].num+1)
+		}
+		if pace, ch, up, ok := a.readerRemaining(); ok {
+			remainTip = readerRemainTip(m, pace, readerMode(r), ch, up)
+		}
+		return joinDot(stitchTip, remainTip)
 	})
 	label := live(func() string {
-		if left := remain(); left != "" {
-			return joinDot(pageText(), left)
-		}
-		return pageText()
+		return joinDot(pageText(), sub())
 	})
-	// Focusable status node exposes the page counter, chapter remaining time, and (via Tooltip) catch-up tip to keyboard and screen reader users.
+	// Focusable status node exposes the page counter, stitched state, chapter remaining time, and (via Tooltip) catch-up tip to keyboard and screen reader users.
 	ui.Column().Focusable().Role(ui.RoleStatus).Label(label).
 		Style(style.MinWidth(72), style.NoShrink(true), style.Height(barBtn), style.Radius(barBtn/2), style.Align(style.Center), style.Justify(style.Center)).
 		Tooltip(tip).
 		Children(func() {
-			ui.Text(pageText).Style(style.TextAlign(style.Center), style.FontSize(fontBody), style.FontWeight(700), style.FontFeatures("tnum"))
-			ui.DynamicOn(remain, func(left string) {
-				if left != "" {
-					ui.Text(left).Style(style.FontSize(fontSmall), style.TextColor(glassMuted()), style.SingleLine(true), style.FontFeatures("tnum"))
+			ui.Row().Style(style.Gap(4), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				ui.Show(stitched, func() {
+					animIcon(iconBookOpen, 13, iconAnimOpts{Active: playOnce()})
+				})
+				ui.Text(pageText).Style(style.TextAlign(style.Center), style.FontSize(fontBody), style.FontWeight(700), style.FontFeatures("tnum"))
+			})
+			ui.DynamicOn(sub, func(s string) {
+				if s != "" {
+					ui.Text(s).Style(style.FontSize(fontSmall), style.TextColor(glassMuted()), style.SingleLine(true), style.FontFeatures("tnum"))
 				}
 			})
 		})
@@ -441,15 +458,22 @@ func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) ui.Element {
 				return
 			}
 			// Keep the focus group and its ReaderJumpPage label on the segmented branch so the >segMax slider keeps a unique label.
+			hoveredIdx := ui.NewSignal(-1)
+			focusedIdx := ui.NewSignal(-1)
 			ui.Row().Direction(dir).Role(ui.RoleGroup).Label(m.ReaderJumpPage()).FocusGroup(ui.Horizontal).
 				Style(style.Grow(1), style.MinWidth(0), style.Height(barBtn), style.Gap(3), style.Align(style.Center)).
 				Children(func() {
 					for k := sp.lo; k < sp.lo+sp.total; k++ {
-						hovered := ui.NewSignal(false)
 						focused := ui.NewSignal(false)
 						key := pageKey{sp.ch.id, r.pages[k].num}
 						isCur := live(func() bool { return k < len(r.pages) && slices.Contains(r.spread(), k) })
-						seg := ui.ButtonBase().Label(m.ReaderJumpToPage(r.pages[k].num+1)).Checked(isCur).Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Height(barBtn))
+						desc := live(func() string {
+							if k < len(r.pages) && ((k < len(r.pages)-1 && r.stitchedAt(k)) || (k > sp.lo && r.stitchedAt(k-1))) {
+								return m.ReaderStitchJoined()
+							}
+							return ""
+						})
+						seg := ui.ButtonBase().Label(m.ReaderJumpToPage(r.pages[k].num+1)).Description(desc).Checked(isCur).Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Height(barBtn))
 						if ui.Untrack(isCur) {
 							seg.Current(ui.CurrentPage)
 						}
@@ -461,23 +485,36 @@ func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) ui.Element {
 								seg.Current(ui.CurrentNone)
 							}
 						})
-						seg.OnHover(func(in bool) { hovered.Set(in) })
+						seg.OnHover(func(in bool) {
+							if in {
+								hoveredIdx.Set(k)
+							} else if hoveredIdx.Peek() == k {
+								hoveredIdx.Set(-1)
+							}
+						})
 						seg.OnFocus(func(in bool) {
 							show := in && seg.FocusVisible()
 							focused.Set(show)
 							if show {
+								focusedIdx.Set(k)
 								a.showFocusPreview(key)
 							} else {
+								if focusedIdx.Peek() == k {
+									focusedIdx.Set(-1)
+								}
 								a.clearFocusPreview(key)
 							}
 						})
 						ui.OnCleanup(func() {
 							if focused.Peek() {
+								if focusedIdx.Peek() == k {
+									focusedIdx.Set(-1)
+								}
 								a.clearFocusPreview(key)
 							}
 						})
 						seg.OnClick(act(func() { a.show(k) })).Children(func() {
-							ui.Box().Style(style.Grow(1), style.Radius(4), style.Dynamic(func() style.Attr {
+							ui.Box().Style(style.Grow(1), style.Dynamic(func() style.Attr {
 								epoch.Get()
 								t := c.Theme()
 								accent := t.Text
@@ -485,17 +522,35 @@ func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) ui.Element {
 									accent, _ = coverAccent(r.d.m, t)
 								}
 								if k >= len(r.pages) {
-									return style.Of(style.Height(6), style.Background(trackColor(t)))
+									return style.Of(style.Height(6), style.Radius(4), style.Margin(0), style.Background(trackColor(t)))
 								}
+								joinNext := k < len(r.pages)-1 && r.stitchedAt(k)
+								joinPrev := k > sp.lo && r.stitchedAt(k-1)
+								hIdx, fIdx := hoveredIdx.Get(), focusedIdx.Get()
+								isActive := hIdx == k || fIdx == k ||
+									(joinNext && (hIdx == k+1 || fIdx == k+1)) ||
+									(joinPrev && (hIdx == k-1 || fIdx == k-1))
 								s := segOf(k, r.spread(), r.pages[k])
 								h := float32(6)
 								switch {
 								case s == segCurrent:
 									h = 14
-								case hovered.Get() || focused.Get():
+								case isActive:
 									h = 12
 								}
-								return style.Of(style.Height(h), style.Background(segColor(s, t, accent)))
+								// Fuse confirmed stitched pairs across the 3 DIP gap so both halves read as one spread.
+								joinRight := (!rtl && joinNext) || (rtl && joinPrev)
+								joinLeft := (rtl && joinNext) || (!rtl && joinPrev)
+								rad := style.Radius(4)
+								margin := style.Margin(0)
+								if joinRight {
+									rad = style.Radius(4, 0, 0, 4)
+									margin = style.Margin(0, -1.5, 0, 0)
+								} else if joinLeft {
+									rad = style.Radius(0, 4, 4, 0)
+									margin = style.Margin(0, 0, 0, -1.5)
+								}
+								return style.Of(style.Height(h), rad, margin, style.Background(segColor(s, t, accent)))
 							}))
 						})
 					}
