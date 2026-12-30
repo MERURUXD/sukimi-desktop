@@ -377,6 +377,8 @@ type settingOpts struct {
 	off func() bool   // Dim the label and hint together when unavailable.
 	why func() string // Explain why the row is unavailable (see needsOn) in a tooltip on the entire row.
 	tip *settingTip   // Optional expandable info-tip button shown beside the row label.
+	// lead draws a small mark before the label, such as the color a chart above gives the row.
+	lead func()
 }
 
 func settingLine(left, control func()) ui.Element {
@@ -387,6 +389,9 @@ func settingLineWith(o settingOpts, left, control func()) ui.Element {
 	tile := settingsTile().Children(func() {
 		ui.Row().Style(style.Wrap(true), style.GapX(settingsCtrlGap), style.GapY(10), // A wrapping row puts its line at the top of MinHeight, which left short controls such as switches and sliders above the center.
 			style.Align(style.Center), style.AlignContent(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Children(func() {
+			if o.lead != nil {
+				left = settingsLead(o.lead, left)
+			}
 			col := ui.Column().Style(style.Grow(1), style.Basis(220), style.MinWidth(0), style.Gap(3)).Children(left)
 			if o.off != nil || o.why != nil {
 				col.Style(style.Opacity(func() float32 {
@@ -409,6 +414,16 @@ func settingLineWith(o settingOpts, left, control func()) ui.Element {
 		tile.Tooltip(o.why)
 	}
 	return tile
+}
+
+// settingsLead puts lead before the names of a row.
+func settingsLead(lead, names func()) func() {
+	return func() {
+		ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+			lead()
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(names)
+		})
+	}
 }
 
 func settingRow(label, hint string, control func()) ui.Element {
@@ -445,18 +460,27 @@ func settingsLinkLive(key, label, hint string, value func() string, open func())
 	if hint != "" {
 		text = func() string { return hint }
 	}
-	return settingsLinkRow(key, label, text, value, iconChevronRight, open)
+	return settingsLinkRow(key, label, text, value, iconChevronRight, settingsLinkOpts{}, open)
 }
 
 // settingsFolderLink makes the entire row open a folder outside the app, which the arrow on its folder icon tells apart from the chevron of a subpage.
 // Use it only when that is the row's sole action.
 func settingsFolderLink(key, label string, hint func() string, open func()) ui.Element {
-	m := locales.In(ui.Current().Locale())
-	// The tooltip doubles as the accessible description, which tells the row opens a folder.
-	return settingsLinkRow(key, label, hint, nil, iconOpenFolder, open).Tooltip(m.SettingsActionOpenFolder())
+	return settingsFolderLinkWith(key, label, hint, nil, open)
 }
 
-func settingsLinkRow(key, label string, hint, value func() string, icon *ui.SVG, open func()) ui.Element {
+func settingsFolderLinkWith(key, label string, hint func() string, lead, open func()) ui.Element {
+	m := locales.In(ui.Current().Locale())
+	// The tooltip doubles as the accessible description, which tells the row opens a folder.
+	return settingsLinkRow(key, label, hint, nil, iconOpenFolder, settingsLinkOpts{Lead: lead}, open).Tooltip(m.SettingsActionOpenFolder())
+}
+
+type settingsLinkOpts struct {
+	Lead func()           // As settingOpts.lead.
+	Name func(ui.Element) // Takes the label, for one that flies into the title of its page.
+}
+
+func settingsLinkRow(key, label string, hint, value func() string, icon *ui.SVG, o settingsLinkOpts, open func()) ui.Element {
 	tk := kitTokens()
 	settingsSectionRows++
 	hovered := ui.NewSignal(false)
@@ -473,12 +497,19 @@ func settingsLinkRow(key, label string, hint, value func() string, icon *ui.SVG,
 		ui.Animate(&kitColorTransition))
 	return b.Children(func() {
 		ui.Row().Style(style.Grow(1), style.GapX(settingsCtrlGap), style.Align(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Children(func() {
-			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
-				settingName(label)
+			names := func() {
+				name := settingName(label)
+				if o.Name != nil {
+					o.Name(name)
+				}
 				if hint != nil {
 					settingHint(hint)
 				}
-			})
+			}
+			if o.Lead != nil {
+				names = settingsLead(o.Lead, names)
+			}
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(names)
 			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 				if value != nil {
 					ui.Text(value).Style(style.FontSize(fontBody), style.TextColor(tk.InkSecondary), style.FontFeatures("tnum"), style.SingleLine(true))

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -18,7 +19,10 @@ import (
 )
 
 type storageView struct {
-	usage              map[string]int64
+	usage              map[string]int64 // A complete scan; nil while one runs.
+	shown              map[string]int64 // The last known size of each folder, which stays on screen while a scan replaces it.
+	motion             storageMotion
+	face               *storageFace
 	scan               uint64
 	scanCancel         context.CancelFunc
 	scanning, rescan   bool
@@ -95,7 +99,7 @@ func (a *app) resetStorage() {
 	a.cancelStorageScan()
 	st := &a.storage
 	st.scan++
-	st.usage = nil
+	st.usage, st.shown = nil, nil
 	// a.later drops old UI callbacks after resetSession increments a.gen, so clear scanning here to avoid locking out the next session.
 	st.scanning = false
 }
@@ -142,6 +146,16 @@ func (a *app) scanStorage() {
 				return false
 			}
 			sizes[path] = n
+			// Show each folder as it is counted. A new scan or session has moved st.scan on.
+			a.post(func() {
+				if seq != st.scan {
+					return
+				}
+				if st.shown == nil {
+					st.shown = map[string]int64{}
+				}
+				st.shown[path] = n
+			})
 			return true
 		}
 		ok := true
@@ -169,7 +183,7 @@ func (a *app) scanStorage() {
 			st.scanning = false
 			st.scanCancel = nil
 			if ok && seq == st.scan {
-				st.usage = sizes
+				st.usage, st.shown = sizes, maps.Clone(sizes)
 			}
 			rescan := st.rescan
 			st.rescan = false
@@ -292,6 +306,7 @@ func (a *app) storageSettings() {
 	if a.settingsFresh {
 		a.scanStorage()
 	}
+	a.storageBar(m)
 	busy := live(func() bool {
 		return st.checking || a.cfg.StoragePlan != nil || a.offlineMoving || a.offlineCleaning || a.offlinePicking
 	})
@@ -301,11 +316,12 @@ func (a *app) storageSettings() {
 	// Each row has one action: its control, or opening the folder when it has none.
 	row := func(title, path, root string, control func()) {
 		hint := live(func() string { return st.hint(m, path) })
+		lead := a.storageLeafSwatch(path)
 		if control == nil {
-			settingsFolderLink("folder-"+path, title, hint, func() { a.openDirectory(path, root, storageError) })
+			a.storagePoint(settingsFolderLinkWith("folder-"+path, title, hint, lead, func() { a.openDirectory(path, root, storageError) }), path)
 			return
 		}
-		settingRowLive(title, hint, control)
+		a.storagePoint(settingRowLiveWith(title, hint, settingOpts{lead: lead}, control), path)
 	}
 	settingsShow(live(func() bool { return a.cfg.StoragePlan != nil }), func() {
 		settingsSection("", "", func() {
@@ -321,6 +337,15 @@ func (a *app) storageSettings() {
 			})
 		})
 	})
+	body := ui.Column()
+	if a.settingsPage != "" {
+		a.storageRowRise(body, -1, "")
+	}
+	body.Children(func() { a.storageBody(m, row, change, busy) })
+}
+
+func (a *app) storageBody(m locales.Messages, row func(title, path, root string, control func()), change func(ui.Element, storageAction, string), busy func() bool) {
+	st := &a.storage
 	switch a.settingsPage {
 	case pageOfflineStorage:
 		a.offlineSettings()
@@ -391,59 +416,76 @@ func (a *app) storageSettings() {
 	}
 }
 
+// storageParts lists what the overview adds up, in the order it shows them.
+func (a *app) storageParts(m locales.Messages) (parts []storagePart) {
+	if root := a.dial.LocalDir(); root != "" && a.cfg.Server == connect.LocalAddr {
+		parts = append(parts, storagePart{page: pageShikiStorage, label: m.SettingsLocalShikiData(), leaves: []storageLeaf{
+			{root, m.SettingsStorageLibrary()},
+			{filepath.Join(root, "downloads"), m.SettingsStorageDownloads()},
+			{filepath.Join(root, "cache", "images"), m.SettingsStorageServer()},
+		}})
+	}
+	if a.offlineRoot != "" {
+		parts = append(parts, storagePart{page: pageOfflineStorage, label: m.SettingsOfflineReading(), leaves: []storageLeaf{
+			{filepath.Join(a.offlineRoot, "offline"), m.SettingsStorageAllOffline()},
+		}})
+	}
+	if root := a.bookmarkMediaRoot(); root != "" {
+		parts = append(parts, storagePart{page: pageBookmarkStorage, label: m.SettingsStorageBookmarks(), leaves: []storageLeaf{
+			{bookmarkmedia.Root(root), m.SettingsStorageOriginals()},
+			{bookmarkMateRoot(root), m.SettingsStorageMates()},
+		}})
+	}
+	if root := a.imageRoot(); root != "" {
+		parts = append(parts, storagePart{page: pageImageStorage, label: m.SettingsStorageImages(), cache: true, leaves: []storageLeaf{
+			{filepath.Join(root, "covers"), m.SettingsStorageCovers()},
+			{filepath.Join(root, "pages"), m.SettingsPageCache()},
+		}}, storagePart{page: pageAIStorage, label: m.SettingsStorageAI(), cache: true, leaves: []storageLeaf{
+			{filepath.Join(a.upscaleCacheRoot(), "upscale-cache"), m.SettingsStorageAI()},
+		}})
+	}
+	return parts
+}
+
+// partSize formats a category. It stays unknown until every folder of it is counted.
+func (st *storageView) partSize(m locales.Messages, p storagePart) string {
+	var total int64
+	for _, l := range p.leaves {
+		n, ok := st.shown[l.path]
+		if !ok {
+			return m.SettingsStorageBusy()
+		}
+		if n < 0 {
+			return m.SettingsStorageUnknown()
+		}
+		total += n
+	}
+	return sizeText(m, total)
+}
+
 func (a *app) storageOverview(m locales.Messages) {
 	st := &a.storage
-	link := func(page, label string, paths ...string) {
-		settingsLinkLive(page, label, "", live(func() string {
-			var total int64
-			for _, path := range paths {
-				n, ok := st.usage[path]
-				if !ok {
-					return m.SettingsStorageBusy()
+	parts := a.storageParts(m)
+	section := func(title string, cache bool) {
+		settingsSection(title, "", func() {
+			for i, p := range parts {
+				if p.cache != cache {
+					continue
 				}
-				if n < 0 {
-					return m.SettingsStorageUnknown()
-				}
-				total += n
+				row := settingsLinkRow(p.page, p.label, nil, live(func() string { return st.partSize(m, p) }), iconChevronRight, settingsLinkOpts{
+					Lead: func() { storageSwatch(p.page, p.cache, 0) },
+					Name: a.storageRowName(p.page),
+				}, func() { a.openSettingsPage(p.page) })
+				a.storageRowRise(a.storagePoint(row, p.page), i, p.page)
 			}
-			return sizeText(m, total)
-		}), func() { a.openSettingsPage(page) })
+			if !cache && a.offlineRoot == "" {
+				settingsNote(m.SettingsOfflineNoDirectory())
+			}
+		})
 	}
-	settingsSection("", "", func() {
-		settingRowLive(m.SettingsStorageTotal(), live(func() string {
-			if st.usage == nil {
-				return m.SettingsStorageBusy()
-			}
-			var total int64
-			for _, n := range st.usage {
-				if n < 0 {
-					return m.SettingsStorageUnknown()
-				}
-				total += n
-			}
-			return sizeText(m, total)
-		}), func() {
-			settingsTextButtonEnd(m.SettingsStorageRefresh()).Disabled(live(func() bool { return st.usage == nil })).OnClick(act(a.scanStorage))
-		})
-	})
-	settingsSection(m.SettingsStorageLocal(), "", func() {
-		if root := a.dial.LocalDir(); root != "" && a.cfg.Server == connect.LocalAddr {
-			link(pageShikiStorage, m.SettingsLocalShikiData(), root, filepath.Join(root, "downloads"), filepath.Join(root, "cache", "images"))
-		}
-		if a.offlineRoot != "" {
-			link(pageOfflineStorage, m.SettingsOfflineReading(), filepath.Join(a.offlineRoot, "offline"))
-		} else {
-			settingsNote(m.SettingsOfflineNoDirectory())
-		}
-		if paths := bookmarkStorage(a.bookmarkMediaRoot()); len(paths) > 0 {
-			link(pageBookmarkStorage, m.SettingsStorageBookmarks(), paths...)
-		}
-	})
-	if root := a.imageRoot(); root != "" {
-		settingsSection(m.SettingsStorageCache(), "", func() {
-			link(pageImageStorage, m.SettingsStorageImages(), filepath.Join(root, "covers"), filepath.Join(root, "pages"))
-			link(pageAIStorage, m.SettingsStorageAI(), filepath.Join(a.upscaleCacheRoot(), "upscale-cache"))
-		})
+	section(m.SettingsStorageLocal(), false)
+	if a.imageRoot() != "" {
+		section(m.SettingsStorageCache(), true)
 	}
 }
 
@@ -458,7 +500,7 @@ func (a *app) storageLimit(title string, covers bool) {
 }
 
 func (st *storageView) hint(m locales.Messages, path string) string {
-	n, ok := st.usage[path]
+	n, ok := st.shown[path]
 	size := m.SettingsStorageBusy()
 	if ok {
 		size = sizeText(m, n)

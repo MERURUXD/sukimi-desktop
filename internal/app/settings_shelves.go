@@ -696,7 +696,7 @@ func (a *app) shelvesPage() {
 					}
 				})
 				a.shelfRows(true)
-				settingsLinkRow("shelf-smart-new", m.ShelfSmartNew(), m.ShelfSmartNewHint, nil, iconPlus, a.openNewSmartShelf).
+				settingsLinkRow("shelf-smart-new", m.ShelfSmartNew(), m.ShelfSmartNewHint, nil, iconPlus, settingsLinkOpts{}, a.openNewSmartShelf).
 					Disabled(live(a.shelfManageBusy))
 			})
 		})

@@ -25895,6 +25895,54 @@ func (msgs Messages) SettingsStorageTotal() string {
 	return Catalog.Format(msgs.locale, "settingsStorageTotal", nil)
 }
 
+// SettingsStorageCounted says "已统计"
+// in the language the app shows.
+func SettingsStorageCounted() string {
+	return Catalog.Say("settingsStorageCounted", nil)
+}
+
+// SettingsStorageCounted says "已统计"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageCounted() string {
+	return Catalog.Format(msgs.locale, "settingsStorageCounted", nil)
+}
+
+// SettingsStorageShare says "占全部的 {share}"
+// in the language the app shows.
+func SettingsStorageShare(share string) string {
+	return Catalog.Say("settingsStorageShare", map[string]any{"share": share})
+}
+
+// SettingsStorageShare says "占全部的 {share}"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageShare(share string) string {
+	return Catalog.Format(msgs.locale, "settingsStorageShare", map[string]any{"share": share})
+}
+
+// SettingsStorageTotalCached says "总占用，其中 {size} 可清理后重建"
+// in the language the app shows.
+func SettingsStorageTotalCached(size string) string {
+	return Catalog.Say("settingsStorageTotalCached", map[string]any{"size": size})
+}
+
+// SettingsStorageTotalCached says "总占用，其中 {size} 可清理后重建"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageTotalCached(size string) string {
+	return Catalog.Format(msgs.locale, "settingsStorageTotalCached", map[string]any{"size": size})
+}
+
+// SettingsStorageTotalExcept says "总占用（不含{names}）"
+// in the language the app shows.
+func SettingsStorageTotalExcept(names string) string {
+	return Catalog.Say("settingsStorageTotalExcept", map[string]any{"names": names})
+}
+
+// SettingsStorageTotalExcept says "总占用（不含{names}）"
+// in the language of msgs.
+func (msgs Messages) SettingsStorageTotalExcept(names string) string {
+	return Catalog.Format(msgs.locale, "settingsStorageTotalExcept", map[string]any{"names": names})
+}
+
 // SettingsStorageLocal says "本机数据"
 // in the language the app shows.
 func SettingsStorageLocal() string {
