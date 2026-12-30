@@ -31,7 +31,7 @@ func (a *app) glassSettings() {
 				a.saveConfig()
 			}))
 		settingsShow(live(func() bool { return a.cfg.glassStyle() == glassRegular }), func() {
-			settingSwitch(m.SettingsGlassReflect(), m.SettingsGlassReflectHint(),
+			settingSwitch(m.SettingsGlassReflect(), "",
 				live(func() bool { return a.cfg.glassReflect() }), nil,
 				act1(func(v bool) {
 					a.cfg.GlassReflect = onOff(v)
@@ -39,7 +39,7 @@ func (a *app) glassSettings() {
 					a.saveConfig()
 				}))
 		})
-		settingSwitch(m.SettingsTopBlur(), m.SettingsTopBlurHint(),
+		settingSwitch(m.SettingsTopBlur(), "",
 			live(func() bool { return a.cfg.TopBlur }), nil,
 			act1(func(v bool) {
 				a.cfg.TopBlur = v

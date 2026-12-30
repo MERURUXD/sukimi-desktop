@@ -276,7 +276,6 @@ func TestDetailInfoStripSettingToggle(t *testing.T) {
 	for _, want := range []string{
 		m.SettingsDetailSection(),
 		m.SettingsDetailInfoStrip(),
-		m.SettingsDetailInfoStripHint(),
 	} {
 		if !h.tt.HasText(want) {
 			t.Errorf("look settings missing %q; texts: %q", want, h.tt.Texts())

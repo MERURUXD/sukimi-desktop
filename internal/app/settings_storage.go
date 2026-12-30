@@ -243,7 +243,7 @@ func (a *app) storageSettings() {
 		a.offlineSettings()
 	case pageShikiStorage:
 		if root := a.dial.LocalDir(); root != "" && a.cfg.Server == connect.LocalAddr {
-			settingsSection("", m.SettingsStorageKeep(), func() {
+			settingsSectionTip(m.SettingsLocalShikiData(), staticTip("storage-shiki", m.SettingsStorageKeep()), func() {
 				row(m.SettingsStorageLibrary(), root, "", func() { change(settingsTextButtonEnd(m.SettingsStorageMove()), moveShiki, root) })
 				row(m.SettingsStorageDownloads(), filepath.Join(root, "downloads"), root, nil)
 				row(m.SettingsStorageServer(), filepath.Join(root, "cache", "images"), root, func() {
@@ -253,7 +253,7 @@ func (a *app) storageSettings() {
 		}
 	case pageBookmarkStorage:
 		if root := a.bookmarkMediaRoot(); root != "" {
-			settingsSection("", m.SettingsStorageBookmarksHint(), func() {
+			settingsSectionTip(m.SettingsStorageBookmarks(), staticTip("storage-bookmarks", m.SettingsStorageBookmarksHint()), func() {
 				settingsDynamicOn(live(func() bookmarkMediaBannerKey {
 					return a.bookmarkMediaBanner(m)
 				}), func(b bookmarkMediaBannerKey) {
@@ -272,7 +272,7 @@ func (a *app) storageSettings() {
 		}
 	case pageImageStorage:
 		if root := a.imageRoot(); root != "" {
-			settingsSection(m.SettingsStorageCache(), m.SettingsStorageHint(), func() {
+			settingsSectionTip(m.SettingsStorageCache(), staticTip("storage-images", m.SettingsStorageHint()), func() {
 				settingRow(m.SettingsOfflineLocation(), root, func() { change(settingsTextButtonEnd(m.SettingsOfflineChange()), changeImages, root) })
 				row(m.SettingsStorageCovers(), filepath.Join(root, "covers"), root, func() {
 					settingsQuietButton(m.SettingsUpscaleClearCache()).Disabled(live(func() bool { return st.clearing })).OnClick(act(func() {
@@ -295,7 +295,7 @@ func (a *app) storageSettings() {
 		}
 	case pageAIStorage:
 		if root := a.upscaleCacheRoot(); root != "" {
-			settingsSection("", m.SettingsStorageCurrent()+" "+m.SettingsStorageHint(), func() {
+			settingsSectionTip(m.SettingsStorageAI(), staticTip("storage-ai", m.SettingsStorageCurrent()+" "+m.SettingsStorageHint()), func() {
 				row(m.SettingsStorageAI(), filepath.Join(root, "upscale-cache"), root, func() { change(settingsTextButtonEnd(m.SettingsOfflineChange()), changeAI, root) })
 				if a.settingsFresh {
 					a.refreshUpscaleCacheUsage()

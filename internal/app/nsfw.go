@@ -412,11 +412,11 @@ func (a *app) nsfwDisplaySettings(m locales.Messages) {
 				return m.SettingsNSFWShown()
 			}), act(func() { a.openShelfOptions(st.shelf) }))
 		default:
-			settingSwitch(m.LibraryHideNSFW(), m.LibraryHideNSFWHint(), live(a.nsfwHides), nil, func(v bool) {
+			settingSwitchTip("nsfw-hide", m.LibraryHideNSFW(), staticTip("nsfw-hide", m.LibraryHideNSFWHint()), live(a.nsfwHides), nil, func(v bool) {
 				a.cfg.NSFWHide = onOff(v)
 				a.saveConfig()
 			})
-			settingSwitch(m.LibraryBlurNSFWCovers(), m.LibraryBlurNSFWHint(), live(a.nsfwBlurs), nil, func(v bool) {
+			settingSwitchTip("nsfw-blur", m.LibraryBlurNSFWCovers(), staticTip("nsfw-blur", m.LibraryBlurNSFWHint()), live(a.nsfwBlurs), nil, func(v bool) {
 				a.cfg.setNSFWBlur(v)
 				a.saveConfig()
 			})
@@ -435,7 +435,7 @@ func (a *app) nsfwSettings() {
 	}
 	settingsSection(m.LibraryPrivacy(), "", func() {
 		a.nsfwDisplaySettings(m)
-		settingSwitch(m.LibraryRevealTemporarily(), m.LibraryRevealTemporarilyHint(), live(func() bool { return a.nsfwRevealed }), nil, func(v bool) {
+		settingSwitchTip("nsfw-reveal", m.LibraryRevealTemporarily(), staticTip("nsfw-reveal", m.LibraryRevealTemporarilyHint()), live(func() bool { return a.nsfwRevealed }), nil, func(v bool) {
 			a.nsfwRevealed = v
 		})
 		ui.Dynamic(func() {
@@ -526,7 +526,7 @@ func (a *app) nsfwMarksPage() {
 			})
 		}
 		if len(sources) > 0 {
-			settingsSection(m.LibraryAllSourceNSFW(), m.LibraryAllSourceNSFWHint(), func() {
+			settingsSectionTip(m.LibraryAllSourceNSFW(), staticTip("nsfw-sources", m.LibraryAllSourceNSFWHint()), func() {
 				for _, sr := range sources {
 					sr := sr
 					key := marks.NSFWSourceKey(sr.id)

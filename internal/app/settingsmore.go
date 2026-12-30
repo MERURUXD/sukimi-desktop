@@ -373,7 +373,7 @@ func (a *app) extensionSettings() {
 		count   int
 		change  backend.StoreKeyChange
 	}
-	settingsSection(m.SettingsExtensionStores(), m.SettingsTrustedRepositories(), func() {
+	settingsSectionTip(m.SettingsExtensionStores(), staticTip("extension-stores", m.SettingsTrustedRepositories()), func() {
 		ui.DynamicOn(live(func() extViewKey {
 			rem := ""
 			if e.remove != nil {
@@ -580,9 +580,9 @@ func (a *app) trackingSettings() {
 		a.loadTrackers()
 	}
 	_, logins := a.conn.(backend.TrackerLogins)
-	note := ""
+	var tip *settingTip
 	if !logins {
-		note = m.SettingsTrackingHint()
+		tip = staticTip("tracking-sites", m.SettingsTrackingHint())
 	}
 	type trKey struct {
 		loaded     bool
@@ -614,7 +614,7 @@ func (a *app) trackingSettings() {
 			settingsProblem(errorDetail(m, tr.problem), a.loadTrackers)
 		}
 	}
-	settingsSection(m.SettingsTrackingSites(), note, func() {
+	settingsSectionTip(m.SettingsTrackingSites(), tip, func() {
 		ui.DynamicOn(live(func() trKey {
 			lid := 0
 			if a.trackerLogin != nil {

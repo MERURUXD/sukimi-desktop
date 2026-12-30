@@ -635,7 +635,7 @@ func (a *app) tagManager() {
 	if a.settingsFresh {
 		a.loadMarks(marks.Tags)
 	}
-	settingsSection(m.LibraryTags(), m.LibraryTagsHint(), func() { a.tagRows(m) })
+	settingsSection(m.LibraryTags(), "", func() { a.tagRows(m) })
 }
 
 func (a *app) tagRows(m locales.Messages) {

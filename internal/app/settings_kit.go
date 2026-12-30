@@ -70,17 +70,34 @@ func settingsBusySection(title, note string, busy func() bool, body func()) ui.E
 // settingsLiveSection allows the scope note to change. note and busy may be nil.
 // Passing a non-nil busy callback requires a non-empty title; otherwise the spinner has no heading to attach to.
 func settingsLiveSection(title string, note func() string, busy func() bool, body func()) ui.Element {
+	return settingsLiveSectionWith(title, note, nil, busy, body)
+}
+
+// settingsSectionTip groups a stack of rows under a heading with an expandable info-tip popover.
+func settingsSectionTip(title string, tip *settingTip, body func()) ui.Element {
+	return settingsLiveSectionWith(title, nil, tip, nil, body)
+}
+
+// settingsBusySectionTip combines a heading info-tip popover with a busy spinner beside the heading.
+func settingsBusySectionTip(title string, tip *settingTip, busy func() bool, body func()) ui.Element {
+	return settingsLiveSectionWith(title, nil, tip, busy, body)
+}
+
+func settingsLiveSectionWith(title string, note func() string, tip *settingTip, busy func() bool, body func()) ui.Element {
 	c := ui.Current()
 	tk := kitTokens()
 	return ui.Column().Style(style.Margin(settingsGroupGap, 0, 0, 0)).Children(func() {
 		if title != "" || note != nil {
 			ui.Column().Style(style.Gap(2), style.Padding(0, settingsRowPadX, settingsHeadGap, settingsRowPadX)).Children(func() {
 				if title != "" {
-					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+					ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
 						ui.Text(title).Role(ui.RoleHeading).Level(2).Label(locales.In(c.Locale()).CommonSectionGroup(title)).Style(style.FontSize(fontTitle), style.FontWeight(600), style.Shrink(1), style.MinWidth(0))
+						if tip != nil {
+							settingTipButton(title, tip)
+						}
 						if busy != nil {
 							ui.Show(busy, func() {
-								spinner().Style(style.Width(12), style.Height(12), style.Opacity(0.6))
+								spinner().Style(style.Width(12), style.Height(12), style.Opacity(0.6), style.Margin(0, 0, 0, 4))
 							})
 						}
 					})
@@ -167,9 +184,199 @@ func settingsForm(body func()) {
 	})
 }
 
+// settingTip configures an optional info-tip popover attached beside a row label or section heading.
+type settingTip struct {
+	key   string          // Stable suffix for element key "tip-" + key.
+	text  string          // Static single-paragraph tip.
+	lines func() []string // Dynamic multi-paragraph tip (overrides text when non-nil).
+	alert func() bool     // Optional live reminder indicator (tinted icon + small dot).
+}
+
+func staticTip(key, text string) *settingTip {
+	if text == "" {
+		return nil
+	}
+	return &settingTip{key: key, text: text}
+}
+
+func liveTip(key string, lines func() []string, alert func() bool) *settingTip {
+	if lines == nil {
+		return nil
+	}
+	return &settingTip{key: key, lines: lines, alert: alert}
+}
+
+type settingTipState struct {
+	key     string
+	open    bool
+	motion  popMotion
+	hovered bool
+}
+
+var activeSettingTip *settingTipState
+
+func settingTipOpen(key string) bool {
+	return activeSettingTip != nil && activeSettingTip.key == key && activeSettingTip.open
+}
+
+func closeSettingTip() {
+	if activeSettingTip == nil {
+		return
+	}
+	activeSettingTip.open = false
+	activeSettingTip = nil
+}
+
+func settingTipLines(tip *settingTip) []string {
+	if tip == nil {
+		return nil
+	}
+	if tip.lines != nil {
+		raw := tip.lines()
+		out := make([]string, 0, len(raw))
+		for _, line := range raw {
+			if line != "" {
+				out = append(out, line)
+			}
+		}
+		return out
+	}
+	if tip.text != "" {
+		return []string{tip.text}
+	}
+	return nil
+}
+
+const settingTipSize = 22
+
+// settingTipButton renders a compact info button that opens a panelGlass popover in place on click.
+// Never attach a Tooltip to the anchor button, because MyGo hides popovers sharing the same anchor.
+func settingTipButton(label string, tip *settingTip) {
+	if tip == nil {
+		return
+	}
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	hasLines := live(func() bool { return len(settingTipLines(tip)) > 0 })
+	ui.Show(hasLines, func() {
+		st := &settingTipState{key: tip.key}
+		tk := kitTokens()
+		hov := ui.NewSignal(false)
+		alerting := func() bool { return tip.alert != nil && tip.alert() }
+		toggleTip := act(func() {
+			if activeSettingTip != nil && activeSettingTip != st {
+				activeSettingTip.open = false
+			}
+			st.open = !st.open
+			if st.open {
+				activeSettingTip = st
+			} else if activeSettingTip == st {
+				activeSettingTip = nil
+			}
+		})
+		openTip := act(func() {
+			if activeSettingTip != nil && activeSettingTip != st {
+				activeSettingTip.open = false
+			}
+			st.open = true
+			activeSettingTip = st
+		})
+		ui.OnCleanup(func() {
+			st.open = false
+			if activeSettingTip == st {
+				activeSettingTip = nil
+			}
+		})
+		btn := ui.ButtonBase().Key("tip-"+tip.key).Label(m.SettingsTipAria(label)).
+			Style(
+				style.Width(settingTipSize), style.Height(settingTipSize), style.Radius(settingTipSize/2),
+				style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+				style.Hover(style.Background(tk.Surface.Mix(tk.Ink, 0.06))),
+				style.Pressed(style.Background(tk.Surface.Mix(tk.Ink, 0.10))),
+			).OnHover(func(in bool) {
+			st.hovered = in
+			hov.Set(in)
+		}).OnClick(toggleTip)
+		btn.Children(func() {
+			iconColor := func() style.Color {
+				if alerting() {
+					return tk.Warning
+				}
+				if hov.Get() || st.open {
+					return tk.Ink
+				}
+				return mutedTextColor(tk)
+			}
+			animIcon(iconInfo, 14, iconAnimOpts{Hovered: hov.Get, ColorOf: iconColor})
+			if tip.alert != nil {
+				ui.Show(live(alerting), func() {
+					ui.Box().AccessHidden(true).Style(
+						style.Position(style.Absolute), style.Top(2), style.Right(2),
+						style.Width(5), style.Height(5), style.Radius(2.5),
+						style.Background(tk.Warning),
+					)
+				})
+			}
+		})
+		glyph := func() {
+			color := mutedTextColor(tk)
+			if alerting() {
+				color = tk.Warning
+			}
+			ui.Box().Style(
+				style.Width(settingTipSize), style.Height(settingTipSize),
+				style.Align(style.Center), style.Justify(style.Center),
+			).Children(func() {
+				ui.Icon(iconInfo).Style(style.Width(14), style.Height(14), style.TextColor(color), style.NoShrink(true))
+				if tip.alert != nil && alerting() {
+					ui.Box().AccessHidden(true).Style(
+						style.Position(style.Absolute), style.Top(2), style.Right(2),
+						style.Width(5), style.Height(5), style.Radius(2.5),
+						style.Background(tk.Warning),
+					)
+				}
+			})
+		}
+		popMorph(btn, &st.open, &st.motion, popSource{
+			glass:   false,
+			tint:    style.Transparent,
+			hovered: &st.hovered,
+			glyph:   glyph,
+			reopen:  openTip,
+		}, menuR,
+			func() ui.Placement {
+				return ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: -settingTipSize}
+			},
+			func(p ui.Element) {
+				p.Style(style.Width(300), style.MaxWidth(style.Percent(85))).Label(m.SettingsTipAria(label))
+			},
+			func() {
+				ui.Column().Style(style.Padding(12, 14), style.Gap(8)).Children(func() {
+					ui.Dynamic(func() {
+						for _, line := range settingTipLines(tip) {
+							ui.Text(line).Style(style.FontSize(fontSmall), style.LineHeight(1.45), style.TextColor(style.Palette.Text))
+						}
+					})
+				})
+			})
+	})
+}
+
+func settingNameTip(label string, tip *settingTip) {
+	if tip == nil {
+		settingName(label)
+		return
+	}
+	ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
+		settingName(label).Style(style.Shrink(1), style.MinWidth(0))
+		settingTipButton(label, tip)
+	})
+}
+
 type settingOpts struct {
 	off func() bool   // Dim the label and hint together when unavailable.
 	why func() string // Explain why the row is unavailable (see needsOn) in a tooltip on the entire row.
+	tip *settingTip   // Optional expandable info-tip button shown beside the row label.
 }
 
 func settingLine(left, control func()) ui.Element {
@@ -210,7 +417,7 @@ func settingRow(label, hint string, control func()) ui.Element {
 
 func settingRowWith(label, hint string, o settingOpts, control func()) ui.Element {
 	return settingLineWith(o, func() {
-		settingName(label)
+		settingNameTip(label, o.tip)
 		if hint != "" { // An empty hint would consume a line and shift the label off the control's center.
 			settingHint(hint)
 		}
@@ -352,11 +559,17 @@ func (o settingOpts) dimmed() bool {
 
 // settingRowLive supports a hint whose text and visibility can change.
 func settingRowLive(label string, hint func() string, control func()) ui.Element {
-	return settingLine(func() {
-		settingName(label)
-		settingsShow(func() bool { return hint() != "" }, func() {
-			settingHint(hint)
-		})
+	return settingRowLiveWith(label, hint, settingOpts{}, control)
+}
+
+func settingRowLiveWith(label string, hint func() string, o settingOpts, control func()) ui.Element {
+	return settingLineWith(o, func() {
+		settingNameTip(label, o.tip)
+		if hint != nil {
+			settingsShow(func() bool { return hint() != "" }, func() {
+				settingHint(hint)
+			})
+		}
 	}, control)
 }
 

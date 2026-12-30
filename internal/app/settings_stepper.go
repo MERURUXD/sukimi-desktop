@@ -101,6 +101,7 @@ type settingStepOpts struct {
 	min, max int
 	value    func() int
 	off      func() bool
+	tip      *settingTip
 	// save starts one write and later calls done exactly once. It returns false, without calling done, while the section cannot take a write.
 	save func(n int, done func(ok bool)) bool
 }
@@ -168,7 +169,7 @@ func (a *app) settingStepper(key, label, hint string, o settingStepOpts) {
 	if o.off != nil {
 		off = live(o.off)
 	}
-	settingRowWith(label, hint, settingOpts{off: off}, func() {
+	settingRowWith(label, hint, settingOpts{off: off, tip: o.tip}, func() {
 		stepper(stepperOpts{
 			key: "step-" + key, min: o.min, max: o.max, roll: &d.roll,
 			label: live(func() string { return m.SettingsPickerAria(label, strconv.Itoa(shown())) }),

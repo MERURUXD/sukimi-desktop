@@ -288,8 +288,8 @@ func (a *app) pageCacheRow() {
 	}
 	m := locales.In(c.Locale())
 	p := &a.pageCache
-	hint := live(func() string { return m.SettingsPageCacheHint(sizeText(m, p.used), sizeText(m, a.imageLimit(false))) })
-	settingRowLive(m.SettingsPageCache(), hint, func() {
+	hint := live(func() string { return m.SettingsPageCacheUsage(sizeText(m, p.used), sizeText(m, a.imageLimit(false))) })
+	settingRowLiveWith(m.SettingsPageCache(), hint, settingOpts{tip: staticTip("page-cache", m.SettingsPageCacheTip())}, func() {
 		settingsQuietButton(m.SettingsUpscaleClearCache()).Label(m.SettingsPageCacheClear()).
 			Disabled(live(func() bool { return p.busy || p.used == 0 })).
 			OnClick(act(func() { a.measurePageCache(true) }))

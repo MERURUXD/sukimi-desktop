@@ -325,7 +325,7 @@ func (a *app) suwayomiImportSettings(s *backupView) {
 		a.suwayomiImport = f
 	}
 	off := live(func() bool { return s.busy() || f.carrying })
-	settingsBusySection(m.SettingsSuwayomiImport(), m.SettingsSuwayomiImportIntro(), live(func() bool { return s.fetching || f.carrying }), func() {
+	settingsBusySectionTip(m.SettingsSuwayomiImport(), staticTip("suwayomi-import", m.SettingsSuwayomiImportIntro()), live(func() bool { return s.fetching || f.carrying }), func() {
 		settingsTile().Style(style.Gap(8)).Children(func() {
 			field := func(key, label, ph string, v *string, password bool) {
 				row, in := kitTextInput(v, kitInputOpts{Size: sizeSM, Label: label, Placeholder: ph, Password: password, DisabledFn: off})

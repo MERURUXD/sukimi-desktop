@@ -480,26 +480,31 @@ func (a *app) backupSettingsView() {
 				settingsProblem(msg, nil)
 			}
 		})
-		settingRow(m.SettingsBackupNow(), m.SettingsBackupNowHint(), func() {
+		backupNowTip := liveTip("backup-now", func() []string {
+			epoch.Get()
+			lines := []string{m.SettingsBackupNowHint()}
+			if s.previewFailed {
+				lines = append(lines, m.SettingsBackupWorkPreviewUnavailable())
+				return lines
+			}
+			if count := s.backupOmissions.Groups; count > 0 {
+				lines = append(lines, m.SettingsBackupWorksOmitted(count))
+			}
+			if count := s.backupOmissions.MarkedWorks; count > 0 {
+				lines = append(lines, m.SettingsBackupWorkMarksOmitted(count))
+			}
+			return lines
+		}, func() bool {
+			epoch.Get()
+			return s.previewFailed || s.backupOmissions.Groups > 0 || s.backupOmissions.MarkedWorks > 0
+		})
+		settingRowWith(m.SettingsBackupNow(), "", settingOpts{tip: backupNowTip}, func() {
 			settingsQuietButtonLive(live(func() string {
 				if s.creating {
 					return m.SettingsBackupGenerating()
 				}
 				return m.SettingsBackupDownload()
 			}), m.SettingsBackupGenerating(), m.SettingsBackupDownload()).Disabled(live(func() bool { return busyFn() || s.loadingWorkPreview })).OnClick(act(a.createBackup))
-		})
-		ui.Dynamic(func() {
-			epoch.Get()
-			if s.previewFailed {
-				settingsNote(m.SettingsBackupWorkPreviewUnavailable())
-				return
-			}
-			if count := s.backupOmissions.Groups; count > 0 {
-				settingsNote(m.SettingsBackupWorksOmitted(count))
-			}
-			if count := s.backupOmissions.MarkedWorks; count > 0 {
-				settingsNote(m.SettingsBackupWorkMarksOmitted(count))
-			}
 		})
 		ui.Show(live(func() bool { return s.restoring }), func() {
 			settingLine(func() {
@@ -645,7 +650,7 @@ func (a *app) backupSettingsView() {
 				}
 				return save(autoBackup, backend.AutoBackupSettingsPatch{BackupTTL: &n})
 			})
-			a.settingText("bk-path", m.SettingsBackupDirectory(), m.SettingsBackupDirectoryHint(), g.Path, textOpts{wide: true, placeholder: m.SettingsDefault(), off: off}, func(v string) error {
+			a.settingText("bk-path", m.SettingsBackupDirectory(), "", g.Path, textOpts{wide: true, placeholder: m.SettingsDefault(), off: off, tip: staticTip("bk-path", m.SettingsBackupDirectoryHint())}, func(v string) error {
 				if strings.ContainsRune(v, 0) {
 					return catalogError(locales.Messages.SettingsBackupPathInvalid)
 				}
@@ -676,7 +681,11 @@ func (a *app) backupSettingsView() {
 		section(inc, func() {
 			for i, it := range items {
 				it := it
-				settingSwitchKey("settings-backup-include-"+strconv.Itoa(i), it.label, it.hint, live(it.get), offFn, func(nv bool) {
+				var tip *settingTip
+				if it.hint != "" {
+					tip = staticTip("backup-include-"+strconv.Itoa(i), it.hint)
+				}
+				settingSwitchTip("settings-backup-include-"+strconv.Itoa(i), it.label, tip, live(it.get), offFn, func(nv bool) {
 					var p backend.AutoBackupSettingsPatch
 					it.patch(&p, &nv)
 					save(inc, p)

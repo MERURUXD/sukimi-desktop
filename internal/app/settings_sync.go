@@ -361,8 +361,8 @@ func (a *app) syncSettingsView() {
 			})
 			return
 		}
-		section := func(group settingsGroup, note string, body func()) {
-			settingsBusySection(settingsGroupTitle(m, group), note, live(func() bool { return s.saving == string(group) || (s.reloading() && s.failed == string(group)) }), func() {
+		section := func(group settingsGroup, tip *settingTip, body func()) {
+			settingsBusySectionTip(settingsGroupTitle(m, group), tip, live(func() bool { return s.saving == string(group) || (s.reloading() && s.failed == string(group)) }), func() {
 				if group == settingsGroupSyncYomi && s.err != nil {
 					settingsProblem(settingsErrorMessage(m, s.err), a.loadSyncView)
 				}
@@ -382,7 +382,7 @@ func (a *app) syncSettingsView() {
 		syncTitle := settingsGroupSyncYomi
 		needsSync := needsOn(m, sy.Enabled, m.SettingsSyncEnable())
 		needsSyncFn := live(func() string { return needsOn(m, s.snap.Settings.SyncYomi.Enabled, m.SettingsSyncEnable()) })
-		section(syncTitle, "", func() {
+		section(syncTitle, nil, func() {
 			settingSwitchKey("settings-sync-enabled", m.SettingsSyncEnable(), "",
 				live(func() bool { return s.snap.Settings.SyncYomi.Enabled }), busyFn, func(v bool) {
 					a.saveSync(syncTitle, backend.SyncSettingsPatch{SyncYomiEnabled: &v}, nil)
@@ -461,17 +461,17 @@ func (a *app) syncSettingsView() {
 	})
 }
 
-func (a *app) koSyncSettings(s *syncView, section func(settingsGroup, string, func()), busy bool) {
+func (a *app) koSyncSettings(s *syncView, section func(settingsGroup, *settingTip, func()), busy bool) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	title := settingsGroupKOReader
 	ko := s.snap.KoSyncStatus
-	note := ""
+	var tip *settingTip
 	if !ko.IsLoggedIn {
-		note = m.SettingsKOIntro()
+		tip = staticTip("ko-sync", m.SettingsKOIntro())
 	}
 	connFn := live(func() bool { return s.reloading() || s.connecting || s.err != nil })
-	section(title, note, func() {
+	section(title, tip, func() {
 		if ko.IsLoggedIn {
 			who, addr := m.SettingsKOConnected(), ""
 			if ko.Username != nil {

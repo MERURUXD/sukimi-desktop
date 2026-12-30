@@ -228,7 +228,7 @@ func (a *app) libraryUpdateSettings() {
 			sw("settings-skip-unread-update", m.SettingsSkipUnread(), "", func() bool { return s.settings.Personal.ExcludeUnreadChapters }, func(pp *backend.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.ExcludeUnreadChapters = v })
 			sw("settings-skip-not-started", m.SettingsSkipNotStarted(), "", func() bool { return s.settings.Personal.ExcludeNotStarted }, func(pp *backend.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.ExcludeNotStarted = v })
 			sw("settings-skip-completed", m.SettingsSkipCompleted(), "", func() bool { return s.settings.Personal.ExcludeCompleted }, func(pp *backend.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.ExcludeCompleted = v })
-			sw("settings-refresh-manga", m.SettingsRefreshMangaInfo(), m.SettingsRefreshMangaInfoHint(), func() bool { return s.settings.Personal.UpdateMangas }, func(pp *backend.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.UpdateMangas = v })
+			sw("settings-refresh-manga", m.SettingsRefreshMangaInfo(), "", func() bool { return s.settings.Personal.UpdateMangas }, func(pp *backend.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.UpdateMangas = v })
 		})
 	})
 }
@@ -285,7 +285,7 @@ func (a *app) sourceServerSettings() {
 			if g == nil {
 				return // Regular accounts cannot load shared settings; show the explanation without editable controls.
 			}
-			a.settingStepper("max-sources", m.SettingsMaxSources(), m.SettingsMaxSourcesHint(), settingStepOpts{
+			a.settingStepper("max-sources", m.SettingsMaxSources(), "", settingStepOpts{
 				min: 1, max: 20, value: func() int { return global().MaxSourcesInParallel },
 				off: func() bool { return s.settings.Global == nil || !s.access.CanManageGlobal || s.err != nil },
 				save: func(n int, done func(bool)) bool {
@@ -294,11 +294,11 @@ func (a *app) sourceServerSettings() {
 					}, done)
 				},
 			})
-			a.settingTextLive("localpath", m.SettingsLocalMangaPath(), m.SettingsLocalMangaPathHint(),
-				func() string { return global().LocalSourcePath }, textOpts{wide: true, placeholder: m.SettingsDefault(), offFn: offFn}, func(v string) error {
+			a.settingTextLive("localpath", m.SettingsLocalMangaPath(), "",
+				func() string { return global().LocalSourcePath }, textOpts{wide: true, placeholder: m.SettingsDefault(), offFn: offFn, tip: staticTip("localpath", m.SettingsLocalMangaPathHint())}, func(v string) error {
 					return save(source, backend.GlobalLibrarySourceSettingsPatch{LocalSourcePath: &v})
 				})
-			settingSwitchKey("settings-kcef", m.SettingsKCEF(), m.SettingsKCEFHint(), live(func() bool { return s.settings.Global != nil && s.settings.Global.KCEFEnabled }), offFn, func(v bool) {
+			settingSwitchTip("settings-kcef", m.SettingsKCEF(), staticTip("kcef", m.SettingsKCEFHint()), live(func() bool { return s.settings.Global != nil && s.settings.Global.KCEFEnabled }), offFn, func(v bool) {
 				save(source, backend.GlobalLibrarySourceSettingsPatch{KCEFEnabled: &v})
 			})
 			if s.restart {
@@ -314,7 +314,7 @@ func (a *app) sourceServerSettings() {
 			return save(flare, backend.GlobalLibrarySourceSettingsPatch{FlareSolverrSettingsPatch: p})
 		}
 		a.libSrcSection(s, flare, true, func() {
-			settingSwitchKey("settings-flare-enabled", m.SettingsUseFlareSolverr(), m.SettingsUseFlareSolverrHint(),
+			settingSwitchKey("settings-flare-enabled", m.SettingsUseFlareSolverr(), "",
 				live(func() bool { return s.settings.Global != nil && s.settings.Global.FlareSolverr.Enabled }), offFn, func(v bool) {
 					fp(backend.FlareSolverrSettingsPatch{Enabled: &v})
 				})
@@ -345,7 +345,7 @@ func (a *app) sourceServerSettings() {
 					}
 					return fp(backend.FlareSolverrSettingsPatch{SessionTTL: &n})
 				})
-				settingSwitchKey("settings-flare-response", m.SettingsUseFlareResponse(), m.SettingsUseFlareResponseHint(),
+				settingSwitchTip("settings-flare-response", m.SettingsUseFlareResponse(), staticTip("flare-response", m.SettingsUseFlareResponseHint()),
 					live(func() bool { return s.settings.Global != nil && s.settings.Global.FlareSolverr.ResponseFallback }), offFn, func(v bool) {
 						fp(backend.FlareSolverrSettingsPatch{ResponseFallback: &v})
 					})
@@ -370,7 +370,7 @@ func (a *app) librarySettings() {
 
 func (a *app) laterSettings(m locales.Messages) {
 	settingsSection(m.SettingsLaterSection(), "", func() {
-		settingRow(m.SettingsLaterAutoRemove(), m.SettingsLaterAutoRemoveHint(), func() {
+		settingRow(m.SettingsLaterAutoRemove(), "", func() {
 			toggle(live(func() bool { return a.cfg.laterAutoRemove() }), func(on bool) {
 				a.cfg.LaterAutoRemove = onOff(on)
 				a.saveConfig()

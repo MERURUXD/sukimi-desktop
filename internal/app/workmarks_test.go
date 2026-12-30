@@ -201,7 +201,15 @@ func TestShikiUndoWorkLinkPreservesMarksAcrossDesktopBoundary(t *testing.T) {
 		t.Fatalf("Conflicting undo changed effective marks or membership: %+v", s)
 	}
 	openSettingsTab(h, "backup")
-	h.until("separate backup notices for omitted work groups and marks", func() bool {
+	h.until("backup omissions hidden behind tip trigger", func() bool {
+		_, hasTip := h.tt.AccessNamed(zh.SettingsTipAria(zh.SettingsBackupNow()))
+		return h.tt.HasText(zh.SettingsBackupNow()) && hasTip
+	})
+	if h.tt.HasText(zh.SettingsBackupWorksOmitted(1)) || h.tt.HasText(zh.SettingsBackupWorkMarksOmitted(1)) {
+		t.Fatal("backup omission notes should be collapsed inside the info tip by default")
+	}
+	h.click(zh.SettingsTipAria(zh.SettingsBackupNow()))
+	h.until("separate backup notices for omitted work groups and marks inside tip", func() bool {
 		return h.tt.HasText(zh.SettingsBackupWorksOmitted(1)) && h.tt.HasText(zh.SettingsBackupWorkMarksOmitted(1))
 	})
 }

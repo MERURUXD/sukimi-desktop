@@ -9623,13 +9623,13 @@ func (msgs Messages) LibraryAlreadyInCategories(count int) string {
 	return Catalog.Format(msgs.locale, "libraryAlreadyInCategories", map[string]any{"count": count})
 }
 
-// LibraryBlurNSFWCovers says "列表里模糊 NSFW 封面"
+// LibraryBlurNSFWCovers says "模糊 NSFW 封面"
 // in the language the app shows.
 func LibraryBlurNSFWCovers() string {
 	return Catalog.Say("libraryBlurNSFWCovers", nil)
 }
 
-// LibraryBlurNSFWCovers says "列表里模糊 NSFW 封面"
+// LibraryBlurNSFWCovers says "模糊 NSFW 封面"
 // in the language of msgs.
 func (msgs Messages) LibraryBlurNSFWCovers() string {
 	return Catalog.Format(msgs.locale, "libraryBlurNSFWCovers", nil)
@@ -12237,18 +12237,6 @@ func LibraryTagsEmpty() string {
 // in the language of msgs.
 func (msgs Messages) LibraryTagsEmpty() string {
 	return Catalog.Format(msgs.locale, "libraryTagsEmpty", nil)
-}
-
-// LibraryTagsHint says "同名合并"
-// in the language the app shows.
-func LibraryTagsHint() string {
-	return Catalog.Say("libraryTagsHint", nil)
-}
-
-// LibraryTagsHint says "同名合并"
-// in the language of msgs.
-func (msgs Messages) LibraryTagsHint() string {
-	return Catalog.Format(msgs.locale, "libraryTagsHint", nil)
 }
 
 // LibraryTagsNoMatch says "没有匹配的标签"
@@ -20327,28 +20315,16 @@ func (msgs Messages) SettingsConvertOnRead() string {
 	return Catalog.Format(msgs.locale, "settingsConvertOnRead", nil)
 }
 
-// SettingsCrop says "自动裁掉白边"
+// SettingsCrop says "裁剪边缘"
 // in the language the app shows.
 func SettingsCrop() string {
 	return Catalog.Say("settingsCrop", nil)
 }
 
-// SettingsCrop says "自动裁掉白边"
+// SettingsCrop says "裁剪边缘"
 // in the language of msgs.
 func (msgs Messages) SettingsCrop() string {
 	return Catalog.Format(msgs.locale, "settingsCrop", nil)
-}
-
-// SettingsCropHint says "无缝长条除外"
-// in the language the app shows.
-func SettingsCropHint() string {
-	return Catalog.Say("settingsCropHint", nil)
-}
-
-// SettingsCropHint says "无缝长条除外"
-// in the language of msgs.
-func (msgs Messages) SettingsCropHint() string {
-	return Catalog.Format(msgs.locale, "settingsCropHint", nil)
 }
 
 // SettingsDaily says "每天"
@@ -21803,13 +21779,13 @@ func (msgs Messages) SettingsFilterWarmth() string {
 	return Catalog.Format(msgs.locale, "settingsFilterWarmth", nil)
 }
 
-// SettingsFirstPageAlone says "双页时首页单独显示"
+// SettingsFirstPageAlone says "首页单独显示"
 // in the language the app shows.
 func SettingsFirstPageAlone() string {
 	return Catalog.Say("settingsFirstPageAlone", nil)
 }
 
-// SettingsFirstPageAlone says "双页时首页单独显示"
+// SettingsFirstPageAlone says "首页单独显示"
 // in the language of msgs.
 func (msgs Messages) SettingsFirstPageAlone() string {
 	return Catalog.Format(msgs.locale, "settingsFirstPageAlone", nil)
@@ -21873,18 +21849,6 @@ func SettingsDetailInfoStrip() string {
 // in the language of msgs.
 func (msgs Messages) SettingsDetailInfoStrip() string {
 	return Catalog.Format(msgs.locale, "settingsDetailInfoStrip", nil)
-}
-
-// SettingsDetailInfoStripHint says "预测、追平、记录与页书签"
-// in the language the app shows.
-func SettingsDetailInfoStripHint() string {
-	return Catalog.Say("settingsDetailInfoStripHint", nil)
-}
-
-// SettingsDetailInfoStripHint says "预测、追平、记录与页书签"
-// in the language of msgs.
-func (msgs Messages) SettingsDetailInfoStripHint() string {
-	return Catalog.Format(msgs.locale, "settingsDetailInfoStripHint", nil)
 }
 
 // SettingsFollowSystem says "跟随系统"
@@ -22451,18 +22415,6 @@ func (msgs Messages) SettingsSwipeVertical() string {
 	return Catalog.Format(msgs.locale, "settingsSwipeVertical", nil)
 }
 
-// SettingsSwipeVerticalHint says "仅单页和双页"
-// in the language the app shows.
-func SettingsSwipeVerticalHint() string {
-	return Catalog.Say("settingsSwipeVerticalHint", nil)
-}
-
-// SettingsSwipeVerticalHint says "仅单页和双页"
-// in the language of msgs.
-func (msgs Messages) SettingsSwipeVerticalHint() string {
-	return Catalog.Format(msgs.locale, "settingsSwipeVerticalHint", nil)
-}
-
 // SettingsKeepAwake says "阅读时屏幕常亮"
 // in the language the app shows.
 func SettingsKeepAwake() string {
@@ -22787,18 +22739,6 @@ func (msgs Messages) SettingsLaterAutoRemove() string {
 	return Catalog.Format(msgs.locale, "settingsLaterAutoRemove", nil)
 }
 
-// SettingsLaterAutoRemoveHint says "仅本机"
-// in the language the app shows.
-func SettingsLaterAutoRemoveHint() string {
-	return Catalog.Say("settingsLaterAutoRemoveHint", nil)
-}
-
-// SettingsLaterAutoRemoveHint says "仅本机"
-// in the language of msgs.
-func (msgs Messages) SettingsLaterAutoRemoveHint() string {
-	return Catalog.Format(msgs.locale, "settingsLaterAutoRemoveHint", nil)
-}
-
 // SettingsLaterAutoRemoveSwitch says "读完后自动移出稍后再看"
 // in the language the app shows.
 func SettingsLaterAutoRemoveSwitch() string {
@@ -22941,18 +22881,6 @@ func SettingsMaxSources() string {
 // in the language of msgs.
 func (msgs Messages) SettingsMaxSources() string {
 	return Catalog.Format(msgs.locale, "settingsMaxSources", nil)
-}
-
-// SettingsMaxSourcesHint says "数值越大越快，也越容易被限流"
-// in the language the app shows.
-func SettingsMaxSourcesHint() string {
-	return Catalog.Say("settingsMaxSourcesHint", nil)
-}
-
-// SettingsMaxSourcesHint says "数值越大越快，也越容易被限流"
-// in the language of msgs.
-func (msgs Messages) SettingsMaxSourcesHint() string {
-	return Catalog.Format(msgs.locale, "settingsMaxSourcesHint", nil)
 }
 
 // SettingsMinutesUnit says "分钟"
@@ -23147,18 +23075,6 @@ func (msgs Messages) SettingsNewChapterNotice() string {
 	return Catalog.Format(msgs.locale, "settingsNewChapterNotice", nil)
 }
 
-// SettingsNewChapterNoticeHint says "使用 Sukimi 时不发送"
-// in the language the app shows.
-func SettingsNewChapterNoticeHint() string {
-	return Catalog.Say("settingsNewChapterNoticeHint", nil)
-}
-
-// SettingsNewChapterNoticeHint says "使用 Sukimi 时不发送"
-// in the language of msgs.
-func (msgs Messages) SettingsNewChapterNoticeHint() string {
-	return Catalog.Format(msgs.locale, "settingsNewChapterNoticeHint", nil)
-}
-
 // SettingsNoExtensionStores says "尚未添加仓库，「浏览 › 扩展」中将没有可安装的扩展"
 // in the language the app shows.
 func SettingsNoExtensionStores() string {
@@ -23301,18 +23217,6 @@ func SettingsOfflineDeleteAfterRead() string {
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineDeleteAfterRead() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineDeleteAfterRead", nil)
-}
-
-// SettingsOfflineDeleteAfterReadHint says "只删本机副本"
-// in the language the app shows.
-func SettingsOfflineDeleteAfterReadHint() string {
-	return Catalog.Say("settingsOfflineDeleteAfterReadHint", nil)
-}
-
-// SettingsOfflineDeleteAfterReadHint says "只删本机副本"
-// in the language of msgs.
-func (msgs Messages) SettingsOfflineDeleteAfterReadHint() string {
-	return Catalog.Format(msgs.locale, "settingsOfflineDeleteAfterReadHint", nil)
 }
 
 // SettingsOfflineExplanation says "章节菜单 › 存到本机"
@@ -23639,18 +23543,6 @@ func (msgs Messages) SettingsPageCacheClearFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsPageCacheClearFailed", map[string]any{"detail": detail})
 }
 
-// SettingsPageCacheHint says "已用 {used} / {limit}，超限先删最久未看的页。来源换图后请在阅读器重新载入本话。"
-// in the language the app shows.
-func SettingsPageCacheHint(used string, limit string) string {
-	return Catalog.Say("settingsPageCacheHint", map[string]any{"used": used, "limit": limit})
-}
-
-// SettingsPageCacheHint says "已用 {used} / {limit}，超限先删最久未看的页。来源换图后请在阅读器重新载入本话。"
-// in the language of msgs.
-func (msgs Messages) SettingsPageCacheHint(used string, limit string) string {
-	return Catalog.Format(msgs.locale, "settingsPageCacheHint", map[string]any{"used": used, "limit": limit})
-}
-
 // SettingsPageDirection says "翻页方向"
 // in the language the app shows.
 func SettingsPageDirection() string {
@@ -23759,18 +23651,6 @@ func (msgs Messages) SettingsReaderFit() string {
 	return Catalog.Format(msgs.locale, "settingsReaderFit", nil)
 }
 
-// SettingsReaderFitHint says "仅分页"
-// in the language the app shows.
-func SettingsReaderFitHint() string {
-	return Catalog.Say("settingsReaderFitHint", nil)
-}
-
-// SettingsReaderFitHint says "仅分页"
-// in the language of msgs.
-func (msgs Messages) SettingsReaderFitHint() string {
-	return Catalog.Format(msgs.locale, "settingsReaderFitHint", nil)
-}
-
 // SettingsReaderNoteLTR says "← 是上一页，→ 是下一页"
 // in the language the app shows.
 func SettingsReaderNoteLTR() string {
@@ -23829,18 +23709,6 @@ func SettingsReaderSharpen() string {
 // in the language of msgs.
 func (msgs Messages) SettingsReaderSharpen() string {
 	return Catalog.Format(msgs.locale, "settingsReaderSharpen", nil)
-}
-
-// SettingsReaderSharpenHint says "缩放或增强后轻度锐化"
-// in the language the app shows.
-func SettingsReaderSharpenHint() string {
-	return Catalog.Say("settingsReaderSharpenHint", nil)
-}
-
-// SettingsReaderSharpenHint says "缩放或增强后轻度锐化"
-// in the language of msgs.
-func (msgs Messages) SettingsReaderSharpenHint() string {
-	return Catalog.Format(msgs.locale, "settingsReaderSharpenHint", nil)
 }
 
 // SettingsReading says "阅读"
@@ -23973,18 +23841,6 @@ func SettingsRefreshMangaInfo() string {
 // in the language of msgs.
 func (msgs Messages) SettingsRefreshMangaInfo() string {
 	return Catalog.Format(msgs.locale, "settingsRefreshMangaInfo", nil)
-}
-
-// SettingsRefreshMangaInfoHint says "含简介、作者和封面，检查会变慢"
-// in the language the app shows.
-func SettingsRefreshMangaInfoHint() string {
-	return Catalog.Say("settingsRefreshMangaInfoHint", nil)
-}
-
-// SettingsRefreshMangaInfoHint says "含简介、作者和封面，检查会变慢"
-// in the language of msgs.
-func (msgs Messages) SettingsRefreshMangaInfoHint() string {
-	return Catalog.Format(msgs.locale, "settingsRefreshMangaInfoHint", nil)
 }
 
 // SettingsRemove says "移除"
@@ -25367,28 +25223,16 @@ func (msgs Messages) SettingsSourceTab() string {
 	return Catalog.Format(msgs.locale, "settingsSourceTab", nil)
 }
 
-// SettingsSplitWide says "宽页拆成两半"
+// SettingsSplitWide says "拆分双页"
 // in the language the app shows.
 func SettingsSplitWide() string {
 	return Catalog.Say("settingsSplitWide", nil)
 }
 
-// SettingsSplitWide says "宽页拆成两半"
+// SettingsSplitWide says "拆分双页"
 // in the language of msgs.
 func (msgs Messages) SettingsSplitWide() string {
 	return Catalog.Format(msgs.locale, "settingsSplitWide", nil)
-}
-
-// SettingsSplitWideHint says "双页、无缝长条除外"
-// in the language the app shows.
-func SettingsSplitWideHint() string {
-	return Catalog.Say("settingsSplitWideHint", nil)
-}
-
-// SettingsSplitWideHint says "双页、无缝长条除外"
-// in the language of msgs.
-func (msgs Messages) SettingsSplitWideHint() string {
-	return Catalog.Format(msgs.locale, "settingsSplitWideHint", nil)
 }
 
 // SettingsStartAtLogin says "开机时启动"
@@ -25415,13 +25259,13 @@ func (msgs Messages) SettingsStartAtLoginMac() string {
 	return Catalog.Format(msgs.locale, "settingsStartAtLoginMac", nil)
 }
 
-// SettingsStitchSpreads says "双页智能拼页（实验性）"
+// SettingsStitchSpreads says "智能拼页（实验性）"
 // in the language the app shows.
 func SettingsStitchSpreads() string {
 	return Catalog.Say("settingsStitchSpreads", nil)
 }
 
-// SettingsStitchSpreads says "双页智能拼页（实验性）"
+// SettingsStitchSpreads says "智能拼页（实验性）"
 // in the language of msgs.
 func (msgs Messages) SettingsStitchSpreads() string {
 	return Catalog.Format(msgs.locale, "settingsStitchSpreads", nil)
@@ -25451,52 +25295,16 @@ func (msgs Messages) SettingsStartAtLoginFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsStartAtLoginFailed", map[string]any{"detail": detail})
 }
 
-// SettingsStartAtLoginHint says "启动后驻留在托盘，不打开窗口"
-// in the language the app shows.
-func SettingsStartAtLoginHint() string {
-	return Catalog.Say("settingsStartAtLoginHint", nil)
-}
-
-// SettingsStartAtLoginHint says "启动后驻留在托盘，不打开窗口"
-// in the language of msgs.
-func (msgs Messages) SettingsStartAtLoginHint() string {
-	return Catalog.Format(msgs.locale, "settingsStartAtLoginHint", nil)
-}
-
-// SettingsStartAtLoginHintMac says "启动后驻留在菜单栏，不打开窗口"
-// in the language the app shows.
-func SettingsStartAtLoginHintMac() string {
-	return Catalog.Say("settingsStartAtLoginHintMac", nil)
-}
-
-// SettingsStartAtLoginHintMac says "启动后驻留在菜单栏，不打开窗口"
-// in the language of msgs.
-func (msgs Messages) SettingsStartAtLoginHintMac() string {
-	return Catalog.Format(msgs.locale, "settingsStartAtLoginHintMac", nil)
-}
-
-// SettingsMenuBarIcon says "在菜单栏显示图标"
+// SettingsMenuBarIcon says "菜单栏图标"
 // in the language the app shows.
 func SettingsMenuBarIcon() string {
 	return Catalog.Say("settingsMenuBarIcon", nil)
 }
 
-// SettingsMenuBarIcon says "在菜单栏显示图标"
+// SettingsMenuBarIcon says "菜单栏图标"
 // in the language of msgs.
 func (msgs Messages) SettingsMenuBarIcon() string {
 	return Catalog.Format(msgs.locale, "settingsMenuBarIcon", nil)
-}
-
-// SettingsMenuBarIconHint says "按住 Command 拖出菜单栏也可关闭"
-// in the language the app shows.
-func SettingsMenuBarIconHint() string {
-	return Catalog.Say("settingsMenuBarIconHint", nil)
-}
-
-// SettingsMenuBarIconHint says "按住 Command 拖出菜单栏也可关闭"
-// in the language of msgs.
-func (msgs Messages) SettingsMenuBarIconHint() string {
-	return Catalog.Format(msgs.locale, "settingsMenuBarIconHint", nil)
 }
 
 // SettingsStartRestore says "开始恢复"
@@ -27023,13 +26831,13 @@ func (msgs Messages) SettingsUpdateWeekly() string {
 	return Catalog.Format(msgs.locale, "settingsUpdateWeekly", nil)
 }
 
-// SettingsUseFlareResponse says "直接用 FlareSolverr 的返回内容"
+// SettingsUseFlareResponse says "使用 FlareSolverr 返回内容"
 // in the language the app shows.
 func SettingsUseFlareResponse() string {
 	return Catalog.Say("settingsUseFlareResponse", nil)
 }
 
-// SettingsUseFlareResponse says "直接用 FlareSolverr 的返回内容"
+// SettingsUseFlareResponse says "使用 FlareSolverr 返回内容"
 // in the language of msgs.
 func (msgs Messages) SettingsUseFlareResponse() string {
 	return Catalog.Format(msgs.locale, "settingsUseFlareResponse", nil)
@@ -27057,18 +26865,6 @@ func SettingsUseFlareSolverr() string {
 // in the language of msgs.
 func (msgs Messages) SettingsUseFlareSolverr() string {
 	return Catalog.Format(msgs.locale, "settingsUseFlareSolverr", nil)
-}
-
-// SettingsUseFlareSolverrHint says "需另行运行 FlareSolverr"
-// in the language the app shows.
-func SettingsUseFlareSolverrHint() string {
-	return Catalog.Say("settingsUseFlareSolverrHint", nil)
-}
-
-// SettingsUseFlareSolverrHint says "需另行运行 FlareSolverr"
-// in the language of msgs.
-func (msgs Messages) SettingsUseFlareSolverrHint() string {
-	return Catalog.Format(msgs.locale, "settingsUseFlareSolverrHint", nil)
 }
 
 // SettingsUserSettings says "各账号的个人设置"
@@ -33611,18 +33407,6 @@ func (msgs Messages) SettingsGlassReflect() string {
 	return Catalog.Format(msgs.locale, "settingsGlassReflect", nil)
 }
 
-// SettingsGlassReflectHint says "侧栏映出封面色"
-// in the language the app shows.
-func SettingsGlassReflectHint() string {
-	return Catalog.Say("settingsGlassReflectHint", nil)
-}
-
-// SettingsGlassReflectHint says "侧栏映出封面色"
-// in the language of msgs.
-func (msgs Messages) SettingsGlassReflectHint() string {
-	return Catalog.Format(msgs.locale, "settingsGlassReflectHint", nil)
-}
-
 // SettingsTopBlur says "顶部渐进模糊"
 // in the language the app shows.
 func SettingsTopBlur() string {
@@ -33633,18 +33417,6 @@ func SettingsTopBlur() string {
 // in the language of msgs.
 func (msgs Messages) SettingsTopBlur() string {
 	return Catalog.Format(msgs.locale, "settingsTopBlur", nil)
-}
-
-// SettingsTopBlurHint says "关闭后只变淡"
-// in the language the app shows.
-func SettingsTopBlurHint() string {
-	return Catalog.Say("settingsTopBlurHint", nil)
-}
-
-// SettingsTopBlurHint says "关闭后只变淡"
-// in the language of msgs.
-func (msgs Messages) SettingsTopBlurHint() string {
-	return Catalog.Format(msgs.locale, "settingsTopBlurHint", nil)
 }
 
 // LabNavIcons says "图标"
@@ -36551,13 +36323,13 @@ func (msgs Messages) WorkLibraryGroup() string {
 	return Catalog.Format(msgs.locale, "workLibraryGroup", nil)
 }
 
-// TouchBarBrowseSetting says "浏览时 Touch Bar"
+// TouchBarBrowseSetting says "Touch Bar"
 // in the language the app shows.
 func TouchBarBrowseSetting() string {
 	return Catalog.Say("touchBarBrowseSetting", nil)
 }
 
-// TouchBarBrowseSetting says "浏览时 Touch Bar"
+// TouchBarBrowseSetting says "Touch Bar"
 // in the language of msgs.
 func (msgs Messages) TouchBarBrowseSetting() string {
 	return Catalog.Format(msgs.locale, "touchBarBrowseSetting", nil)
@@ -37533,18 +37305,6 @@ func SettingsUpdateAutoCheck() string {
 // in the language of msgs.
 func (msgs Messages) SettingsUpdateAutoCheck() string {
 	return Catalog.Format(msgs.locale, "settingsUpdateAutoCheck", nil)
-}
-
-// SettingsUpdateAutoCheckHint says "有新版本时提醒，阅读时不打扰"
-// in the language the app shows.
-func SettingsUpdateAutoCheckHint() string {
-	return Catalog.Say("settingsUpdateAutoCheckHint", nil)
-}
-
-// SettingsUpdateAutoCheckHint says "有新版本时提醒，阅读时不打扰"
-// in the language of msgs.
-func (msgs Messages) SettingsUpdateAutoCheckHint() string {
-	return Catalog.Format(msgs.locale, "settingsUpdateAutoCheckHint", nil)
 }
 
 // UpdateFound says "有新的 Dev 版本"
@@ -42669,4 +42429,40 @@ func BookmarkMediaRebuildFailed(detail string) string {
 // in the language of msgs.
 func (msgs Messages) BookmarkMediaRebuildFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "bookmarkMediaRebuildFailed", map[string]any{"detail": detail})
+}
+
+// SettingsPageCacheUsage says "已用 {used} / {limit}"
+// in the language the app shows.
+func SettingsPageCacheUsage(used string, limit string) string {
+	return Catalog.Say("settingsPageCacheUsage", map[string]any{"used": used, "limit": limit})
+}
+
+// SettingsPageCacheUsage says "已用 {used} / {limit}"
+// in the language of msgs.
+func (msgs Messages) SettingsPageCacheUsage(used string, limit string) string {
+	return Catalog.Format(msgs.locale, "settingsPageCacheUsage", map[string]any{"used": used, "limit": limit})
+}
+
+// SettingsPageCacheTip says "超限先删最久未看的页。来源换图后请在阅读器重新载入本话。"
+// in the language the app shows.
+func SettingsPageCacheTip() string {
+	return Catalog.Say("settingsPageCacheTip", nil)
+}
+
+// SettingsPageCacheTip says "超限先删最久未看的页。来源换图后请在阅读器重新载入本话。"
+// in the language of msgs.
+func (msgs Messages) SettingsPageCacheTip() string {
+	return Catalog.Format(msgs.locale, "settingsPageCacheTip", nil)
+}
+
+// SettingsTipAria says "{label}说明"
+// in the language the app shows.
+func SettingsTipAria(label string) string {
+	return Catalog.Say("settingsTipAria", map[string]any{"label": label})
+}
+
+// SettingsTipAria says "{label}说明"
+// in the language of msgs.
+func (msgs Messages) SettingsTipAria(label string) string {
+	return Catalog.Format(msgs.locale, "settingsTipAria", map[string]any{"label": label})
 }
