@@ -89,11 +89,11 @@ func (l *labState) tracks() *labTrackData {
 		{ID: 12, MangaID: bound.id, TrackerID: labMALID, RemoteID: "126287", Title: "Sōsō no Context", Status: 1, LastChapterRead: 41, TotalChapters: 96,
 			Score: 9, DisplayScore: "9", StartDate: "2025-03-14"},
 	}
-	mt.searches[labMALID] = &trackSearchState{trackingLoad: trackingLoad{loaded: true}, query: bound.title, items: []backend.TrackSearchResult{
+	mt.searches[labMALID] = &trackSearchState{trackingLoad: trackingLoad{loaded: true}, query: bound.title, trackHits: trackHits{original: "葬送のコンテキスト", items: []backend.TrackSearchResult{
 		{RemoteID: "126287", Title: "Sōsō no Context", PublishingType: "Manga", StartDate: "2021", PublishingStatus: "Publishing", TotalChapters: 96},
 		{RemoteID: "130011", Title: "Sōsō no Context: Gaiden", PublishingType: "One-shot", StartDate: "2023", PublishingStatus: "Finished", TotalChapters: 1},
 		{RemoteID: "131874", Title: "Sōsō no Context (Light Novel)", PublishingType: "Light Novel", StartDate: "2022", PublishingStatus: "Publishing"},
-	}}
+	}}}
 	bg.mangas[bound.id] = &mangaBangumi{trackingLoad: trackingLoad{loaded: true}, view: bangumi.MatchView{
 		SubjectView: bangumi.SubjectView{Subject: subject(400602, "Sōsō no Context", bound.title)},
 		Match:       &bangumi.Match{SubjectID: 400602, Sure: true},
