@@ -160,7 +160,7 @@ func (a *app) settleCross() {
 // crossFail saves background or strip next-chapter failures for the end block and a later turn past the end.
 // A paged request abandoned by leaving the end is already downgraded to background prefetch by fetchChapter.
 // Other paged failures get a retry capsule; backward or jump failures in strip mode use the notice beside the back button.
-func (a *app) crossFail(s step, how int, re rerouted, rerouting bool, err error) {
+func (a *app) crossFail(s step, how int, re rerouted, rerouting bool, intent crossIntent, err error) {
 	r := a.reader
 	switch {
 	case how == joinAppend, how == joinAppendGo && r.mode == "strip":
@@ -174,9 +174,16 @@ func (a *app) crossFail(s step, how int, re rerouted, rerouting bool, err error)
 	if how == joinAppendGo {
 		from = r.path[len(r.path)-1]
 	}
-	retry := func() { a.fetchChapter(r, s, how) }
-	if rerouting {
-		retry = func() { a.reroute(s, re) }
+	retry := func() {
+		if rerouting {
+			if s != r.here() {
+				intent.restore(r)
+			}
+			a.reroute(s, re)
+			return
+		}
+		intent.restore(r)
+		a.fetchChapter(r, s, how)
 	}
 	a.cross(crossing{kind: crossFailed, from: from, to: s, err: err, retry: retry})
 }
