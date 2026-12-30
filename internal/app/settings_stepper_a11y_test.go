@@ -233,7 +233,7 @@ func TestPreloadStepperGroupLabelSingleAndDouble(t *testing.T) {
 	}
 }
 
-func TestStepperBoundaryFocusMigration(t *testing.T) {
+func TestStepperBoundaryKeepsFocusAndDisabledState(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		th   *ui.Theme
@@ -275,34 +275,39 @@ func TestStepperBoundaryFocusMigration(t *testing.T) {
 			decLabel := zh.SettingsStepDown(dlName)
 			incLabel := zh.SettingsStepUp(dlName)
 
-			// 1. Focus -dec when value == 1, press Enter -> value drops to 0, -dec disabled, focus moves to -inc.
+			// 1. Focus -dec when value == 1, press Enter -> value drops to 0, -dec keeps focus and reports unavailable.
 			focusButtonByTab(t, tt, decLabel)
 			_ = tt.Announcements()
 			tt.Key(0, ui.KeyEnter)
 			tt.Frame()
 			saveStepperShot(t, tt, "stepper-boundary-min-"+tc.name)
 
-			if decNode, ok := tt.AccessByRole(ui.RoleButton, decLabel); !ok || !decNode.Disabled {
-				t.Fatalf("after stepping to 0, -dec should be disabled; ok=%v disabled=%v", ok, decNode.Disabled)
+			decNode, decOK := tt.AccessByRole(ui.RoleButton, decLabel)
+			if !decOK || !decNode.Disabled {
+				t.Fatalf("after stepping to 0, -dec should report unavailable; ok=%v disabled=%v", decOK, decNode.Disabled)
 			}
-			incNode, incOK := tt.AccessByRole(ui.RoleButton, incLabel)
-			if !incOK || !incNode.Focused {
+			if !decNode.Focused {
 				name, hasFocus := focusedAccessName(tt)
-				t.Fatalf("after stepping to min (0), focus = (%q, ok=%v), want button %q", name, hasFocus, incLabel)
+				t.Fatalf("after stepping to min (0), focus = (%q, ok=%v), want kept on %q", name, hasFocus, decLabel)
 			}
 			if anns := tt.Announcements(); !slices.Contains(anns, zh.SettingsPickerAria(dlName, "0")) {
 				t.Errorf("after stepping to 0, announcements = %v, want %q", anns, zh.SettingsPickerAria(dlName, "0"))
 			}
 
-			// Next Tab must move to the following setting item (download-scope), not jump back to the page top.
+			// Tab from -dec moves forward to +inc, then to the next setting item (download-scope), not back to page top.
+			tt.Key(0, ui.KeyTab)
+			tt.Frame()
+			if name, ok := focusedAccessName(tt); !ok || name != incLabel {
+				t.Fatalf("first Tab after min boundary = (%q, ok=%v), want %q", name, ok, incLabel)
+			}
 			tt.Key(0, ui.KeyTab)
 			tt.Frame()
 			nextName, nextOK := focusedAccessName(tt)
 			if !nextOK || nextName == "虚构顶部离线开关" {
-				t.Fatalf("Tab after min boundary jumped to %q (ok=%v), want next setting item %q", nextName, nextOK, zh.SettingsDownloadScope())
+				t.Fatalf("second Tab after min boundary jumped to %q (ok=%v), want next setting item %q", nextName, nextOK, zh.SettingsDownloadScope())
 			}
 
-			// 2. Set value to max-1, focus -inc, press Enter -> value reaches max, -inc disabled, focus moves to -dec.
+			// 2. Set value to max-1, focus -inc, press Enter -> value reaches max, -inc keeps focus and reports unavailable.
 			act(func() { a.cfg.DownloadAhead = downloadAheadMax - 1 })()
 			tt.Frame()
 			focusButtonByTab(t, tt, incLabel)
@@ -310,17 +315,129 @@ func TestStepperBoundaryFocusMigration(t *testing.T) {
 			tt.Key(0, ui.KeyEnter)
 			tt.Frame()
 
-			if incNode, ok := tt.AccessByRole(ui.RoleButton, incLabel); !ok || !incNode.Disabled {
-				t.Fatalf("after stepping to max, -inc should be disabled; ok=%v disabled=%v", ok, incNode.Disabled)
+			incNode, incOK := tt.AccessByRole(ui.RoleButton, incLabel)
+			if !incOK || !incNode.Disabled {
+				t.Fatalf("after stepping to max, -inc should report unavailable; ok=%v disabled=%v", incOK, incNode.Disabled)
 			}
-			decNode, decOK := tt.AccessByRole(ui.RoleButton, decLabel)
-			if !decOK || !decNode.Focused {
+			if !incNode.Focused {
 				name, hasFocus := focusedAccessName(tt)
-				t.Fatalf("after stepping to max (%d), focus = (%q, ok=%v), want button %q", downloadAheadMax, name, hasFocus, decLabel)
+				t.Fatalf("after stepping to max (%d), focus = (%q, ok=%v), want kept on %q", downloadAheadMax, name, hasFocus, incLabel)
 			}
 			if anns := tt.Announcements(); !slices.Contains(anns, zh.SettingsPickerAria(dlName, strconv.Itoa(downloadAheadMax))) {
 				t.Errorf("after stepping to max, announcements = %v, want %q", anns, zh.SettingsPickerAria(dlName, strconv.Itoa(downloadAheadMax)))
 			}
+
+			// Tab from -inc moves directly to the next setting item (download-scope), not back to page top.
+			tt.Key(0, ui.KeyTab)
+			tt.Frame()
+			nextName, nextOK = focusedAccessName(tt)
+			if !nextOK || nextName == "虚构顶部离线开关" {
+				t.Fatalf("Tab after max boundary jumped to %q (ok=%v), want next setting item %q", nextName, nextOK, zh.SettingsDownloadScope())
+			}
 		})
 	}
+}
+
+func TestStepperBoundaryHoldEnterAndExtraPresses(t *testing.T) {
+	newPolicyTester := func(t *testing.T, start int) (*app, *ui.Tester) {
+		t.Helper()
+		resetEpoch()
+		a := &app{
+			cfg:      &config{DownloadAhead: start},
+			dlPolicy: &downloadPolicyState{scopeLoaded: true},
+		}
+		tt := ui.NewTesterWith(func() {
+			c := ui.Current()
+			c.SetTheme(lightTheme)
+			lm := locales.In(c.Locale())
+			tk := kitTokens()
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Gap(12), s.Background(tk.Canvas)).Children(func() {
+				settingsSection("虚构自动下载组", "", func() {
+					a.downloadPolicyRows(lm)
+				})
+			})
+		}, 680, 280, ui.TesterOptions{
+			Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1},
+		})
+		t.Cleanup(tt.Close)
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+		tt.UseScreenReader()
+		tt.Frame()
+		return a, tt
+	}
+
+	dlName := zh.SettingsDownloadAhead()
+	decLabel := zh.SettingsStepDown(dlName)
+	incLabel := zh.SettingsStepUp(dlName)
+
+	t.Run("hold-enter-to-min", func(t *testing.T) {
+		a, tt := newPolicyTester(t, 3)
+		focusButtonByTab(t, tt, decLabel)
+		_ = tt.Announcements()
+
+		tt.KeyPress(0, ui.KeyEnter)
+		for range 30 {
+			tt.KeyRepeat(0, ui.KeyEnter)
+		}
+		tt.KeyRelease(0, ui.KeyEnter)
+
+		if got := a.cfg.downloadAhead(); got != 0 {
+			t.Fatalf("holding Enter on -dec from 3 left value = %d, want 0", got)
+		}
+		if decNode, ok := tt.AccessByRole(ui.RoleButton, decLabel); !ok || !decNode.Focused || !decNode.Disabled {
+			t.Fatalf("after holding Enter to min, -dec ok=%v focused=%v disabled=%v, want focused and disabled", ok, decNode.Focused, decNode.Disabled)
+		}
+	})
+
+	t.Run("extra-enter-presses-at-min", func(t *testing.T) {
+		a, tt := newPolicyTester(t, 3)
+		focusButtonByTab(t, tt, decLabel)
+
+		// Press Enter 5 times from 3: first 3 reach 0, remaining 2 must be ignored.
+		for i := range 5 {
+			_ = tt.Announcements()
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			if i >= 3 {
+				if anns := tt.Announcements(); len(anns) != 0 {
+					t.Errorf("extra Enter #%d at min should not announce; got %v", i+1, anns)
+				}
+			}
+		}
+
+		if got := a.cfg.downloadAhead(); got != 0 {
+			t.Fatalf("5 Enter presses on -dec from 3 left value = %d, want 0", got)
+		}
+		if decNode, ok := tt.AccessByRole(ui.RoleButton, decLabel); !ok || !decNode.Focused || !decNode.Disabled {
+			t.Fatalf("after extra Enter presses at min, -dec ok=%v focused=%v disabled=%v, want focused and disabled", ok, decNode.Focused, decNode.Disabled)
+		}
+	})
+
+	t.Run("hold-enter-and-extra-presses-at-max", func(t *testing.T) {
+		a, tt := newPolicyTester(t, downloadAheadMax-2)
+		focusButtonByTab(t, tt, incLabel)
+
+		tt.KeyPress(0, ui.KeyEnter)
+		for range 15 {
+			tt.KeyRepeat(0, ui.KeyEnter)
+		}
+		tt.KeyRelease(0, ui.KeyEnter)
+
+		if got := a.cfg.downloadAhead(); got != downloadAheadMax {
+			t.Fatalf("holding Enter on +inc from %d left value = %d, want %d", downloadAheadMax-2, got, downloadAheadMax)
+		}
+		_ = tt.Announcements()
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if got := a.cfg.downloadAhead(); got != downloadAheadMax {
+			t.Fatalf("extra Enter on +inc at max left value = %d, want %d", got, downloadAheadMax)
+		}
+		if anns := tt.Announcements(); len(anns) != 0 {
+			t.Errorf("extra Enter at max should not announce; got %v", anns)
+		}
+		if incNode, ok := tt.AccessByRole(ui.RoleButton, incLabel); !ok || !incNode.Focused || !incNode.Disabled {
+			t.Fatalf("after reaching max, +inc ok=%v focused=%v disabled=%v, want focused and disabled", ok, incNode.Focused, incNode.Disabled)
+		}
+	})
 }

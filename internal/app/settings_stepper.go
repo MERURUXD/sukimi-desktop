@@ -51,20 +51,28 @@ func stepper(o stepperOpts) {
 		}
 	}
 	row.Children(func() {
-		var decBtn, incBtn ui.Element
-		button := func(key string, label func() string, glyph string, icon *ui.SVG, delta int) ui.Element {
-			b := ui.ButtonBase().Key(o.key+key).Label(label).Disabled(func() bool { return off() || !can(delta) }).Style(
+		button := func(key string, label func() string, glyph string, icon *ui.SVG, delta int) {
+			limitOff := func() bool { return !can(delta) }
+			hovered := ui.NewSignal(false)
+			b := ui.ButtonBase().Key(o.key+key).Label(label).Disabled(off).AccessDisabled(limitOff).OnHover(hovered.Set).Style(
 				style.Width(28), style.Height(28), style.Radius(14),
 				style.Align(style.Center), style.Justify(style.Center),
-				style.Hover(style.Background(rowHover)),
-				style.Disabled(style.Opacity(0.4)),
+				style.Background(func() style.Color {
+					if hovered.Get() && !off() && !limitOff() {
+						return rowHover
+					}
+					return style.Transparent
+				}),
+				style.Opacity(func() float32 {
+					if off() || limitOff() {
+						return 0.4
+					}
+					return 1
+				}),
 			).OnClick(act(func() {
-				self, other := incBtn, decBtn
-				if delta < 0 {
-					self, other = decBtn, incBtn
+				if ui.Untrack(off) || ui.Untrack(limitOff) {
+					return
 				}
-				wasFocused := self.Valid() && ui.Untrack(self.Focused)
-				focusVisible := wasFocused && ui.Untrack(self.FocusVisible)
 				var before int
 				if !pair {
 					before = ui.Untrack(o.value)
@@ -79,9 +87,6 @@ func stepper(o stepperOpts) {
 						c.Announce(msg)
 					}
 				}
-				if wasFocused && other.Valid() && !ui.Untrack(off) && !ui.Untrack(func() bool { return can(delta) }) && ui.Untrack(func() bool { return can(-delta) }) {
-					other.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: focusVisible})
-				}
 			}))
 			if pair {
 				// Wider than the number form: these two are the whole control.
@@ -95,9 +100,8 @@ func stepper(o stepperOpts) {
 				}
 				ui.Text(glyph).Style(style.FontSize(fontBody), style.FontWeight(600))
 			})
-			return b
 		}
-		decBtn = button("-dec", o.dec, "−", iconMinus, -1)
+		button("-dec", o.dec, "−", iconMinus, -1)
 		if pair {
 			ui.Box().Style(style.Width(1), style.Height(16), style.Background(tk.Border), style.NoShrink(true))
 		} else {
@@ -111,7 +115,7 @@ func stepper(o stepperOpts) {
 					}))
 			})
 		}
-		incBtn = button("-inc", o.inc, "+", iconPlus, 1)
+		button("-inc", o.inc, "+", iconPlus, 1)
 	})
 }
 
