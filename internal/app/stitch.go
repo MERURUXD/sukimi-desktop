@@ -587,8 +587,12 @@ func (a *app) prepareStitchedSpreads() {
 				e.loading = false
 				i1 := r.find(pageKey{sk.ch, sk.num1})
 				i2 := r.find(pageKey{sk.ch, sk.num2})
-				if i1 < 0 || i2 < 0 || r.pages[i1].reload != rel1 || r.pages[i2].reload != rel2 {
+				if i1 < 0 || i2 < 0 || r.pages[i1].reload != rel1 || r.pages[i2].reload != rel2 ||
+					!r.stitching() || sk.rtl != r.stitchRTL() || !r.stitchedAt(i1) {
 					delete(r.stitched, sk)
+					return
+				}
+				if dlo, dhi := r.decodeWindow(); i2 < dlo || i1 > dhi {
 					return
 				}
 				if wantLook != r.look && (!r.previewing || baseLook != r.look) {
