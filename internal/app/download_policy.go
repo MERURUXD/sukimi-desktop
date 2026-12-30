@@ -560,12 +560,14 @@ func (a *app) clearReadAheadWindow() {
 
 // sendReadAhead issues one SetDownloadAhead for plan's window, or an empty
 // window when clear is set, after probing support if it is still unknown.
+// A window without successors keeps its anchor, so the server can finish a
+// running download of the last chapter once it is open.
 // Only one request runs at a time; see readAheadState.inflight.
 func (a *app) sendReadAhead(st *downloadPolicyState, server backend.DownloadPolicy, plan readahead.Plan, clear bool, seq uint64) {
 	ra := &st.readAhead
 	anchor := plan.Window.Anchor
 	chapters := slices.Clone(plan.Window.Chapters)
-	if clear || len(chapters) == 0 {
+	if clear {
 		anchor, chapters = 0, nil
 	}
 	ra.inflight = true
