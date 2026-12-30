@@ -95,8 +95,6 @@ type smartUpdatesState struct {
 	writeSeq      int
 	readCancel    context.CancelFunc
 	writeCancel   context.CancelFunc
-	lastDesired   bool
-	hasLastWrite  bool
 }
 
 // updateForecastsState coordinates calendar forecast queries, per-work forecast
@@ -401,39 +399,6 @@ func (a *app) finishCalendarProbeError(s *updateForecastsState, reqSeq int, err 
 	s.calendar.retryable = isForecastRetryable(err)
 }
 
-func (a *app) retryUpdateForecastCalendar() {
-	s := a.ensureUpdateForecasts()
-	a.loadUpdateForecastCalendar(s.calendar.since, s.calendar.until, s.calendar.loc)
-}
-
-func (a *app) cancelUpdateForecastCalendar() {
-	s := a.updateForecasts
-	if s == nil {
-		return
-	}
-	cal := &s.calendar
-	if cal.cancel != nil {
-		cal.cancel()
-		cal.cancel = nil
-	}
-	cal.seq++
-	if cal.status != forecastsLoading {
-		return
-	}
-	cal.err = nil
-	cal.retryable = false
-	if !cal.loadedAt.IsZero() {
-		cal.stale = true
-		if cal.calendar.IsEmpty() {
-			cal.status = forecastsEmpty
-		} else {
-			cal.status = forecastsReady
-		}
-		return
-	}
-	cal.status = forecastsUnloaded
-}
-
 func (a *app) ensureDetailEntry(key forecasts.WorkKey) *forecastDetailState {
 	s := a.ensureUpdateForecasts()
 	if d := s.details[key]; d != nil {
@@ -491,15 +456,6 @@ func matchWorkSummary(summaries []forecasts.WorkSummary, key forecasts.WorkKey) 
 		}
 	}
 	return forecasts.WorkSummary{}, false
-}
-
-// loadMangaForecast resolves mangaID via current work membership so grouped
-// editions share a single work-keyed entry while standalone manga never collide
-// with identically numbered work IDs.
-func (a *app) loadMangaForecast(mangaID int) forecasts.WorkKey {
-	key := a.forecastKeyForManga(mangaID)
-	a.loadWorkForecast(key)
-	return key
 }
 
 func (a *app) loadWorkForecast(key forecasts.WorkKey) {
@@ -730,8 +686,6 @@ func (a *app) setSmartUpdates(enabled bool) {
 	sm.writeSeq++
 	sm.saving = true
 	sm.pending = smartUpdatesValueOf(enabled)
-	sm.lastDesired = enabled
-	sm.hasLastWrite = true
 	sm.saveErr = nil
 	sm.saveRetryable = false
 
@@ -826,14 +780,6 @@ func (a *app) finishSmartWriteError(s *updateForecastsState, reqWriteSeq int, er
 	if again {
 		a.loadSmartUpdates()
 	}
-}
-
-func (a *app) retrySmartUpdatesSave() {
-	s := a.updateForecasts
-	if s == nil || s.smart.saving || !s.smart.hasLastWrite {
-		return
-	}
-	a.setSmartUpdates(s.smart.lastDesired)
 }
 
 // abandonRead cancels any in-flight SmartUpdates read and, if one was loading,

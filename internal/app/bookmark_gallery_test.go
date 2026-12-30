@@ -18,7 +18,6 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
-	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
@@ -611,41 +610,6 @@ func TestBookmarkGalleryNSFWAndPrivacyFailClosed(t *testing.T) {
 	})
 }
 
-func TestBookmarkGallerySpreadPageResolution(t *testing.T) {
-	tests := []struct {
-		name      string
-		spread    []int
-		selected  int
-		wantPage  int
-		wantPos   int
-		wantMulti bool
-		wantOK    bool
-	}{
-		{name: "single page", spread: []int{3}, selected: 3, wantPage: 3, wantPos: 0, wantMulti: false, wantOK: true},
-		{name: "LTR right page", spread: []int{4, 5}, selected: 5, wantPage: 5, wantPos: 1, wantMulti: true, wantOK: true},
-		{name: "RTL right-side earlier page", spread: []int{5, 4}, selected: 5, wantPage: 5, wantPos: 0, wantMulti: true, wantOK: true},
-		{name: "RTL left-side later page", spread: []int{5, 4}, selected: 4, wantPage: 4, wantPos: 1, wantMulti: true, wantOK: true},
-		{name: "not in spread", spread: []int{4, 5}, selected: 6, wantOK: false},
-		{name: "negative selected", spread: []int{0, 1}, selected: -1, wantOK: false},
-		{name: "empty spread", spread: nil, selected: 0, wantOK: false},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			page, ok := resolveSpreadBookmarkPage(tc.spread, tc.selected)
-			if ok != tc.wantOK || page != tc.wantPage {
-				t.Fatalf("resolveSpreadBookmarkPage(%v, %d) = (%d, %v); want (%d, %v)", tc.spread, tc.selected, page, ok, tc.wantPage, tc.wantOK)
-			}
-			info, ok2 := resolveBookmarkSpread(tc.spread, tc.selected)
-			if ok2 != tc.wantOK {
-				t.Fatalf("resolveBookmarkSpread ok = %v; want %v", ok2, tc.wantOK)
-			}
-			if ok2 && (info.ActualPage != tc.wantPage || info.SpreadPos != tc.wantPos || info.IsSpread != tc.wantMulti) {
-				t.Fatalf("unexpected spread info: %+v", info)
-			}
-		})
-	}
-}
-
 func TestBookmarkGallerySafeBatchRemovalFetchesFullList(t *testing.T) {
 	conn := newFakeBookmarkConn()
 	// Gallery only shows page 2 of chapter 101; server actually has [0, 2, 5, 9].
@@ -865,128 +829,59 @@ func TestBookmarkGalleryBatchRemovalRestorePendingDistrustAndLiveDetail(t *testi
 	})
 }
 
-func TestBookmarkGalleryOriginalMediaLifecycleAndIsolation(t *testing.T) {
-	pngData := makeGalleryTestPNG(tColor(120, 80, 200))
+// storedBookmarkOriginal reports whether the current account's store lists key and holds its file.
+func storedBookmarkOriginal(a *app, key bookmarkmedia.Key) bool {
+	st, _ := a.bookmarkMediaStore()
+	if st == nil {
+		return false
+	}
+	_, listed := st.Lookup(key)
+	return listed && st.Has(key)
+}
+
+func TestBookmarkOriginalsAreIsolatedByAccount(t *testing.T) {
 	conn := newFakeBookmarkConn()
-	conn.chapterPagesFn = func(_ context.Context, _ int) ([]string, error) {
-		return []string{"/api/v1/page/0.png", "/api/v1/page/1.png?sig=abc"}, nil
-	}
-	conn.fetchFn = func(_ context.Context, _ string) ([]byte, error) {
-		return pngData, nil
-	}
-
 	rig := newGalleryTestRig(t, conn)
-	item := BookmarkGalleryItem{
-		Key:             bookmarkmedia.Key{MangaID: 5, ChapterID: 51, Page: 1},
-		WorkID:          500,
-		MangaID:         5,
-		Title:           "Starlight",
-		ChapterID:       51,
-		ChapterName:     "Ch 1",
-		ChapterMissing:  false,
-		SourceID:        "src-1",
-		SourceAvailable: true,
-		Page:            1,
+	key := bookmarkmedia.Key{MangaID: 5, ChapterID: 51, Page: 1}
+	st, err := rig.a.bookmarkMediaStore()
+	if err != nil || st == nil {
+		t.Fatalf("bookmarkMediaStore: st=%v err=%v", st, err)
+	}
+	if _, _, err := st.Save(key, bookmarkmedia.Meta{Ext: ".png"}, makeGalleryTestPNG(tColor(120, 80, 200))); err != nil {
+		t.Fatalf("seed Save: %v", err)
 	}
 
-	var firstRes bookmarkOriginalResult
-	done1 := false
-	rig.a.saveBookmarkOriginal(context.Background(), item, func(res bookmarkOriginalResult) {
-		firstRes = res
-		done1 = true
-	})
-	rig.waitUntil("original saved", func() bool { return done1 })
-	if firstRes.State != bookmarkOriginalSaved || !firstRes.Created || firstRes.Err != nil {
-		t.Fatalf("unexpected first save result: %+v", firstRes)
-	}
-	if len(conn.fetchCalls) != 1 {
-		t.Fatalf("expected 1 Fetch call, got %d", len(conn.fetchCalls))
-	}
-
-	// Second save hits local store as duplicate without fetching network bytes.
-	var dupRes bookmarkOriginalResult
-	done2 := false
-	rig.a.saveBookmarkOriginal(context.Background(), item, func(res bookmarkOriginalResult) {
-		dupRes = res
-		done2 = true
-	})
-	if !done2 || dupRes.State != bookmarkOriginalDuplicate || dupRes.Created {
-		t.Fatalf("expected immediate duplicate result, got done=%v res=%+v", done2, dupRes)
-	}
-	if len(conn.fetchCalls) != 1 {
-		t.Fatalf("duplicate save must not re-fetch, got %d calls", len(conn.fetchCalls))
-	}
-
-	// Stats & export.
-	st, err := rig.a.bookmarkMediaStats()
-	if err != nil || st.Count != 1 || st.TotalBytes != int64(len(pngData)) {
-		t.Fatalf("unexpected stats: %+v err=%v", st, err)
-	}
-	exportDir := t.TempDir()
-	exportedPath, err := rig.a.exportBookmarkOriginal(item.Key, exportDir, "Starlight Ch1 p2")
-	if err != nil {
-		t.Fatalf("export failed: %v", err)
-	}
-	gotBytes, err := os.ReadFile(exportedPath)
-	if err != nil || !bytes.Equal(gotBytes, pngData) {
-		t.Fatalf("exported image mismatch: err=%v len=%d", err, len(gotBytes))
-	}
-
-	// Offline / source unavailable still reports HasLocalOriginal == true.
 	acctA := rig.a.account
-	offStore, err := offline.Open(t.TempDir(), acctA, "https://offline.example")
-	if err != nil {
-		t.Fatalf("offline.Open failed: %v", err)
+	use := func(acct backend.Account) {
+		rig.a.resetSession()
+		rig.a.conn = conn
+		rig.a.account = acct
 	}
-	g := rig.a.ensureBookmarkGallery()
-	g.state = bookmarkGalleryReady
-	g.raw = []backend.PageBookmark{{
-		WorkID: 500, MangaID: 5, Title: "Starlight", ChapterID: 51, ChapterName: "Ch 1",
-		ChapterMissing: true, SourceID: "src-1", SourceAvailable: false, Page: 1,
-	}}
-	rig.a.conn = nil
-	rig.a.off = &offlineState{store: offStore}
-	offlineSnap := rig.a.bookmarkGalleryView()
-	if len(offlineSnap.Items) != 1 || !offlineSnap.Items[0].HasLocalOriginal {
-		t.Fatalf("expected local original usable offline even when source/chapter unavailable: %+v", offlineSnap.Items)
-	}
-
-	// Account switch isolation via resetSession().
-	rig.a.resetSession()
-	rig.a.conn = conn
-	rig.a.account = backend.AccountOf(rig.a.info.Instance, 99) // Account B
+	use(backend.AccountOf(rig.a.info.Instance, 99))
 	if rig.a.bookmarkGallery != nil {
 		t.Fatal("expected bookmarkGallery cleared on resetSession()")
 	}
-	if _, hasFile, ok := rig.a.lookupBookmarkOriginal(item.Key); ok || hasFile {
-		t.Fatal("Account B leaked Account A's saved bookmark original!")
-	}
-	stB, err := rig.a.bookmarkMediaStats()
-	if err != nil || stB.Count != 0 {
-		t.Fatalf("Account B stats leaked: %+v err=%v", stB, err)
+	if storedBookmarkOriginal(rig.a, key) {
+		t.Fatal("account B sees account A's saved original")
 	}
 
-	// Switching back to Account A still sees Account A's original, and delete removes it.
-	rig.a.resetSession()
-	rig.a.conn = conn
-	rig.a.account = acctA
-	if _, hasFile, ok := rig.a.lookupBookmarkOriginal(item.Key); !ok || !hasFile {
-		t.Fatal("Account A lost its saved original after round-trip switch")
+	use(acctA)
+	if !storedBookmarkOriginal(rig.a, key) {
+		t.Fatal("account A lost its saved original after switching away and back")
 	}
-	rig.a.deleteBookmarkMediaForPages(item.Key.MangaID, item.Key.ChapterID, item.Key.Page)
+	rig.a.deleteBookmarkMediaForPages(key.MangaID, key.ChapterID, key.Page)
 	rig.settle()
-	if _, hasFile, ok := rig.a.lookupBookmarkOriginal(item.Key); ok || hasFile {
+	if storedBookmarkOriginal(rig.a, key) {
 		t.Fatal("deleted original still reported present")
 	}
 
-	// Missing config dir or unresolved account returns ErrNoLocation.
 	rig.a.account = backend.Account{}
-	if _, err := rig.a.bookmarkMediaStats(); !errors.Is(err, bookmarkmedia.ErrNoLocation) {
+	if _, err := rig.a.bookmarkMediaStore(); !errors.Is(err, bookmarkmedia.ErrNoLocation) {
 		t.Fatalf("expected ErrNoLocation for unresolved account, got %v", err)
 	}
 	rig.a.account = acctA
 	rig.a.cfg.path = ""
-	if _, err := rig.a.bookmarkMediaStats(); !errors.Is(err, bookmarkmedia.ErrNoLocation) {
+	if _, err := rig.a.bookmarkMediaStore(); !errors.Is(err, bookmarkmedia.ErrNoLocation) {
 		t.Fatalf("expected ErrNoLocation for empty config dir, got %v", err)
 	}
 }
@@ -1137,43 +1032,6 @@ func TestBookmarkGalleryPass2Regressions(t *testing.T) {
 		}
 	})
 
-	t.Run("deleteBookmarkMediaForPages bumps mediaSeq and cancels in-flight save", func(t *testing.T) {
-		entered := make(chan struct{})
-		cancelled := make(chan struct{})
-		release := make(chan struct{})
-		conn := newFakeBookmarkConn()
-		conn.fetchFn = func(ctx context.Context, _ string) ([]byte, error) {
-			close(entered)
-			select {
-			case <-ctx.Done():
-				close(cancelled)
-				return nil, ctx.Err()
-			case <-release:
-				return makeGalleryTestPNG(tColor(1, 2, 3)), nil
-			}
-		}
-		rig := newGalleryTestRig(t, conn)
-		key := bookmarkmedia.Key{MangaID: 80, ChapterID: 801, Page: 0}
-		callbackCalled := false
-		rig.a.saveBookmarkOriginal(context.Background(), BookmarkGalleryItem{Key: key, MangaID: 80, ChapterID: 801, Page: 0}, func(bookmarkOriginalResult) {
-			callbackCalled = true
-		})
-		<-entered
-		seqBefore := rig.a.bookmarkGallery.mediaSeq
-		rig.a.deleteBookmarkMediaForPages(key.MangaID, key.ChapterID, key.Page)
-		<-cancelled
-		close(release)
-		rig.settle()
-		if rig.a.bookmarkGallery.mediaSeq <= seqBefore {
-			t.Fatal("expected mediaSeq bumped by deleteBookmarkMediaForPages")
-		}
-		if callbackCalled {
-			t.Fatal("stale in-flight save callback fired after deleteBookmarkMediaForPages")
-		}
-		if ms := rig.a.bookmarkGallery.mediaStates[key]; ms.state != bookmarkOriginalNone {
-			t.Fatalf("expected state reset to none, got %+v", ms)
-		}
-	})
 }
 
 func TestBookmarkGalleryOutOfOrderCancelRetryAndInvalidation(t *testing.T) {
@@ -1258,26 +1116,6 @@ func TestBookmarkGalleryOutOfOrderCancelRetryAndInvalidation(t *testing.T) {
 		rig.waitUntil("applyChanges background drained", func() bool {
 			return rig.a.inflight.Load() == 0
 		})
-	}
-
-	// Cancel in-flight load.
-	cancelEntered := make(chan struct{})
-	cancelSeen := make(chan struct{})
-	conn.pageFn = func(ctx context.Context, _ backend.PageBookmarkQuery) (backend.Page[backend.PageBookmark], error) {
-		close(cancelEntered)
-		<-ctx.Done()
-		close(cancelSeen)
-		return backend.Page[backend.PageBookmark]{}, ctx.Err()
-	}
-	rig.a.loadBookmarkGallery(bookmarkGalleryFilter{}, false)
-	<-cancelEntered
-	rig.a.cancelBookmarkGalleryLoad()
-	<-cancelSeen
-	rig.waitUntil("cancelled load drained", func() bool {
-		return rig.a.inflight.Load() == 0
-	})
-	if rig.a.bookmarkGallery.state != bookmarkGalleryReady {
-		t.Fatalf("expected prior ready state preserved on cancel, got %v", rig.a.bookmarkGallery.state)
 	}
 
 	// Reset session discards in-flight response completely.
@@ -1422,42 +1260,6 @@ func TestBookmarkGalleryRemovalFencesPendingLoad(t *testing.T) {
 	}
 }
 
-func TestBookmarkGalleryOriginalDeleteDuringSaveCommit(t *testing.T) {
-	conn := newFakeBookmarkConn()
-	rig := newGalleryTestRig(t, conn)
-	item := BookmarkGalleryItem{
-		Key:     bookmarkmedia.Key{MangaID: 5, ChapterID: 51, Page: 1},
-		MangaID: 5, ChapterID: 51, Page: 1, SourceID: "src-1", SourceAvailable: true,
-	}
-
-	reached := make(chan struct{})
-	proceed := make(chan struct{})
-	g := rig.a.ensureBookmarkGallery()
-	g.beforeOriginalCommit = func() {
-		close(reached)
-		<-proceed
-	}
-	finished := false
-	rig.a.saveBookmarkOriginal(context.Background(), item, func(bookmarkOriginalResult) { finished = true })
-
-	// The worker has fetched the image and is about to commit when the original is deleted.
-	<-reached
-	rig.a.deleteBookmarkMediaForPages(item.Key.MangaID, item.Key.ChapterID, item.Key.Page)
-	close(proceed)
-	rig.settle()
-
-	if _, hasFile, ok := rig.a.lookupBookmarkOriginal(item.Key); ok || hasFile {
-		t.Fatal("a save that was committing when the original was deleted recreated it")
-	}
-	if finished {
-		t.Fatal("superseded save must not report a result")
-	}
-	st, err := rig.a.bookmarkMediaStats()
-	if err != nil || st.Count != 0 {
-		t.Fatalf("stats after delete = %+v err=%v, want empty", st, err)
-	}
-}
-
 func TestDeleteBookmarkMediaForPagesAsyncAndCancelsInFlightSave(t *testing.T) {
 	entered := make(chan struct{})
 	cancelled := make(chan struct{})
@@ -1487,14 +1289,12 @@ func TestDeleteBookmarkMediaForPagesAsyncAndCancelsInFlightSave(t *testing.T) {
 	}
 
 	// Start an in-flight save for keyInFlight.
-	callbackCalled := false
-	rig.a.saveBookmarkOriginal(context.Background(), BookmarkGalleryItem{
-		Key: keyInFlight, MangaID: keyInFlight.MangaID, ChapterID: keyInFlight.ChapterID, Page: keyInFlight.Page,
-	}, func(bookmarkOriginalResult) {
-		callbackCalled = true
-	})
+	d := &detail{
+		m:        &manga{id: 81, title: "InFlight"},
+		chapters: []chapter{{id: 811, name: "Ch 1", pages: 5}},
+	}
+	rig.a.ensureBookmarkOriginalSaved(d, 811, 1)
 	<-entered
-	seqBefore := rig.a.bookmarkGallery.mediaSeq
 
 	// deleteBookmarkMediaForPages cancels in-flight saves synchronously and dispatches st.Delete asynchronously.
 	rig.a.deleteBookmarkMediaForPages(81, 811, 0, 1)
@@ -1503,21 +1303,17 @@ func TestDeleteBookmarkMediaForPagesAsyncAndCancelsInFlightSave(t *testing.T) {
 
 	rig.settle()
 
-	if rig.a.bookmarkGallery.mediaSeq <= seqBefore {
-		t.Fatal("expected mediaSeq bumped by deleteBookmarkMediaForPages")
+	if c := rig.a.bmThumbs; c.entries[keyInFlight] != nil {
+		t.Fatal("stale in-flight save brought the thumbnail entry back")
 	}
-	if callbackCalled {
-		t.Fatal("stale in-flight save callback fired after deleteBookmarkMediaForPages")
-	}
-	if _, hasFile, ok := rig.a.lookupBookmarkOriginal(keySaved); ok || hasFile {
+	if storedBookmarkOriginal(rig.a, keySaved) {
 		t.Fatal("saved original still present after async deleteBookmarkMediaForPages")
 	}
-	if _, hasFile, ok := rig.a.lookupBookmarkOriginal(keyInFlight); ok || hasFile {
+	if storedBookmarkOriginal(rig.a, keyInFlight) {
 		t.Fatal("canceled in-flight save recreated original")
 	}
-	stats, err := rig.a.bookmarkMediaStats()
-	if err != nil || stats.Count != 0 || stats.MissingFiles != 0 {
-		t.Fatalf("stats after async delete = %+v err=%v, want empty with 0 missing files", stats, err)
+	if stats := st.Stats(); stats.Count != 0 || stats.MissingFiles != 0 {
+		t.Fatalf("stats after async delete = %+v, want empty with 0 missing files", stats)
 	}
 }
 

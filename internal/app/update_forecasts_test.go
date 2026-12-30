@@ -286,7 +286,7 @@ func TestUpdateForecastsCapabilityAndUnsupported(t *testing.T) {
 		if cal.status != forecastsFailed || !cal.retryable || !errors.Is(cal.err, backend.ErrServer) {
 			t.Fatalf("cal after probe error = status:%v retryable:%v err:%v", cal.status, cal.retryable, cal.err)
 		}
-		h.a.retryUpdateForecastCalendar()
+		h.a.loadUpdateForecastCalendar(since, until, time.UTC)
 		h.waitIdle("probe retry")
 		if cal.status != forecastsReady || cal.calendar.IsEmpty() {
 			t.Fatalf("cal after retry = status:%v empty:%v", cal.status, cal.calendar.IsEmpty())
@@ -385,8 +385,10 @@ func TestUpdateForecastDetailWorkAndMangaIDCollisionSafety(t *testing.T) {
 		101: {id: 101, work: &shelfWork{Work: backend.Work{ID: 7, PrimaryMangaID: 100, MangaIDs: []int{100, 101}}}},
 	}
 
-	kWork := h.a.loadMangaForecast(101)
-	kSolo := h.a.loadMangaForecast(7)
+	kWork := h.a.forecastKeyForManga(101)
+	kSolo := h.a.forecastKeyForManga(7)
+	h.a.loadWorkForecast(kWork)
+	h.a.loadWorkForecast(kSolo)
 	if kWork != (forecasts.WorkKey{WorkID: 7}) || kSolo != (forecasts.WorkKey{MangaID: 7}) {
 		t.Fatalf("resolved keys = (%+v, %+v), want WorkID=7 and MangaID=7", kWork, kSolo)
 	}
@@ -492,7 +494,7 @@ func TestSmartUpdatesLifecycleSettingsInvalidationAndManualRefresh(t *testing.T)
 	if sm.status != forecastsReady || sm.value != smartUpdatesEnabled || !sm.saveRetryable || !errors.Is(sm.saveErr, backend.ErrServerBusy) {
 		t.Fatalf("after failed save: %+v", sm)
 	}
-	h.a.retrySmartUpdatesSave()
+	h.a.setSmartUpdates(false)
 	h.waitIdle("retried save")
 	if sm.saveErr != nil || sm.value != smartUpdatesDisabled {
 		t.Fatalf("after retried save: %+v", sm)
@@ -635,52 +637,6 @@ func TestUpdateForecastOutOfOrderCancelAndResetSession(t *testing.T) {
 		h.waitIdle("older calendar result discarded")
 		if cal.calendar.Days[0].Actual[0].SourceID != "new" {
 			t.Fatalf("older out-of-order calendar response overwrote newer result: %+v", cal.calendar)
-		}
-	})
-
-	t.Run("cancel restores unloaded or stale prior state", func(t *testing.T) {
-		entered := make(chan struct{})
-		conn := &stubForecastConn{
-			forecastsFn: func(ctx context.Context, _ backend.UpdateForecastQuery) ([]backend.UpdateForecast, error) {
-				close(entered)
-				<-ctx.Done()
-				return nil, ctx.Err()
-			},
-		}
-		h := newForecastHarness(t, conn)
-		h.a.ensureUpdateForecasts().support = forecastSupportYes
-		h.a.loadUpdateForecastCalendar(since, until, time.UTC)
-		<-entered
-		h.a.cancelUpdateForecastCalendar()
-		h.waitIdle("canceled calendar")
-		if h.a.updateForecasts.calendar.status != forecastsUnloaded {
-			t.Fatalf("status after cancel = %v, want unloaded", h.a.updateForecasts.calendar.status)
-		}
-
-		// When prior data exists, cancel restores ready+stale.
-		entered = make(chan struct{})
-		conn.forecastsFn = func(context.Context, backend.UpdateForecastQuery) ([]backend.UpdateForecast, error) {
-			return []backend.UpdateForecast{{
-				WorkID:         1,
-				PrimaryMangaID: 10,
-				History:        []backend.ChapterRelease{{MangaID: 10, SourceID: "ok", ChapterID: 1, At: since.Add(time.Hour)}},
-			}}, nil
-		}
-		h.a.loadUpdateForecastCalendar(since, until, time.UTC)
-		h.waitIdle("loaded prior calendar")
-
-		conn.forecastsFn = func(ctx context.Context, _ backend.UpdateForecastQuery) ([]backend.UpdateForecast, error) {
-			close(entered)
-			<-ctx.Done()
-			return nil, ctx.Err()
-		}
-		h.a.loadUpdateForecastCalendar(since, until, time.UTC)
-		<-entered
-		h.a.cancelUpdateForecastCalendar()
-		h.waitIdle("canceled reload")
-		cal := &h.a.updateForecasts.calendar
-		if cal.status != forecastsReady || !cal.stale {
-			t.Fatalf("after reload cancel: status=%v stale=%v, want ready/stale", cal.status, cal.stale)
 		}
 	})
 

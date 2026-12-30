@@ -593,7 +593,6 @@ func (a *app) deleteBookmarkMediaForPages(mangaID, chID int, pages ...int) {
 	mates, _ := a.bookmarkMateStore()
 	st, _ := a.bookmarkMediaStore()
 	if st != nil {
-		a.cancelBookmarkOriginalSaves(keys...)
 		dir := st.Dir()
 		if a.bmPendingDeletes == nil {
 			a.bmPendingDeletes = map[bmPendingDeleteKey]chan struct{}{}

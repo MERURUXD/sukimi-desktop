@@ -195,11 +195,6 @@ func (s *Session) MangaSummaries(ctx context.Context, ids []int) ([]backend.Mang
 	return out, nil
 }
 
-func (s *Session) summaries(ctx context.Context, ids []int) ([]api.MangaSummary, error) {
-	c, epoch := s.conn()
-	return s.summariesOn(ctx, c, epoch, ids)
-}
-
 func (s *Session) summariesOn(ctx context.Context, c *client.Client, epoch int, ids []int) ([]api.MangaSummary, error) {
 	var sums []api.MangaSummary
 	for chunk := range slices.Chunk(ids, api.MaxBatch) {
