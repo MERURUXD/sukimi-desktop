@@ -315,3 +315,130 @@ func TestJoinOrderAndHeightCentering(t *testing.T) {
 		t.Errorf("LTR right half color = %v, want second (blue)", c)
 	}
 }
+
+func TestCompareRejectsOffWhitePaperMargins(t *testing.T) {
+	const w, h = 240, 360
+	fill := func(c color.RGBA) *image.RGBA {
+		img := image.NewRGBA(image.Rect(0, 0, w, h))
+		for y := range h {
+			for x := range w {
+				img.SetRGBA(x, y, c)
+			}
+		}
+		return img
+	}
+
+	paper := color.RGBA{235, 235, 235, 255}
+	for _, rtl := range []bool{true, false} {
+		for _, q := range []int{0, 75} {
+			name := "ltr"
+			if rtl {
+				name = "rtl"
+			}
+			if q > 0 {
+				name += "_jpeg75"
+			} else {
+				name += "_lossless"
+			}
+			t.Run("asymmetric_outer_"+name, func(t *testing.T) {
+				p1 := fill(paper)
+				p2 := fill(paper)
+				// Bleed panels on the outer edges only; inner margins are pure #EBEBEB (235).
+				for y := 20; y < h-20; y++ {
+					for x := range 24 {
+						if rtl {
+							if y < h*2/3 {
+								p1.SetRGBA(w-1-x, y, color.RGBA{40, 40, 40, 255})
+							}
+							if y > h/3 {
+								p2.SetRGBA(x, y, color.RGBA{60, 60, 60, 255})
+							}
+						} else {
+							if y < h*2/3 {
+								p1.SetRGBA(x, y, color.RGBA{40, 40, 40, 255})
+							}
+							if y > h/3 {
+								p2.SetRGBA(w-1-x, y, color.RGBA{60, 60, 60, 255})
+							}
+						}
+					}
+				}
+				var i1, i2 image.Image = p1, p2
+				if q > 0 {
+					i1 = jpegRoundtrip(t, p1, q)
+					i2 = jpegRoundtrip(t, p2, q)
+				}
+				res := Compare(Extract(i1), Extract(i2), rtl)
+				if res.Match {
+					t.Fatalf("off-white paper inner margins should be rejected: %+v", res)
+				}
+			})
+		}
+	}
+
+	t.Run("non_overlapping_bleed_panels_rtl", func(t *testing.T) {
+		p1 := fill(paper)
+		p2 := fill(paper)
+		// Page 1 has dark bleed panel in top 25% of inner left edge; page 2 in bottom 25% of inner right edge.
+		for y := 0; y < h/4; y++ {
+			for x := range 40 {
+				p1.SetRGBA(x, y, color.RGBA{30, 30, 30, 255})
+			}
+		}
+		for y := h * 3 / 4; y < h; y++ {
+			for x := w - 40; x < w; x++ {
+				p2.SetRGBA(x, y, color.RGBA{45, 45, 45, 255})
+			}
+		}
+		res := Compare(Extract(p1), Extract(p2), true)
+		if res.Match {
+			t.Fatalf("non-overlapping bleed panels on off-white paper should be rejected: %+v", res)
+		}
+	})
+
+	t.Run("flat_gray_inner_borders", func(t *testing.T) {
+		p1 := fill(color.RGBA{190, 190, 190, 255})
+		p2 := fill(color.RGBA{190, 190, 190, 255})
+		// Asymmetric outer artwork so selfSymmetry does not reject it.
+		for y := 20; y < h-20; y++ {
+			for x := range 30 {
+				if y < h/2 {
+					p1.SetRGBA(w-1-x, y, color.RGBA{30, 30, 30, 255})
+				} else {
+					p2.SetRGBA(x, y, color.RGBA{250, 250, 250, 255})
+				}
+			}
+		}
+		res := Compare(Extract(p1), Extract(p2), true)
+		if res.Match {
+			t.Fatalf("flat gray inner borders should be rejected by variance guard: %+v", res)
+		}
+	})
+}
+
+func TestCompareMatchesContinuousSpreadOnOffWhitePaper(t *testing.T) {
+	const w, h = 240, 360
+	paper := color.RGBA{235, 235, 235, 255}
+	paint := func(x, y int) color.RGBA {
+		// Off-white margins at top/bottom, asymmetric outer dark edge, continuous diagonal halftone across seam.
+		if y < 24 || y >= h-24 {
+			return paper
+		}
+		if x < 30 {
+			return color.RGBA{40, 40, 40, 255}
+		}
+		v := 115.0 + 85.0*math.Sin(float64(y)/22.0+float64(x)/48.0)
+		if (x/2+y/2)%2 == 0 {
+			v += 28
+		} else {
+			v -= 28
+		}
+		u := clampU8(min(235.0, v))
+		return color.RGBA{u, u, u, 255}
+	}
+	first, second := splitSpread(w, h, 2, paint, true)
+	res := Compare(Extract(first), Extract(second), true)
+	if !res.Match {
+		t.Fatalf("continuous halftone spread on off-white paper should match: %+v", res)
+	}
+}
