@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
@@ -366,6 +367,13 @@ func (a *app) preloadStepper(double func() bool) {
 	m := locales.In(ui.Current().Locale())
 	stepper(stepperOpts{
 		key: "preload", min: preloadMin, max: preloadMax, value: live(a.cfg.readerPreload), roll: &digitRoll{},
+		label: live(func() string {
+			name := m.ReaderPreloadPages()
+			if double() {
+				name = m.ReaderPreloadScreenCount()
+			}
+			return m.SettingsPickerAria(name, strconv.Itoa(a.cfg.readerPreload()))
+		}),
 		dec: live(func() string {
 			if double() {
 				return m.ReaderDecreasePreloadScreen()

@@ -52,12 +52,42 @@ func stepper(o stepperOpts) {
 	}
 	row.Children(func() {
 		button := func(key string, label func() string, glyph string, icon *ui.SVG, delta int) {
-			b := ui.ButtonBase().Key(o.key+key).Label(label).Disabled(func() bool { return off() || !can(delta) }).Style(
+			limitOff := func() bool { return !can(delta) }
+			hovered := ui.NewSignal(false)
+			b := ui.ButtonBase().Key(o.key+key).Label(label).Disabled(off).AccessDisabled(limitOff).OnHover(hovered.Set).Style(
 				style.Width(28), style.Height(28), style.Radius(14),
 				style.Align(style.Center), style.Justify(style.Center),
-				style.Hover(style.Background(rowHover)),
-				style.Disabled(style.Opacity(0.4)),
-			).OnClick(act(func() { o.step(delta) }))
+				style.Background(func() style.Color {
+					if hovered.Get() && !off() && !limitOff() {
+						return rowHover
+					}
+					return style.Transparent
+				}),
+				style.Opacity(func() float32 {
+					if off() || limitOff() {
+						return 0.4
+					}
+					return 1
+				}),
+			).OnClick(act(func() {
+				if ui.Untrack(off) || ui.Untrack(limitOff) {
+					return
+				}
+				var before int
+				if !pair {
+					before = ui.Untrack(o.value)
+				}
+				o.step(delta)
+				if !pair {
+					if after := ui.Untrack(o.value); after != before {
+						msg := strconv.Itoa(after)
+						if o.label != nil {
+							msg = ui.Untrack(o.label)
+						}
+						c.Announce(msg)
+					}
+				}
+			}))
 			if pair {
 				// Wider than the number form: these two are the whole control.
 				b.Style(style.Width(40), style.Height(32), style.Radius(16))
