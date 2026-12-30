@@ -121,7 +121,7 @@ func (a *app) nextTrackCommand(id int) {
 			}
 			a.nextTrackCommand(id)
 			a.evictTracking(id)
-			a.finishTrackingQuit()
+			a.settleQuit()
 		}
 	})
 }

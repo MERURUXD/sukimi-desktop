@@ -18,7 +18,7 @@ require (
 	github.com/MERURUXD/shiki v0.0.0-20261227091618-d4a419e9e3c5
 	github.com/coder/websocket v1.8.15
 	github.com/ebitengine/purego v0.11.1
-	github.com/egoist/mygo v1.0.0-beta.16
+	github.com/egoist/mygo v1.0.0-beta.18
 	github.com/vektah/gqlparser/v2 v2.5.19
 	golang.org/x/image v0.48.0
 	golang.org/x/mod v0.42.0

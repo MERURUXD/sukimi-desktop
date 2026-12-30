@@ -244,7 +244,7 @@ func (a *app) writePersonalMarks(feature string, changes map[int]string, done fu
 			a.loadPersonalMarks()
 			done(err)
 			a.kickShelfWrites()
-			a.finishTrackingQuit()
+			a.settleQuit()
 		}
 	})
 }

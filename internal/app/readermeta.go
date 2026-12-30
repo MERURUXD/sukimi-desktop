@@ -163,9 +163,7 @@ func (a *app) sendLayout(id int) {
 				}
 			}
 			a.sendLayout(id)
-			if a.quitting == quitFlushing {
-				a.finishTrackingQuit()
-			}
+			a.settleQuit()
 		}
 	})
 }

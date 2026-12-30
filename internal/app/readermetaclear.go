@@ -102,9 +102,7 @@ func (a *app) runLayoutClear() {
 				// Edits made while the clear was pending are owed to the server now.
 				a.pushPrefs()
 			}
-			if a.quitting == quitFlushing {
-				a.finishTrackingQuit()
-			}
+			a.settleQuit()
 		}
 	})
 }

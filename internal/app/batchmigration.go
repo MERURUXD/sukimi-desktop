@@ -562,7 +562,7 @@ func (a *app) startBatchItems(items []*batchItem) {
 					}
 				}
 			}
-			a.finishMigrationQuit()
+			a.settleQuit()
 		}
 	})
 }

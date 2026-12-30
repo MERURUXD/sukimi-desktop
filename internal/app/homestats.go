@@ -131,7 +131,7 @@ func (a *app) loadStats(p *homePage) {
 			cursor = page.Next
 		}
 		return func() {
-			defer a.finishTrackingQuit() // On quit, wait for the fetch used to prepare the Reading Statistics widget.
+			defer a.settleQuit() // On quit, wait for the fetch used to prepare the Reading Statistics widget.
 			if seq != st.seq {
 				return
 			}

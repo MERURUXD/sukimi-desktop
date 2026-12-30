@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
@@ -376,6 +377,55 @@ func TestMigrationDefersExitUntilWritesFinish(t *testing.T) {
 	if m.phase != migrationDone || h.a.mangaByID(4) == nil || h.a.mangaByID(1) != nil {
 		t.Fatal("source change did not finish before quit")
 	}
+}
+
+// Losing the session drops the migration's completion callback, which would otherwise resume the waiting quit.
+func TestSessionLossDuringMigrationResumesQuit(t *testing.T) {
+	for name, start := range map[string]func(*testing.T) *harness{
+		"single": func(t *testing.T) *harness {
+			h := migrationHarness(t)
+			h.a.confirmMigration(readyMigration(t, h, 1, 4), migrationOptions{})
+			return h
+		},
+		"batch": func(t *testing.T) *harness {
+			h := isolatedLibraryHarness(t)
+			readyBatch(t, h)
+			h.a.startBatch()
+			return h
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setQuitWait(t, 20*time.Millisecond)
+			h := start(t)
+			quits := 0
+			h.a.shell.quit = func() { quits++ }
+			if h.a.readyToQuit() {
+				t.Fatal("quit was allowed during migration")
+			}
+			h.a.expired(h.a.conn)
+			h.until("quit after the session is lost", func() bool { return quits == 1 })
+		})
+	}
+}
+
+// Work without a time limit must not use up the wait that ordinary writes get after it.
+func TestQuitDeadlineStartsOnceUnlimitedWorkEnds(t *testing.T) {
+	setQuitWait(t, 20*time.Millisecond)
+	h := newHarness(t, "NONE", nil, "")
+	quits := 0
+	h.a.shell.quit = func() { quits++ }
+	h.a.offlineMoving, h.a.libraryWriting = true, true // Neither ever reports completion here.
+	h.a.quitting = quitFlushing
+	h.a.settleQuit()
+	if h.a.quitDeadline {
+		t.Fatal("the quit deadline started during an offline folder move")
+	}
+	h.a.offlineMoving = false
+	h.a.settleQuit()
+	if quits != 0 || !h.a.quitDeadline {
+		t.Fatalf("after the move: quits=%d deadline=%v, want a running deadline", quits, h.a.quitDeadline)
+	}
+	h.until("quit after the deadline", func() bool { return quits == 1 })
 }
 
 func TestMigrationRejectsSameSourceBeforeFetch(t *testing.T) {
