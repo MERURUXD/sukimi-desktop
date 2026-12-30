@@ -462,3 +462,21 @@ func TestCompareMatchesUniformScreentoneSpread(t *testing.T) {
 		t.Fatalf("uniform-density screentone spread should match: %+v", res)
 	}
 }
+
+func TestCompareMatchesLightFullBleedSpread(t *testing.T) {
+	// Light full-bleed artwork with no exposed paper background: adaptive paper thresholds
+	// must not erase the genuine textured seam.
+	const w, h = 240, 360
+	paint := func(x, y int) color.RGBA {
+		if x < 30 {
+			return color.RGBA{40, 40, 40, 255}
+		}
+		u := clampU8(225.0 + 5.0*math.Sin(float64(y)/22.0+float64(x)/48.0))
+		return color.RGBA{u, u, u, 255}
+	}
+	first, second := splitSpread(w, h, 0, paint, true)
+	res := Compare(Extract(first), Extract(second), true)
+	if !res.Match {
+		t.Fatalf("light full-bleed spread should match: %+v", res)
+	}
+}

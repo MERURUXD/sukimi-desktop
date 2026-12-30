@@ -286,6 +286,19 @@ type stripMetric struct {
 }
 
 func measureStrips(a, b edgeStrip) stripMetric {
+	aInkCut, bInkCut := a.inkThreshold(), b.inkThreshold()
+	aFineCut, bFineCut := a.fineThreshold(), b.fineThreshold()
+	m := measureStripsWithCutoffs(a, b, aInkCut, bInkCut, aFineCut, bFineCut)
+	if m.inkFrac == 0 && (aInkCut < inkCutoff || bInkCut < inkCutoff) {
+		// If adaptive paper thresholds excluded the entire seam (e.g. a light full-bleed
+		// spread with no exposed paper), fall back to the default thresholds; flat margins
+		// are still rejected by the texture variance guard.
+		m = measureStripsWithCutoffs(a, b, inkCutoff, inkCutoff, fineCutoff, fineCutoff)
+	}
+	return m
+}
+
+func measureStripsWithCutoffs(a, b edgeStrip, aInkCut, bInkCut, aFineCut, bFineCut float64) stripMetric {
 	var m stripMetric
 	bh := min(len(a.bLuma0), len(b.bLuma0))
 	if bh < 16 {
@@ -298,9 +311,6 @@ func measureStrips(a, b edgeStrip) stripMetric {
 	var bestInner float64
 	var bestActive, bestBoth, bestMidBoth int
 	minActive := max(8, bh/30)
-
-	aInkCut, bInkCut := a.inkThreshold(), b.inkThreshold()
-	aFineCut, bFineCut := a.fineThreshold(), b.fineThreshold()
 
 	for dy := -1; dy <= 1; dy++ {
 		var se, ie float64
@@ -388,7 +398,7 @@ func measureStrips(a, b edgeStrip) stripMetric {
 				fs += math.Abs(al - bl)
 				fi += 0.5 * (math.Abs(al-float64(a.luma1[y])) + math.Abs(bl-float64(b.luma1[y2])))
 				fc++
-				if edgeInkNear(a, y) && edgeInkNear(b, y2) {
+				if edgeInkNear(a, y, aFineCut) && edgeInkNear(b, y2, bFineCut) {
 					fBoth++
 				}
 			}
@@ -443,8 +453,7 @@ func stripHasFineTexture(s edgeStrip) bool {
 
 // edgeInkNear checks the outermost 2px columns within ±2px vertically so binary halftone dots
 // that skip a single 1px column still count as overlapping, while ≥2px white margins do not.
-func edgeInkNear(s edgeStrip, y int) bool {
-	cut := s.fineThreshold()
+func edgeInkNear(s edgeStrip, y int, cut float64) bool {
 	for dy := -2; dy <= 2; dy++ {
 		if float64(s.luma0[y+dy]) < cut || float64(s.luma1[y+dy]) < cut {
 			return true
