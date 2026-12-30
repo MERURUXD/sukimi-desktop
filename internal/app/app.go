@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"log"
+	"net/http"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -337,6 +338,8 @@ type app struct {
 	bangumi         *bangumiState
 	bangumiStore    *bangumi.Store
 	bangumiClient   *bangumi.Client
+	// trackCoverClient downloads covers of tracker search results; nil creates the default client on first use.
+	trackCoverClient *http.Client
 	// bangumiWork tracks in-flight public-rating jobs that write bangumi.json. The group survives session switches so callers can still wait for those writes.
 	bangumiWork sync.WaitGroup
 

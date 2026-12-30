@@ -60,7 +60,7 @@ func TestTrackingDomainMapping(t *testing.T) {
 		t.Fatalf("unexpected link record: %+v", r)
 	}
 	results, err := s.SearchTracker(ctx, 1, "星图")
-	if err != nil || len(results) != 1 || results[0].RemoteID != "9007199254740993" || results[0].TotalChapters != 10 {
+	if err != nil || len(results) != 1 || results[0].RemoteID != "9007199254740993" || results[0].TotalChapters != 10 || results[0].CoverURL != trackingSearch().CoverURL {
 		t.Fatalf("unexpected search result: %+v, %v", results, err)
 	}
 	if ids, err := s.TrackedMangas(ctx, []int{1, 2}); err != nil || len(ids) != 1 || ids[0] != 1 {

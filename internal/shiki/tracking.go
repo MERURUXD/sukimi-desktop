@@ -322,7 +322,7 @@ func (s *Session) SearchTracker(ctx context.Context, tracker int, query string) 
 	for i, r := range got {
 		out[i] = backend.TrackSearchResult{RemoteID: strconv.FormatInt(r.RemoteID, 10), Title: r.Title,
 			PublishingType: r.PublishingType, PublishingStatus: r.PublishingStatus, StartDate: r.StartDate,
-			TotalChapters: r.TotalChapters}
+			CoverURL: r.CoverURL, TotalChapters: r.TotalChapters}
 	}
 	return out, nil
 }

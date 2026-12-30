@@ -45,7 +45,8 @@ type Track struct {
 type TrackSearchResult struct {
 	RemoteID                                           string
 	Title, PublishingType, PublishingStatus, StartDate string
-	TotalChapters                                      int // Zero if unknown.
+	CoverURL                                           string // On the tracker's public image host; empty if none.
+	TotalChapters                                      int    // Zero if unknown.
 }
 
 // TrackPatch changes a binding, leaving nil fields unchanged. Score is one of Tracker.Scores.
