@@ -134,6 +134,7 @@ func (a *app) similarHead(p *similarPage) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	titleRow := ui.Row().Key("similar-title").Style(style.Height(ctrlH+4), style.Align(style.Center), style.Margin(0, 0, 0, ctrlH+12))
+	p.bar.run = shelfTop - edge
 	p.bar.dock(&p.list, titleRow)
 	titleRow.Children(func() {
 		ui.Text(m.SimilarTitle()).Role(ui.RoleHeading).Level(1).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true))

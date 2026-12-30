@@ -44,10 +44,15 @@ func TestLoneForecastCellFillsOrShrinksStrip(t *testing.T) {
 		return r
 	}
 
+	similar := func() ui.Rect {
+		r, _ := h.tt.Find(m.SimilarEntryAria())
+		return r
+	}
+
 	seedLoneForecast(h.a, d, now, forecasts.ReasonIrregular, 99, 61, 55, 11, 5)
 	bumpEpoch()
 	h.settle()
-	if r := cell(m.DetailForecastIrregular()); r.W < 900 || r.H < 50 {
+	if r := cell(m.DetailForecastIrregular()); r.X+r.W < similar().X-20 || r.H < 50 {
 		t.Errorf("cell with enough releases = %v, want it to fill the strip beside its rhythm", r)
 	}
 

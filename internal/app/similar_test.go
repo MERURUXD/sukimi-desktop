@@ -311,6 +311,15 @@ func TestSimilarOpensLibraryWorkAndReturns(t *testing.T) {
 	}
 }
 
+// With motion on, which tests turn off, the title and the back button fade by their distance to the top edge and must be opaque at rest.
+func TestSimilarTitleIsOpaqueAtRest(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	s.open()
+	if bar := &s.a.similar.bar; bar.run <= 0 || bar.pos().Peek()-edge < bar.run {
+		t.Errorf("the title rests at %v and fades over %v", bar.pos().Peek(), bar.run)
+	}
+}
+
 func similarSource(id string) source { return source{id: id, name: "图源" + id, lang: "zh"} }
 
 func TestSimilarHuntFindsWorkInSources(t *testing.T) {

@@ -66,17 +66,19 @@ func detailHarness(t *testing.T, chapters int) *harness {
 func TestDetailPickRangeAndEscapeLayers(t *testing.T) {
 	heavyTest(t)
 	h := detailHarness(t, 6)
+	h.tt.Resize(1000, 852)
+	h.settle()
 	d := h.a.detail
 	h.click(zh.DetailSelect())
 	h.until("action bar", func() bool { return h.tt.HasText(zh.DetailPickSelected(0)) })
 	h.click(zh.DetailChapterRowUnread("第 5 话"))
 	// Only the last row's top edge is visible. Click the exposed part rather than using Click, which targets the row center.
 	row, ok := h.tt.Find(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
-	if !ok || row.Y >= 700 {
+	if !ok || row.Y >= 752 {
 		t.Fatalf("Last row was not visible: %+v", row)
 	}
 	h.tt.HoldModifiers(ui.Shift)
-	h.tt.ClickAt(ui.Point{X: row.X + row.W/2, Y: (row.Y + 700) / 2})
+	h.tt.ClickAt(ui.Point{X: row.X + row.W/2, Y: (row.Y + 752) / 2})
 	h.tt.HoldModifiers(0)
 	h.until("range selection", func() bool { return h.tt.HasText(zh.DetailPickSelected(5)) })
 	if h.a.screen != screenMain {
