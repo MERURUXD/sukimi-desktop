@@ -408,7 +408,7 @@ func measureStrips(a, b edgeStrip) stripMetric {
 		fineOverlap = float64(bestFineBoth) / float64(bestFineActive)
 	}
 
-	hasTexture := varA/span >= 4.0 && varB/span >= 4.0
+	hasTexture := (varA/span >= 4.0 || stripHasFineTexture(a)) && (varB/span >= 4.0 || stripHasFineTexture(b))
 	if hasTexture && m.mRat < 1.20 && m.gRat < 1.45 && m.overlap >= 0.55 &&
 		fineActiveFrac >= m.bothInkFrac*0.35 && fineOverlap >= 0.50 {
 		sCoarse := max(0.0, 1.25-m.mRat)
@@ -418,6 +418,27 @@ func measureStrips(a, b edgeStrip) stripMetric {
 		m.contScore = (0.6*sCoarse + 0.4*sFine) * m.overlap * inkWeight * corrBonus
 	}
 	return m
+}
+
+// stripHasFineTexture checks 1px-scale variance along the outermost edge column so uniform-density
+// screentones with constant 4x4 block averages still count as textured, while flat margins do not.
+func stripHasFineTexture(s edgeStrip) bool {
+	if len(s.luma0) <= 8 {
+		return false
+	}
+	edge := s.luma0[4 : len(s.luma0)-4]
+	n := float64(len(edge))
+	var sum float64
+	for _, v := range edge {
+		sum += float64(v)
+	}
+	mean := sum / n
+	var variance float64
+	for _, v := range edge {
+		d := float64(v) - mean
+		variance += d * d
+	}
+	return variance/n >= 16.0
 }
 
 // edgeInkNear checks the outermost 2px columns within ±2px vertically so binary halftone dots

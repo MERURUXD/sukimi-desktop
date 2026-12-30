@@ -442,3 +442,23 @@ func TestCompareMatchesContinuousSpreadOnOffWhitePaper(t *testing.T) {
 		t.Fatalf("continuous halftone spread on off-white paper should match: %+v", res)
 	}
 }
+
+func TestCompareMatchesUniformScreentoneSpread(t *testing.T) {
+	// Regular checkerboard screentone has identical 4x4 block averages along the seam,
+	// so only pixel-level variance reveals the continuous texture.
+	const w, h = 240, 360
+	paint := func(x, y int) color.RGBA {
+		if x < 30 {
+			return color.RGBA{40, 40, 40, 255}
+		}
+		if (x/2+y/2)%2 == 0 {
+			return color.RGBA{0, 0, 0, 255}
+		}
+		return color.RGBA{255, 255, 255, 255}
+	}
+	first, second := splitSpread(w, h, 0, paint, true)
+	res := Compare(Extract(first), Extract(second), true)
+	if !res.Match {
+		t.Fatalf("uniform-density screentone spread should match: %+v", res)
+	}
+}
