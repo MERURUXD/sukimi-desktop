@@ -572,10 +572,14 @@ func (s *Store) nextSeq() uint64 {
 }
 
 // PutMangaAt is PutManga for a listing taken earlier, when Stamp returned at. Progress recorded since then
-// is newer than the listing and stays, and a listing older than the stored one is ignored.
+// is newer than the listing and stays, and a listing older than the stored one is ignored. It only refreshes:
+// a title deleted while the listing was on its way stays deleted.
 func (s *Store) PutMangaAt(in Manga, now int64, at uint64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.manga(in.ID) == nil {
+		return nil
+	}
 	return s.putMangaAt(in, now, at)
 }
 
