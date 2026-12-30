@@ -109,6 +109,9 @@ func (w *workShelf) openDetail(title string) {
 	w.t.Helper()
 	w.click(title)
 	w.until("details of "+title, func() bool { return w.a.detail != nil && !w.a.detail.loading })
+	// The pointer still rests where the card was, which varies with the order of the library and may be over a button of
+	// the page. Its tooltip would then show, and Find take the tooltip for the button named the same.
+	w.tt.MoveTo(ui.Point{X: 1, Y: 1})
 	w.settle()
 }
 
