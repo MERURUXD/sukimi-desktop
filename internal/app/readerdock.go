@@ -446,6 +446,8 @@ func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) ui.Element {
 				Children(func() {
 					for k := sp.lo; k < sp.lo+sp.total; k++ {
 						hovered := ui.NewSignal(false)
+						focused := ui.NewSignal(false)
+						key := pageKey{sp.ch.id, r.pages[k].num}
 						isCur := live(func() bool { return k < len(r.pages) && slices.Contains(r.spread(), k) })
 						seg := ui.ButtonBase().Label(m.ReaderJumpToPage(r.pages[k].num+1)).Checked(isCur).Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Height(barBtn))
 						if ui.Untrack(isCur) {
@@ -460,6 +462,20 @@ func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) ui.Element {
 							}
 						})
 						seg.OnHover(func(in bool) { hovered.Set(in) })
+						seg.OnFocus(func(in bool) {
+							show := in && seg.FocusVisible()
+							focused.Set(show)
+							if show {
+								a.showFocusPreview(key)
+							} else {
+								a.clearFocusPreview(key)
+							}
+						})
+						ui.OnCleanup(func() {
+							if focused.Peek() {
+								a.clearFocusPreview(key)
+							}
+						})
 						seg.OnClick(act(func() { a.show(k) })).Children(func() {
 							ui.Box().Style(style.Grow(1), style.Radius(4), style.Dynamic(func() style.Attr {
 								epoch.Get()
@@ -476,7 +492,7 @@ func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) ui.Element {
 								switch {
 								case s == segCurrent:
 									h = 14
-								case hovered.Get():
+								case hovered.Get() || focused.Get():
 									h = 12
 								}
 								return style.Of(style.Height(h), style.Background(segColor(s, t, accent)))

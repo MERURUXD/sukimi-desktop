@@ -1842,6 +1842,7 @@ func (a *app) readerEscape(r *reader) {
 		}
 	case r.pop != popNone:
 		r.pop = popNone
+	case a.readerKeysFree(r) && a.dismissReaderPreview(r):
 	case a.readerKeysFree(r):
 		a.closeReader()
 	}
@@ -1897,7 +1898,12 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 			a.setWorkFit(cycleOption(readerFits, r.fit))
 		}
 	}))
-	ui.Shortcut(0, ui.KeyEscape, guard(a.closeReader))
+	ui.Shortcut(0, ui.KeyEscape, guard(func() {
+		if a.dismissReaderPreview(r) {
+			return
+		}
+		a.closeReader()
+	}))
 	// Reconcile pan and the upscale viewport when the window size or displayed spread changes.
 	place := func(v ui.Size) {
 		if v.Width > 0 && v.Height > 0 {

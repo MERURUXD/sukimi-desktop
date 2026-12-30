@@ -27,14 +27,41 @@ type thumbKey struct {
 	scale  float32
 }
 
-// pagePreview is the page under the pointer on the dock's progress, with thumbnails of recently previewed pages.
-// Thumbnails come only from bytes already on this device; pointing at the progress must never ask a source for pages.
+type previewKind uint8
+
+const (
+	previewNone previewKind = iota
+	previewHover
+	previewFocus
+)
+
+// pagePreview is the page previewed from the dock's progress by pointer hover or keyboard focus, with thumbnails of recently previewed pages.
+// Thumbnails come only from bytes already on this device; pointing at or focusing the progress must never ask a source for pages.
 type pagePreview struct {
-	on     bool
-	page   pageKey
-	thumbs map[thumbKey]*ui.Bitmap
-	recent []thumbKey // Oldest first.
-	busy   bool
+	on           bool
+	page         pageKey
+	source       previewKind
+	hoverOn      bool
+	hoverPage    pageKey
+	focusOn      bool
+	focusPage    pageKey
+	suppressed   bool
+	suppressPage pageKey
+	thumbs       map[thumbKey]*ui.Bitmap
+	recent       []thumbKey // Oldest first.
+	busy         bool
+}
+
+func (v *pagePreview) reset() {
+	v.on = false
+	v.page = pageKey{}
+	v.source = previewNone
+	v.hoverOn = false
+	v.hoverPage = pageKey{}
+	v.focusOn = false
+	v.focusPage = pageKey{}
+	v.suppressed = false
+	v.suppressPage = pageKey{}
 }
 
 func (v *pagePreview) keep(k thumbKey, b *ui.Bitmap) {
@@ -179,6 +206,97 @@ func previewSize(b *ui.Bitmap) (w, h float32) {
 	return max(previewMinW, w), previewH
 }
 
+func (a *app) showHoverPreview(key pageKey) {
+	r := a.reader
+	if r == nil {
+		return
+	}
+	if r.preview.suppressed {
+		if r.preview.suppressPage == key {
+			return
+		}
+		r.preview.suppressed = false
+		r.preview.suppressPage = pageKey{}
+	}
+	r.preview.hoverOn, r.preview.hoverPage = true, key
+	if !r.preview.on || r.preview.page != key || r.preview.source != previewHover {
+		r.preview.on, r.preview.page, r.preview.source = true, key, previewHover
+		a.loadPreview() // Before drawing, so the preview knows a thumbnail may be coming.
+		touch()
+	}
+}
+
+func (a *app) leaveHoverPreview() {
+	r := a.reader
+	if r == nil {
+		return
+	}
+	r.preview.hoverOn = false
+	r.preview.hoverPage = pageKey{}
+	r.preview.suppressed = false
+	r.preview.suppressPage = pageKey{}
+	if r.preview.source != previewHover {
+		return
+	}
+	if r.preview.focusOn {
+		r.preview.on, r.preview.page, r.preview.source = true, r.preview.focusPage, previewFocus
+		a.loadPreview()
+		touch()
+		return
+	}
+	if r.preview.on {
+		r.preview.on = false
+		r.preview.source = previewNone
+		touch()
+	}
+}
+
+func (a *app) showFocusPreview(key pageKey) {
+	r := a.reader
+	if r == nil {
+		return
+	}
+	r.preview.focusOn, r.preview.focusPage = true, key
+	if !r.preview.on || r.preview.page != key || r.preview.source != previewFocus {
+		r.preview.on, r.preview.page, r.preview.source = true, key, previewFocus
+		a.loadPreview()
+		touch()
+	}
+}
+
+func (a *app) clearFocusPreview(key pageKey) {
+	r := a.reader
+	if r == nil {
+		return
+	}
+	if r.preview.focusOn && r.preview.focusPage == key {
+		r.preview.focusOn = false
+		r.preview.focusPage = pageKey{}
+	}
+	if r.preview.on && r.preview.source == previewFocus && r.preview.page == key {
+		r.preview.on = false
+		r.preview.source = previewNone
+		touch()
+	}
+}
+
+// dismissReaderPreview hides an open progress preview and suppresses immediate pointer reopen on the same page.
+func (a *app) dismissReaderPreview(r *reader) bool {
+	if r == nil || r.previewPage() < 0 {
+		return false
+	}
+	if r.preview.source == previewHover {
+		r.preview.suppressed = true
+		r.preview.suppressPage = r.preview.page
+	}
+	r.preview.on = false
+	r.preview.source = previewNone
+	r.preview.focusOn = false
+	r.preview.focusPage = pageKey{}
+	touch()
+	return true
+}
+
 // trackPreview previews the page under the pointer on row, which holds the progress. Pointer moves go to the row rather than to
 // each segment, so the gaps between segments do not make the preview flicker.
 func (a *app) trackPreview(row ui.Element, rtl bool) {
@@ -190,25 +308,14 @@ func (a *app) trackPreview(row ui.Element, rtl bool) {
 		}
 		cur := r.pages[r.index]
 		n := progressPageAt(x, b.W, cur.total, rtl)
-		key := pageKey{r.path[cur.step].id, n}
-		if !r.preview.on || r.preview.page != key {
-			r.preview.on, r.preview.page = true, key
-			a.loadPreview() // Before drawing, so the preview knows a thumbnail may be coming.
-			touch()
-		}
+		a.showHoverPreview(pageKey{r.path[cur.step].id, n})
 	})
-	leave := func() {
-		if r.preview.on {
-			r.preview.on = false
-			touch()
-		}
-	}
 	row.OnHover(func(in bool) {
 		if !in {
-			leave()
+			a.leaveHoverPreview()
 		}
 	})
-	ui.OnCleanup(func() { r.preview.on = false })
+	ui.OnCleanup(func() { r.preview.reset() })
 }
 
 // sliderInset is the slider's padding, which holds half the knob at each end.
