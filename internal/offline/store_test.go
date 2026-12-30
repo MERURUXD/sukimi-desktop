@@ -1400,6 +1400,26 @@ func TestPutMangaAtIgnoresListingsOutOfOrder(t *testing.T) {
 	}
 }
 
+// A refresh already on its way when the last copy is deleted must not bring the title's folder back.
+func TestPutMangaAtLeavesDeletedTitleDeleted(t *testing.T) {
+	s := open(t, t.TempDir())
+	s.PutManga(work(), 1)
+	saveChapter(t, s, 7, 72, "a")
+	at := s.Stamp()
+	if err := s.Delete(72); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutMangaAt(work(), 2, at); err != nil {
+		t.Fatal(err)
+	}
+	if s.Tracks(7) {
+		t.Error("the deleted title is tracked again")
+	}
+	if _, err := os.Stat(s.mangaDir(7)); !os.IsNotExist(err) {
+		t.Errorf("the deleted title's folder is back: %v", err)
+	}
+}
+
 func TestPutMangaKeepsMetadataWhenServerClearsIt(t *testing.T) {
 	s := open(t, t.TempDir())
 	in := work()
