@@ -252,7 +252,7 @@ func (a *app) findBookmarkSpread(it BookmarkGalleryItem, rtl, fetch bool, done f
 	ctx, cancel := context.WithCancel(a.sessionCtx)
 	sp.cancel = cancel
 
-	src, gen := a.bookmarkPages(), a.gen
+	src := a.bookmarkPages()
 	cached := src.thumbs.cachedChapterPages(key.ChapterID)
 	fetch = fetch && src.conn != nil && !it.ChapterMissing
 	sp.asking = done != nil
@@ -329,7 +329,7 @@ func (a *app) findBookmarkSpread(it BookmarkGalleryItem, rtl, fetch bool, done f
 		}
 		canceled := ctx.Err() != nil
 		return func() {
-			if gen != a.gen || g != a.bookmarkGallery || g.spreads[key] != sp || sp.seq != seq {
+			if g != a.bookmarkGallery || g.spreads[key] != sp || sp.seq != seq {
 				return
 			}
 			sp.cancel, sp.asking, sp.checked = nil, false, true

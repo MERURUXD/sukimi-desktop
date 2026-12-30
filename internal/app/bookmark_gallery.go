@@ -508,7 +508,6 @@ func (a *app) loadBookmarkGallery(filter bookmarkGalleryFilter, more bool) {
 
 	g.cancelInflightLoad()
 	seq := g.seq
-	gen := a.gen
 	conn := a.conn
 	reqCtx, cancel := context.WithCancel(a.sessionCtx)
 	g.cancelLoad = cancel
@@ -545,7 +544,7 @@ func (a *app) loadBookmarkGallery(filter bookmarkGalleryFilter, more bool) {
 			res.paired = pairedPages(mates, res.items)
 		}
 		return func() {
-			if gen != a.gen || g != a.bookmarkGallery || seq != g.seq {
+			if g != a.bookmarkGallery || seq != g.seq {
 				return
 			}
 			g.cancelLoad = nil
@@ -1120,7 +1119,6 @@ func (a *app) removeBookmarkPages(targets []bookmarkRemovalTarget, done func(boo
 
 	a.bookmarkSnapshot()
 	g := a.ensureBookmarkGallery()
-	gen := a.gen
 	conn, ctx := a.conn, a.sessionCtx
 
 	type writeJob struct {
@@ -1213,9 +1211,6 @@ func (a *app) removeBookmarkPages(targets []bookmarkRemovalTarget, done func(boo
 		a.later(func() func() {
 			err := conn.SetPageBookmarks(ctx, chapterID, writePages)
 			return func() {
-				if gen != a.gen {
-					return
-				}
 				state := a.bookmarks.pages[chapterID]
 				state.pending = false
 				since := a.bookmarks.revision
@@ -1301,9 +1296,6 @@ func (a *app) removeBookmarkPages(targets []bookmarkRemovalTarget, done func(boo
 		a.later(func() func() {
 			detailResp, err := conn.MangaDetail(ctx, fg.mangaID, false)
 			return func() {
-				if gen != a.gen {
-					return
-				}
 				defer func() {
 					reads--
 					if reads == 0 {
@@ -1735,7 +1727,6 @@ func (a *app) startBookmarkMediaRebuild(targets []*bookmarkmedia.Store, manual b
 	owner := a.offlineOwner().Key()
 	root := a.bookmarkMediaRoot()
 	mateDir := bookmarkmedia.Dir(bookmarkMateRoot(root), owner)
-	gen := a.gen
 	ctx := a.sessionCtx
 
 	a.bmMediaWork.Add(1)
@@ -1766,9 +1757,6 @@ func (a *app) startBookmarkMediaRebuild(targets []*bookmarkmedia.Store, manual b
 			}
 		}
 		return func() {
-			if gen != a.gen {
-				return
-			}
 			for _, dir := range dirs {
 				delete(a.bmMediaRebuilding, dir)
 			}
@@ -1879,7 +1867,6 @@ func (a *app) saveBookmarkOriginal(ctx context.Context, item BookmarkGalleryItem
 	reqCtx, cancel := context.WithCancel(baseCtx)
 	g.mediaStates[key] = bookmarkMediaItemState{seq: reqSeq, state: bookmarkOriginalSaving, cancel: cancel}
 	owner := g.mediaOwner
-	gen := a.gen
 	conn := a.conn
 	commitHook := g.beforeOriginalCommit
 
@@ -1932,7 +1919,7 @@ func (a *app) saveBookmarkOriginal(ctx context.Context, item BookmarkGalleryItem
 		}
 
 		return func() {
-			if gen != a.gen || g != a.bookmarkGallery || g.mediaOwner != owner {
+			if g != a.bookmarkGallery || g.mediaOwner != owner {
 				return
 			}
 			if cur := g.mediaStates[key]; cur.seq != reqSeq {
