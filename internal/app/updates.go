@@ -190,6 +190,15 @@ func (a *app) jobChanged(j updateJob) {
 	}
 }
 
+// jobRead applies a status read that was requested while a.job was before, unless something newer replaced it.
+// An idle status also yields to a check being started: it was likely read before the start, whose own reply follows.
+func (a *app) jobRead(before *updateJob, j backend.UpdateJob) {
+	if a.job != before || a.updateStarting && !j.Running {
+		return
+	}
+	a.jobChanged(jobOf(j))
+}
+
 func (a *app) roundEnded() {
 	if u := a.updates; u != nil {
 		a.loadCheckedUpdates(u, max(updatesPage, u.raw))
@@ -263,8 +272,8 @@ func (a *app) openUpdates() *updates {
 	a.later(func() func() {
 		j, err := s.UpdateStatus(ctx)
 		return func() {
-			if err == nil && a.job == nil {
-				a.jobChanged(jobOf(j))
+			if err == nil {
+				a.jobRead(nil, j)
 			}
 		}
 	})
