@@ -447,6 +447,17 @@ func (a *app) storageParts(m locales.Messages) (parts []storagePart) {
 	return parts
 }
 
+// storageFolders identifies the set of folders the Storage page shows.
+func (a *app) storageFolders() string {
+	var paths []string
+	for _, p := range a.storageParts(a.messages()) {
+		for _, l := range p.leaves {
+			paths = append(paths, l.path)
+		}
+	}
+	return strings.Join(paths, "\x00")
+}
+
 // partSize formats a category. It stays unknown until every folder of it is counted.
 func (st *storageView) partSize(m locales.Messages, p storagePart) string {
 	var total int64

@@ -267,6 +267,66 @@ func TestStorageBarContinuity(t *testing.T) {
 	}
 }
 
+// A category with little or nothing in it never shows another one on its page.
+func TestStorageBarSmallCategory(t *testing.T) {
+	const w = 800
+	for _, size := range []int64{0, 10 << 10, 1 << 20, 3 << 20, 5 << 20, 20 << 20, 40 << 20, 60 << 20, 200 << 20} {
+		for _, direct := range []bool{false, true} {
+			mo, now, shown := &storageMotion{}, time.Unix(1_000_000, 0), testStorageSizes()
+			shown["2a"] = size
+			var prev map[int][2]float32
+			run := func() {
+				t.Helper()
+				for i := range 150 {
+					now = now.Add(16 * time.Millisecond)
+					mo.advance(now, false)
+					cur := map[int][2]float32{}
+					blocks, _ := mo.layout(testStorageParts, w)
+					for _, b := range blocks {
+						e, ok := cur[b.part]
+						if !ok {
+							e[0] = max(b.x, 0)
+						}
+						e[1] = min(b.x+b.w, w)
+						cur[b.part] = e
+					}
+					for k, e := range cur {
+						if p, ok := prev[k]; ok && (abs32(e[0]-p[0]) > w/5 || abs32(e[1]-p[1]) > w/5) {
+							t.Fatalf("%d bytes: part %d jumped in frame %d: %v to %v", size, k, i, p, e)
+						}
+					}
+					prev = cur
+				}
+			}
+			if !direct {
+				mo.mount("", now)
+				mo.measure(testStorageParts, shown)
+				run()
+			}
+			mo.mount("tiny", now)
+			mo.measure(testStorageParts, shown)
+			run()
+			blocks, _ := mo.layout(testStorageParts, w)
+			for _, b := range blocks {
+				if testStorageParts[b.part].page != "tiny" {
+					t.Fatalf("%d bytes, direct %v: the page shows %+v", size, direct, b)
+				}
+			}
+			if want := b2i(size > 0); len(blocks) != want {
+				t.Fatalf("%d bytes, direct %v: %d blocks", size, direct, len(blocks))
+			}
+			if size > 0 && (blocks[0].x > 2 || blocks[0].x+blocks[0].w < w-2) {
+				t.Fatalf("%d bytes, direct %v: the only category covers %+v", size, direct, blocks[0])
+			}
+			mo.mount("", now)
+			run()
+			if blocks, _ := mo.layout(testStorageParts, w); len(blocks) != 2+b2i(size >= 1<<20) {
+				t.Fatalf("%d bytes: %d blocks after going back", size, len(blocks))
+			}
+		}
+	}
+}
+
 func abs32(v float32) float32 { return float32(math.Abs(float64(v))) }
 
 // The entrance plays on arrival only: not on a rebuild, and not with reduced motion.
@@ -379,6 +439,30 @@ func TestStorageBarPage(t *testing.T) {
 	act(func() { h.a.openSettingsPage("") })()
 	h.storageRest()
 
+	// Moving the offline folder while its page is open leaves nothing pointing at the old one.
+	act(func() { h.a.openSettingsPage(pageOfflineStorage) })()
+	h.storageRest()
+	moved := storageTemp(t)
+	if err := os.MkdirAll(filepath.Join(moved, "offline"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(moved, "offline", "1.cbz"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(filepath.Join(moved, "offline", "1.cbz"), 77<<20); err != nil {
+		t.Fatal(err)
+	}
+	act(func() { h.a.offlineRoot = moved; h.a.refreshStorageIfShown() })()
+	h.storageRest()
+	h.tt.Frame()
+	if !h.tt.HasText("77") || h.tt.HasText(zh.SettingsStorageBusy()) {
+		t.Errorf("after moving the offline folder: %q", h.tt.Texts())
+	}
+	act(func() { h.a.offlineRoot = root; h.a.refreshStorageIfShown() })()
+	h.storageRest()
+	act(func() { h.a.openSettingsPage("") })()
+	h.storageRest()
+
 	// The row under the pointer goes away with its page. The one in its place does not light up by itself.
 	h.click(zh.SettingsLocalShikiData())
 	h.storageRest()
@@ -421,11 +505,28 @@ func TestStorageScanProgress(t *testing.T) {
 	close(release)
 	runPosts(t, post, "second scan", func() bool { return st.usage != nil && a.inflight.Load() == 0 })
 	parts := a.storageParts(zh)
-	if got, want := st.caption(zh, parts, ""), zh.SettingsStorageTotalExcept(zh.SettingsStorageImages()); got != want {
+	if got, want := st.caption(zh, parts, ""), zh.SettingsStorageTotalExcept(zh.SettingsPageCache()); got != want {
 		t.Errorf("caption %q; want %q", got, want)
 	}
+	if got, want := st.caption(zh, parts, pageImageStorage), zh.SettingsStorageTotalExcept(zh.SettingsPageCache()); got != want {
+		t.Errorf("page caption %q; want %q", got, want)
+	}
+	// The number beside the caption has the folders that were read, and no others.
+	var read int64
+	for _, n := range st.shown {
+		read += max(n, 0)
+	}
+	mo := &storageMotion{}
+	mo.measure(parts, st.shown)
+	if _, total := mo.total(parts); int64(total) != read || total <= 0 {
+		t.Errorf("total %v; want %v", total, read)
+	}
+	st.shown[covers] = -1
+	if got, want := st.caption(zh, parts, ""), zh.SettingsStorageTotalExcept(zh.SettingsStorageImages()); got != want {
+		t.Errorf("caption without the category %q; want %q", got, want)
+	}
 	if got := st.caption(zh, parts, pageImageStorage); got != zh.SettingsStorageUnknown() {
-		t.Errorf("page caption %q", got)
+		t.Errorf("page caption without the category %q", got)
 	}
 	a.resetSession()
 	if st.shown != nil {

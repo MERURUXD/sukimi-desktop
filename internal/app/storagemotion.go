@@ -14,6 +14,7 @@ const (
 	storageBarH     = 124
 	storageBarGap   = 1  // Half the gap between two blocks.
 	storageBarMin   = 10 // A tiny category stays visible and clickable.
+	storageBarSlim  = 24 // Below this width a category is too narrow for the camera to zoom into.
 	storageRowAt    = 60 * time.Millisecond
 	storageRowStep  = 40 * time.Millisecond
 	storageRowIn    = 260 * time.Millisecond
@@ -36,7 +37,10 @@ type storagePart struct {
 }
 
 // storageSpring moves x to t. response is the period in seconds of the undamped spring, and damping 1 does not overshoot.
-type storageSpring struct{ x, v, t, response, damping float64 }
+type storageSpring struct {
+	x, v, t, response, damping float64
+	span                       float64 // How far the last change took it.
+}
 
 func (s *storageSpring) step(dt float64) {
 	w := 2 * math.Pi / s.response
@@ -130,7 +134,7 @@ func (m *storageMotion) mount(page string, now time.Time) {
 		m.open.x, m.open.v = 0, 0
 		m.held = nil
 		for _, s := range m.sizes {
-			s.x, s.v = 0, 0
+			s.x, s.v, s.span = 0, 0, s.t
 		}
 		m.slow, m.enterAt = true, now
 		m.until(now.Add(storageRowAt + 6*storageRowStep + storageRowIn))
@@ -175,7 +179,9 @@ func (m *storageMotion) measure(parts []storagePart, shown map[string]int64) {
 			s := m.size(l.path)
 			was += s.t
 			left += s.x
-			s.t = float64(max(n, 0))
+			if t := float64(max(n, 0)); t != s.t {
+				s.t, s.span = t, math.Abs(t-s.x)
+			}
 			sum += s.t
 			if m.slow {
 				s.response, s.damping = 0.72, 1
@@ -250,7 +256,7 @@ func (m *storageMotion) advance(now time.Time, reduce bool) bool {
 		total += s.t
 	}
 	for _, s := range m.sizes {
-		still = s.rest(max(total*0.0004, 1)) && still
+		still = s.rest(max(min(total*0.0004, s.span*0.004), 1)) && still // A small folder fills its own page, where a snap would show.
 	}
 	for _, s := range m.lit {
 		still = s.rest(0.01) && still
@@ -414,13 +420,21 @@ func (m *storageMotion) layout(parts []storagePart, w float32) (blocks []storage
 	}
 	p := m.zoom.x
 	t := unit(p)
-	scale, left, kept, others := 1.0, 0.0, 1.0, 1.0
+	scale, left, bw, kept, others, push := 1.0, 0.0, W, 1.0, 1.0, 0.0
 	if focus >= 0 && p > 0 {
-		bw := min(max(6, widths[focus]), W)
-		// An emptied category has no width to zoom to. Move a little instead and let its neighbors fade, or they would rush in on the way back.
-		if held := m.held[m.focus]; held > 0 {
-			kept, others = unit(live[focus]/held), 1-t
-			bw = max(bw, W*0.25*(1-kept))
+		bw = min(max(6, widths[focus]), W)
+		switch held, size := m.held[m.focus], m.sum(parts[focus], true); {
+		case held > 0:
+			kept = unit(live[focus] / held)
+		case size > 0:
+			kept = unit(live[focus] / min(size, mb))
+		default: // Never had anything.
+			kept = 0
+		}
+		// An empty or tiny category has no width to zoom to. Move a little instead and let its neighbors fade, or they would rush past, and stay in view beside it.
+		if slim := max(unit((2*storageBarSlim-2*widths[focus])/storageBarSlim), 1-kept); slim > 0 {
+			others = 1 - t
+			bw = max(bw, W*0.25*slim)
 		}
 		vw := W * math.Pow(bw/W, p)
 		scale = W / vw
@@ -429,11 +443,13 @@ func (m *storageMotion) layout(parts []storagePart, w float32) (blocks []storage
 		}
 	}
 	for ci, part := range parts {
-		x0, x1 := (starts[ci]-left)*scale, (starts[ci]+widths[ci]-left)*scale
+		x0, x1 := (starts[ci]-left)*scale+push, (starts[ci]+widths[ci]-left)*scale+push
 		mine := ci == focus && t > 0
 		if mine {
-			// The camera would keep an emptied category at full width. Let it shrink with what is left instead.
-			x1 = mixed(x1, x0+(x1-x0)*kept, t)
+			// It ends up as wide as the bar, however little it has, and shrinks with what is left once emptied. What follows moves along.
+			end := mixed(x1, x0+bw*scale*kept, t)
+			push = end - x1
+			x1 = x0 + (end-x0)*mixed(1, open, t) // Arriving on a page opens it from the left, like the overview.
 		}
 		alpha, shown := others, others
 		if mine {

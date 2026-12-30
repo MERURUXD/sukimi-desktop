@@ -422,7 +422,11 @@ func (a *app) settingsView() {
 		if sub {
 			p = a.settingsPage
 		}
-		return settingsRoute{tab: tab.id, page: p}
+		r := settingsRoute{tab: tab.id, page: p}
+		if tab.id == "storage" {
+			r.folders = a.storageFolders()
+		}
+		return r
 	}), func(r settingsRoute) {
 		enter := settingsEnter(previous, r)
 		if r.tab == "storage" && previous.tab == r.tab && !kitPrefs().ReduceMotion {

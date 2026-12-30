@@ -278,17 +278,19 @@ func storageShare(n, all int64) string {
 	return strconv.Itoa(int(k+0.5)) + "%"
 }
 
-// caption explains the number above it.
+// caption explains the number above it. That number has every folder that could be read, so only the others are named.
 func (st *storageView) caption(m locales.Messages, parts []storagePart, page string) string {
 	var all, cached, one int64
-	var failed []string
+	var failed, here []string
 	pending := false
 	for _, p := range parts {
-		lost := false
+		var lost []string
 		for _, l := range p.leaves {
 			n, ok := st.shown[l.path]
 			pending = pending || !ok
-			lost = lost || n < 0
+			if n < 0 {
+				lost = append(lost, l.label)
+			}
 			n = max(n, 0)
 			all += n
 			if p.cache {
@@ -298,18 +300,25 @@ func (st *storageView) caption(m locales.Messages, parts []storagePart, page str
 				one += n
 			}
 		}
-		if lost {
-			if p.page == page {
+		all := len(lost) == len(p.leaves)
+		if p.page == page {
+			if all {
 				return m.SettingsStorageUnknown()
 			}
-			failed = append(failed, p.label)
+			here = lost
 		}
+		if all {
+			lost = []string{p.label}
+		}
+		failed = append(failed, lost...)
 	}
 	switch {
 	case pending && page != "":
 		return m.SettingsStorageBusy()
 	case pending:
 		return m.SettingsStorageCounted()
+	case len(here) > 0:
+		return m.SettingsStorageTotalExcept(strings.Join(here, m.SettingsListSeparator()))
 	case page != "":
 		return m.SettingsStorageShare(storageShare(one, all))
 	case len(failed) > 0:
