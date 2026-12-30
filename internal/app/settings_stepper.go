@@ -51,13 +51,38 @@ func stepper(o stepperOpts) {
 		}
 	}
 	row.Children(func() {
-		button := func(key string, label func() string, glyph string, icon *ui.SVG, delta int) {
+		var decBtn, incBtn ui.Element
+		button := func(key string, label func() string, glyph string, icon *ui.SVG, delta int) ui.Element {
 			b := ui.ButtonBase().Key(o.key+key).Label(label).Disabled(func() bool { return off() || !can(delta) }).Style(
 				style.Width(28), style.Height(28), style.Radius(14),
 				style.Align(style.Center), style.Justify(style.Center),
 				style.Hover(style.Background(rowHover)),
 				style.Disabled(style.Opacity(0.4)),
-			).OnClick(act(func() { o.step(delta) }))
+			).OnClick(act(func() {
+				self, other := incBtn, decBtn
+				if delta < 0 {
+					self, other = decBtn, incBtn
+				}
+				wasFocused := self.Valid() && ui.Untrack(self.Focused)
+				focusVisible := wasFocused && ui.Untrack(self.FocusVisible)
+				var before int
+				if !pair {
+					before = ui.Untrack(o.value)
+				}
+				o.step(delta)
+				if !pair {
+					if after := ui.Untrack(o.value); after != before {
+						msg := strconv.Itoa(after)
+						if o.label != nil {
+							msg = ui.Untrack(o.label)
+						}
+						c.Announce(msg)
+					}
+				}
+				if wasFocused && other.Valid() && !ui.Untrack(off) && !ui.Untrack(func() bool { return can(delta) }) && ui.Untrack(func() bool { return can(-delta) }) {
+					other.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: focusVisible})
+				}
+			}))
 			if pair {
 				// Wider than the number form: these two are the whole control.
 				b.Style(style.Width(40), style.Height(32), style.Radius(16))
@@ -70,8 +95,9 @@ func stepper(o stepperOpts) {
 				}
 				ui.Text(glyph).Style(style.FontSize(fontBody), style.FontWeight(600))
 			})
+			return b
 		}
-		button("-dec", o.dec, "−", iconMinus, -1)
+		decBtn = button("-dec", o.dec, "−", iconMinus, -1)
 		if pair {
 			ui.Box().Style(style.Width(1), style.Height(16), style.Background(tk.Border), style.NoShrink(true))
 		} else {
@@ -85,7 +111,7 @@ func stepper(o stepperOpts) {
 					}))
 			})
 		}
-		button("-inc", o.inc, "+", iconPlus, 1)
+		incBtn = button("-inc", o.inc, "+", iconPlus, 1)
 	})
 }
 
