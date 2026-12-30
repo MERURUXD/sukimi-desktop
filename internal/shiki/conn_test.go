@@ -205,6 +205,7 @@ func TestTrackingRoundTrip(t *testing.T) {
 		"GET /api/v1/tracks?manga=41&manga=42": answer(api.Tracks{Tracks: []api.Track{track}}),
 		// Entry 42 has no binding of its own, but shares a work with 41, so the work binding counts.
 		"GET /api/v1/info":                          answer(api.ServerInfo{Name: "Shiki", APILevel: 12}),
+		"GET /api/v1/works?mangaId=41":              answer(api.Work{ID: 9, Revision: 1, PrimaryMangaID: 42, MangaIDs: []int64{41, 42}}),
 		"GET /api/v1/works?mangaId=42":              answer(api.Work{ID: 9, Revision: 1, PrimaryMangaID: 42, MangaIDs: []int64{41, 42}}),
 		"GET /api/v1/works/9/tracks":                answer(api.WorkTracks{Tracks: []api.WorkTrack{{Track: track, MangaIDs: []int64{41}}}}),
 		"GET /api/v1/trackers/2/search?q=%E9%9B%BE": answer(api.TrackSearchResults{Results: []api.TrackSearchResult{{RemoteID: 1 << 54, Title: "雾港", CoverURL: "https://img.example/fog.webp"}}}),
@@ -224,7 +225,7 @@ func TestTrackingRoundTrip(t *testing.T) {
 	if got, err := se.TrackedMangas(ctx, []int{41, 42}); err != nil || !slices.Equal(got, []int{41, 42}) {
 		t.Fatalf("Previously linked records: %v, %v", got, err)
 	}
-	if got, err := se.TracksOf(ctx, []int{41, 42}); err != nil || len(got) != 1 || got[0].MangaID != 41 || got[0].RemoteID != "18014398509481984" {
+	if got, err := se.TracksOf(ctx, []int{41, 42}); err != nil || len(got) != 2 || got[0].MangaID != 41 || got[1].MangaID != 42 || got[1].RemoteID != "18014398509481984" {
 		t.Fatalf("Bindings of several titles: %+v, %v", got, err)
 	}
 	if got, err := se.TracksOf(ctx, nil); err != nil || len(got) != 0 {

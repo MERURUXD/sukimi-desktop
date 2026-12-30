@@ -84,6 +84,19 @@ func (s *Session) TrackedMangas(ctx context.Context, manga []int) ([]int, error)
 	if err != nil {
 		return nil, err
 	}
+	if _, err := s.boundOf(ctx, otherMembers(works, manga), bound); err != nil {
+		return nil, err
+	}
+	for _, id := range rest {
+		if w, ok := works[id]; ok && slices.ContainsFunc(w.MangaIDs, func(m int) bool { return bound[m] }) {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+// otherMembers returns the members of works that are not in manga, sorted.
+func otherMembers(works map[int]backend.Work, manga []int) []int {
 	asked := map[int]bool{}
 	for _, id := range manga {
 		asked[id] = true
@@ -98,15 +111,7 @@ func (s *Session) TrackedMangas(ctx context.Context, manga []int) ([]int, error)
 		}
 	}
 	slices.Sort(members)
-	if _, err := s.boundOf(ctx, members, bound); err != nil {
-		return nil, err
-	}
-	for _, id := range rest {
-		if w, ok := works[id]; ok && slices.ContainsFunc(w.MangaIDs, func(m int) bool { return bound[m] }) {
-			out = append(out, id)
-		}
-	}
-	return out, nil
+	return members
 }
 
 // trackingLookupConcurrency caps concurrent tracking-batch and per-manga work lookups
@@ -129,6 +134,8 @@ func (s *Session) boundOf(ctx context.Context, manga []int, bound map[int]bool) 
 	return out, nil
 }
 
+// TracksOf, like TrackedMangas, counts a binding recorded for one member of a work for the others.
+// A manga's own binding to a tracker comes before those of its siblings.
 func (s *Session) TracksOf(ctx context.Context, manga []int) ([]backend.Track, error) {
 	got, err := s.tracksOf(ctx, manga)
 	if err != nil {
@@ -137,6 +144,42 @@ func (s *Session) TracksOf(ctx context.Context, manga []int) ([]backend.Track, e
 	out := make([]backend.Track, len(got))
 	for i, t := range got {
 		out[i] = trackOf(t)
+	}
+	if len(manga) == 0 {
+		return out, nil
+	}
+	if ok, err := s.WorkTrackingSupported(ctx); err != nil || !ok {
+		return out, err
+	}
+	works, err := s.worksOf(ctx, manga)
+	if err != nil {
+		return nil, err
+	}
+	siblings, err := s.tracksOf(ctx, otherMembers(works, manga))
+	if err != nil {
+		return nil, err
+	}
+	own := map[int][]backend.Track{}
+	for _, t := range out {
+		own[t.MangaID] = append(own[t.MangaID], t)
+	}
+	for _, t := range siblings {
+		own[int(t.MangaID)] = append(own[int(t.MangaID)], trackOf(t))
+	}
+	for _, id := range manga {
+		bound := map[int]bool{}
+		for _, t := range own[id] {
+			bound[t.TrackerID] = true
+		}
+		for _, member := range works[id].MangaIDs {
+			for _, t := range own[member] {
+				if !bound[t.TrackerID] {
+					bound[t.TrackerID] = true
+					t.MangaID = id
+					out = append(out, t)
+				}
+			}
+		}
 	}
 	return out, nil
 }
