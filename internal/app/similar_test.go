@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"io"
 	"net/http"
@@ -551,6 +552,88 @@ func TestSimilarFixFollowsNSFWSettings(t *testing.T) {
 	if !s.hasNamed(name(adult)) || !s.hasNamed(name(marked)) || s.tt.HasText(zh.SimilarFixHidden(2)) {
 		t.Errorf("while they are revealed: %q", s.tt.Texts())
 	}
+}
+
+// Every cover on the page follows the library's marks, also where the work is only a basis or a choice.
+func TestSimilarCoversFollowLibraryMarks(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 900)
+	s.a.cfg.NSFWHide = "off"
+	s.open()
+	media := s.a.similarStore().results[1].Recommendations[0] // In the library.
+	title := s.a.similarTitle("zh-Hans", &media)
+	look := func(r ui.Rect) *image.RGBA {
+		t.Helper()
+		s.settle()
+		full := s.tt.Image()
+		k := float32(full.Bounds().Dx()) / 1280
+		out := image.NewRGBA(image.Rect(0, 0, int(r.W*k), int(r.H*k)))
+		draw.Draw(out, out.Bounds(), full, image.Pt(int(r.X*k), int(r.Y*k)), draw.Src)
+		return out
+	}
+	mark := func(on bool) func() {
+		return act(func() {
+			s.a.marks.adult = map[string]bool{s.a.similarEntry(&media).source: on}
+			s.a.marks.rev++
+		})
+	}
+	check := func(name string, at ui.Rect) {
+		t.Helper()
+		mark(false)()
+		clear := look(at)
+		mark(true)()
+		if bytes.Equal(clear.Pix, look(at).Pix) {
+			t.Errorf("%s: the cover is not blurred", name)
+		}
+		act(func() { s.a.nsfwRevealed = true })()
+		if !bytes.Equal(clear.Pix, look(at).Pix) {
+			t.Errorf("%s: the cover stays blurred while revealed", name)
+		}
+		act(func() { s.a.nsfwRevealed = false })()
+		mark(false)()
+	}
+	act(func() {
+		s.a.similar.step().fix = &similarFix{state: loadState{loaded: true}, hits: []anilist.Media{media}}
+	})()
+	s.settle()
+	row, ok := s.tt.Find(zh.SimilarFixUse(title))
+	if !ok {
+		t.Fatal("no choice")
+	}
+	s.until("cover", func() bool {
+		cover := s.a.similarStore().covers.byURL[media.Cover]
+		return cover != nil && cover.image != nil
+	})
+	check("choice", ui.Rect{X: row.X + rowPadX, Y: row.Y + 6, W: 33, H: 44})
+
+	act(func() { s.a.hopSimilar(s.a.similar, media) })()
+	s.until("next work", func() bool { return s.a.similar.step().state.loaded })
+	act(func() { s.a.similar.step().tags = nil })()
+	s.settle()
+	chip, ok := s.tt.Find(title)
+	if !ok {
+		t.Fatal("no basis")
+	}
+	check("basis", ui.Rect{X: chip.X - 28, Y: chip.Y - 4, W: 20, H: 26})
+}
+
+// Library entries wait for their marks, as on Home.
+func TestSimilarHidesLibraryWorksUntilMarksAreRead(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 900)
+	s.a.cfg.NSFWHide = "on"
+	s.open()
+	media := &s.a.similarStore().results[1].Recommendations[0]
+	lib := s.a.similarEntry(media)
+	if lib == nil || s.a.nsfwPending() || s.a.similarConcealed(media, lib) {
+		t.Fatal("the entry does not show once its marks are read")
+	}
+	act(func() { s.a.libraryLoaded = false })()
+	if !s.a.nsfwPending() || !s.a.similarConcealed(media, lib) {
+		t.Error("the entry shows before its marks are read")
+	}
+	if s.a.similarConcealed(media, nil) {
+		t.Error("a work outside the library waits for marks")
+	}
+	act(func() { s.a.libraryLoaded = true })()
 }
 
 // Without an equal title the first hit is a guess, which must not name an adult work while they are hidden.

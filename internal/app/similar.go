@@ -445,8 +445,9 @@ func (a *app) similarTitle(locale string, m *anilist.Media) string {
 }
 
 // similarConcealed reports whether the NSFW settings keep a work off the page, by AniList's word or the library's.
+// Like Home, it leaves library entries out until their marks are read.
 func (a *app) similarConcealed(m *anilist.Media, lib *manga) bool {
-	return a.hidesNSFW() && (m.Adult || lib != nil && a.isNSFW(lib))
+	return a.hidesNSFW() && (m.Adult || lib != nil && (a.nsfwPending() || a.isNSFW(lib)))
 }
 
 // similarItems lists what the step recommends, without works the user or the NSFW settings hide.

@@ -14,14 +14,13 @@ import (
 func (a *app) similarPane(p *similarPage, step *similarStep, it similarItem) ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	lib := a.similarLib(it.media)
 	pane := ui.Column().Key("similar-pane").Role(ui.RoleComplementary).Label(m.SimilarPreview()).Style(
 		style.Position(style.Absolute), style.Right(similarPaneRight), style.Top(similarPaneTop), style.Bottom(similarPaneEnd), style.Width(similarPaneW),
 		style.Radius(radiusLG), style.Overflow(style.Clip), kitSolidSurface())
 	pane.Children(func() {
 		ui.ScrollView().Style(style.Grow(1), style.MinHeight(0), fadeEnter(similarSwap)).Children(func() {
 			ui.Column().Style(style.Padding(20, 20, 16, 20), style.Gap(16)).Children(func() {
-				a.similarCover(it.media, lib, 132, 176, coverR)
+				a.similarCover(it.media, 132, 176, coverR)
 				ui.Column().Style(style.Gap(4)).Children(func() { a.similarFacts(it.media, 3) })
 				a.similarHuntView(p, it)
 				a.similarTagList(m, step, it.media)
@@ -51,7 +50,7 @@ func (a *app) similarDock(p *similarPage, step *similarStep, it similarItem, hun
 		style.Position(style.Absolute), style.Left(a.pageLeft), style.Right(similarPaneRight), style.Bottom(similarPaneEnd), style.Height(h),
 		style.Radius(radiusLG), style.Padding(16), style.Gap(16), style.Align(style.Start))
 	panelGlass(dock).Children(func() {
-		a.similarCover(it.media, a.similarLib(it.media), 111, 148, radiusMD)
+		a.similarCover(it.media, 111, 148, radiusMD)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.Gap(8)).Children(func() {
 			ui.Column().Style(style.Gap(2), style.NoShrink(true)).Children(func() { a.similarFacts(it.media, 1) })
 			if hunting {

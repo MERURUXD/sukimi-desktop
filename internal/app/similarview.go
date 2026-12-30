@@ -247,7 +247,7 @@ func (a *app) similarSeedChip(p *similarPage, i int, s *similarStep) {
 		if s.m != nil {
 			a.workMiniCover(s.m, 20, 26)
 		} else {
-			a.similarCover(&s.seed, noManga, 20, 26, miniR)
+			a.similarCover(&s.seed, 20, 26, miniR)
 		}
 		ui.Text(title).ContentTransition(similarRename).TooltipTruncated().Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 	})
@@ -338,7 +338,7 @@ func (a *app) similarFixView(p *similarPage, step *similarStep, cancelable bool)
 					style.Gap(12), style.Align(style.Center), style.Padding(6, rowPadX), style.Radius(rowR), style.Hover(style.Background(rowHover)))
 				b.OnClick(act(func() { a.fixSimilar(p, step, *media) }))
 				b.Children(func() {
-					a.similarCover(media, noManga, 33, 44, miniR)
+					a.similarCover(media, 33, 44, miniR)
 					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 						ui.Text(title).TooltipTruncated().Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 						ui.Text(similarByline(media)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
@@ -477,7 +477,7 @@ func (a *app) similarSkeleton(m locales.Messages) {
 
 // similarCover draws AniList's cover. It asks for the image only once it is near the view, and fades it in if it arrives
 // after the box.
-func (a *app) similarCover(media *anilist.Media, lib func() *manga, w, h, radius float32) ui.Element {
+func (a *app) similarCover(media *anilist.Media, w, h, radius float32) ui.Element {
 	box := ui.Box().Style(style.Radius(radius), style.Overflow(style.Clip), style.Background(style.Palette.Surface), style.NoShrink(true))
 	if w > 0 {
 		box.Style(style.Width(w), style.Height(h))
@@ -504,16 +504,16 @@ func (a *app) similarCover(media *anilist.Media, lib func() *manga, w, h, radius
 			return image() != nil
 		}), func() {
 			img := ui.Image(live(func() ui.ImageSource { return image() })).Fit(ui.Cover).Element
-			nsfwBlurred(img, a.similarBlur(media, lib)).Style(style.Width(style.Fill), style.Height(style.Fill), fadeEnter(similarArrive))
+			nsfwBlurred(img, a.similarBlur(media)).Style(style.Width(style.Fill), style.Height(style.Fill), fadeEnter(similarArrive))
 		})
 	})
 	return box
 }
 
 // similarBlur follows the settings for adult works. A library entry can also be marked as one by the user.
-func (a *app) similarBlur(media *anilist.Media, lib func() *manga) *ui.Animated {
+func (a *app) similarBlur(media *anilist.Media) *ui.Animated {
 	want := live(func() bool {
-		lib := lib()
+		lib := a.similarEntry(media)
 		return !a.nsfwRevealed && (media.Adult && a.nsfwBlurs() || lib != nil && a.nsfwBlurred(lib))
 	})
 	k := ui.NewAnimated(boolF(ui.Untrack(want)), nsfwBlurAnim)
@@ -560,7 +560,7 @@ func (a *app) similarTile(p *similarPage, it similarItem) ui.Element {
 			return style.Transparent
 		}))
 		ring.Children(func() {
-			cover := a.similarCover(it.media, lib, 0, 0, coverR)
+			cover := a.similarCover(it.media, 0, 0, coverR)
 			liftCover(cover, func() bool { return hov.Get() })
 			bc := badgeCover{cover, live(func() *ui.Bitmap { return nil })} // Solid: these covers have no frosted copy.
 			cover.Children(func() {
@@ -670,8 +670,6 @@ func similarBadgeEnter() style.Attr {
 	}
 	return style.Of(style.Enter(style.Opacity(0), style.Scale(0.8)), ui.Animate(&ui.Transition{Animation: similarRename.Animation, Opacity: true, Pose: true}))
 }
-
-func noManga() *manga { return nil }
 
 // similarLib follows the library entry of a recommended work, which can turn up after the work shows.
 func (a *app) similarLib(media *anilist.Media) func() *manga {
