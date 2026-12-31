@@ -1,7 +1,11 @@
 package app
 
 import (
+	"bytes"
+	"fmt"
 	"image"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"sync"
@@ -11,6 +15,9 @@ import (
 	"weak"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
+	"github.com/MERURUXD/sukimi-desktop/internal/offline"
+	"github.com/MERURUXD/sukimi-desktop/internal/readerprefs"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -195,6 +202,298 @@ func TestResetSessionShowAwayUpdatesIgnoresStaleTimer(t *testing.T) {
 		drain()
 		if a.awayState.shown != 0 {
 			t.Errorf("session 2 timer did not dismiss its own banner: got %d, want 0", a.awayState.shown)
+		}
+	})
+}
+
+func TestResetSessionReleasesStoresUndoStateAndRecheckTimers(t *testing.T) {
+	const (
+		accountCount = 13
+		addr         = "https://fake-reset-leak.example"
+	)
+	baseDir := t.TempDir()
+	offRoot := filepath.Join(baseDir, "offline-root")
+	cfg := &config{
+		path:       filepath.Join(baseDir, "config.json"),
+		Server:     addr,
+		OfflineDir: offRoot,
+	}
+	a := newApp(cfg, nil, func(fn func()) { fn() })
+	a.offlineRoot = offRoot
+	t.Cleanup(func() {
+		if a.stop != nil {
+			a.stop()
+		}
+	})
+
+	var (
+		bmWeaks   []weak.Pointer[bookmarkmedia.Store]
+		offWeaks  []weak.Pointer[offline.Store]
+		timers    []*time.Timer
+		sentinels = map[string][]byte{}
+	)
+	t.Cleanup(func() {
+		for _, tm := range timers {
+			if tm != nil {
+				tm.Stop()
+			}
+		}
+	})
+
+	runOneAccount := func(i int) {
+		acct := backend.AccountOf(backend.Instance{Kind: backend.Shiki, ID: fmt.Sprintf("fake-inst-%02d", i)}, i+1)
+		st, err := offline.Open(offRoot, acct, addr)
+		if err != nil {
+			t.Fatalf("offline.Open(%d): %v", i, err)
+		}
+		if err := st.PutManga(offline.Manga{ID: 1000 + i, Title: fmt.Sprintf("虚构离线作品 %02d", i)}, 1); err != nil {
+			t.Fatalf("PutManga(%d): %v", i, err)
+		}
+		sentinelPath := filepath.Join(offline.Dir(offRoot, acct), fmt.Sprintf("sentinel-%02d.bin", i))
+		sentinelData := []byte(fmt.Sprintf("offline-sentinel-payload-%02d-\x00\xff", i))
+		if err := os.WriteFile(sentinelPath, sentinelData, 0o644); err != nil {
+			t.Fatalf("write sentinel(%d): %v", i, err)
+		}
+		sentinels[sentinelPath] = sentinelData
+
+		a.useAccount(acct, st, offRoot, nil)
+		bmSt, err := a.bookmarkMediaStore()
+		if err != nil || bmSt == nil {
+			t.Fatalf("bookmarkMediaStore(%d): st=%v err=%v", i, bmSt, err)
+		}
+		mateSt, err := a.bookmarkMateStore()
+		if err != nil || mateSt == nil {
+			t.Fatalf("bookmarkMateStore(%d): st=%v err=%v", i, mateSt, err)
+		}
+
+		a.pauseOffline(a.off)
+		if a.off.recheck == nil {
+			t.Fatalf("pauseOffline(%d) did not arm recheck timer", i)
+		}
+		timers = append(timers, a.off.recheck)
+		bmWeaks = append(bmWeaks, weak.Make(bmSt), weak.Make(mateSt))
+		offWeaks = append(offWeaks, weak.Make(st))
+
+		a.prefsConfirm = true
+		a.prefsDone = prefsRestored
+		a.prefsUndoRec = &readerprefs.Record{Set: map[string]string{"mode": "single"}}
+		a.prefsUndo = map[string]string{"mode": "single", "zoom": "fit"}
+
+		a.resetSession()
+	}
+
+	for i := range accountCount {
+		runOneAccount(i)
+	}
+	// Sign out after the final switch so no active session retains the last offline store.
+	a.forgetAccount()
+
+	stillArmed := 0
+	for _, tm := range timers {
+		if tm.Stop() {
+			stillArmed++
+		}
+	}
+	// Release local *time.Timer references before GC; Go's time.Timer keeps its
+	// callback closure (which captures *offlineState -> *offline.Store) until the
+	// Timer itself is unreachable.
+	timers = nil
+
+	time.Sleep(100 * time.Millisecond)
+	for range 4 {
+		runtime.GC()
+	}
+
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+
+	aliveBM := 0
+	for _, wp := range bmWeaks {
+		if wp.Value() != nil {
+			aliveBM++
+		}
+	}
+	aliveOff := 0
+	for _, wp := range offWeaks {
+		if wp.Value() != nil {
+			aliveOff++
+		}
+	}
+
+	t.Logf("after %d switches + forgetAccount + idle GC: bmMediaStores=%d aliveBMWeak=%d/%d aliveOffStoreWeak=%d/%d offlineDamageNotedNil=%v prefsConfirm=%v prefsDone=%q prefsUndoRecNil=%v prefsUndoNil=%v stillArmedRecheckTimers=%d/%d HeapAlloc=%d B (%.2f MiB) goroutines=%d",
+		accountCount, len(a.bmMediaStores), aliveBM, len(bmWeaks), aliveOff, len(offWeaks),
+		a.offlineDamageNoted.Value() == nil,
+		a.prefsConfirm, a.prefsDone, a.prefsUndoRec == nil, a.prefsUndo == nil,
+		stillArmed, accountCount, ms.HeapAlloc, float64(ms.HeapAlloc)/(1<<20), runtime.NumGoroutine())
+
+	if a.offlineDamageNoted.Value() != nil {
+		t.Errorf("offlineDamageNoted still points to an offline.Store after forgetAccount + GC")
+	}
+
+	if len(a.bmMediaStores) != 0 {
+		t.Errorf("bmMediaStores not cleared: got %d entries, want 0", len(a.bmMediaStores))
+	}
+	if aliveBM != 0 {
+		t.Errorf("old bookmarkmedia.Store instances still alive: %d/%d, want 0", aliveBM, len(bmWeaks))
+	}
+	if aliveOff != 0 {
+		t.Errorf("old offline.Store instances still alive: %d/%d, want 0", aliveOff, len(offWeaks))
+	}
+	if a.prefsConfirm || a.prefsDone != "" || a.prefsUndoRec != nil || a.prefsUndo != nil {
+		t.Errorf("reader prefs undo state not cleared: confirm=%v done=%q rec=%v undo=%v",
+			a.prefsConfirm, a.prefsDone, a.prefsUndoRec, a.prefsUndo)
+	}
+	if stillArmed != 0 {
+		t.Errorf("old recheck timers still armed: %d/%d, want 0", stillArmed, accountCount)
+	}
+	for path, want := range sentinels {
+		got, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("offline sentinel %s unreadable: %v", path, err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Errorf("offline sentinel %s modified: got %x, want %x", path, got, want)
+		}
+	}
+}
+
+func TestOfflineStateTransitionsStopRecheckTimers(t *testing.T) {
+	const addr = "https://fake-offline-transitions.example"
+
+	newTestApp := func(t *testing.T) (*app, string, string, []byte) {
+		t.Helper()
+		baseDir := t.TempDir()
+		offRoot := filepath.Join(baseDir, "offline-root")
+		cfg := &config{
+			path:       filepath.Join(baseDir, "config.json"),
+			Server:     addr,
+			OfflineDir: offRoot,
+		}
+		var (
+			mu      sync.Mutex
+			pending []func()
+		)
+		a := newApp(cfg, nil, func(fn func()) {
+			mu.Lock()
+			pending = append(pending, fn)
+			mu.Unlock()
+		})
+		a.offlineRoot = offRoot
+		t.Cleanup(func() {
+			// Drain any posted callbacks before stopping.
+			for range 50 {
+				mu.Lock()
+				cbs := pending
+				pending = nil
+				mu.Unlock()
+				for _, fn := range cbs {
+					fn()
+				}
+				if a.inflight.Load() == 0 {
+					break
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			if a.stop != nil {
+				a.stop()
+			}
+		})
+
+		acct := backend.AccountOf(backend.Instance{Kind: backend.Shiki, ID: "fake-inst-trans"}, 1)
+		st, err := offline.Open(offRoot, acct, addr)
+		if err != nil {
+			t.Fatalf("offline.Open: %v", err)
+		}
+		if err := st.PutManga(offline.Manga{ID: 42, Title: "虚构迁移哨兵"}, 1); err != nil {
+			t.Fatalf("PutManga: %v", err)
+		}
+		sentinelPath := filepath.Join(offline.Dir(offRoot, acct), "sentinel.bin")
+		sentinelData := []byte("transition-sentinel-\x01\x02\x03")
+		if err := os.WriteFile(sentinelPath, sentinelData, 0o644); err != nil {
+			t.Fatalf("write sentinel: %v", err)
+		}
+		a.useAccount(acct, st, offRoot, nil)
+		return a, offRoot, sentinelPath, sentinelData
+	}
+
+	t.Run("forgetAccount", func(t *testing.T) {
+		a, _, sentinelPath, sentinelData := newTestApp(t)
+		a.pauseOffline(a.off)
+		tm := a.off.recheck
+		t.Cleanup(func() { tm.Stop() })
+
+		a.forgetAccount()
+		if a.off != nil {
+			t.Fatalf("a.off = %v, want nil", a.off)
+		}
+		if tm.Stop() {
+			t.Error("forgetAccount left old recheck timer armed")
+		}
+		got, err := os.ReadFile(sentinelPath)
+		if err != nil || !bytes.Equal(got, sentinelData) {
+			t.Fatalf("sentinel changed after forgetAccount: err=%v got=%x", err, got)
+		}
+	})
+
+	t.Run("changeServer", func(t *testing.T) {
+		a, _, sentinelPath, sentinelData := newTestApp(t)
+		a.pauseOffline(a.off)
+		tm := a.off.recheck
+		t.Cleanup(func() { tm.Stop() })
+
+		a.changeServer()
+		if a.off != nil {
+			t.Fatalf("a.off = %v, want nil", a.off)
+		}
+		if tm.Stop() {
+			t.Error("changeServer left old recheck timer armed")
+		}
+		got, err := os.ReadFile(sentinelPath)
+		if err != nil || !bytes.Equal(got, sentinelData) {
+			t.Fatalf("sentinel changed after changeServer: err=%v got=%x", err, got)
+		}
+	})
+
+	t.Run("startOfflineMove", func(t *testing.T) {
+		a, offRoot, sentinelPath, sentinelData := newTestApp(t)
+		a.pauseOffline(a.off)
+		tm := a.off.recheck
+		t.Cleanup(func() { tm.Stop() })
+
+		// Target a blocked managed directory (under bookmark media root) so no disk files are moved,
+		// while still exercising startOfflineMove's immediate state detach.
+		a.startOfflineMove(filepath.Join(filepath.Dir(a.cfg.path), "bookmark-media"))
+		if a.off != nil {
+			t.Fatalf("a.off = %v, want nil during move", a.off)
+		}
+		if tm.Stop() {
+			t.Error("startOfflineMove left old recheck timer armed")
+		}
+		// Ensure the sentinel under offRoot is completely untouched.
+		got, err := os.ReadFile(sentinelPath)
+		if err != nil || !bytes.Equal(got, sentinelData) {
+			t.Fatalf("sentinel under %s changed after startOfflineMove: err=%v got=%x", offRoot, err, got)
+		}
+	})
+
+	t.Run("sameStateReuseKeepsRecheckTimer", func(t *testing.T) {
+		a, _, sentinelPath, sentinelData := newTestApp(t)
+		a.pauseOffline(a.off)
+		same := a.off
+		tm := same.recheck
+		t.Cleanup(func() { tm.Stop() })
+
+		// Re-assigning the exact same *offlineState (e.g. retaining the offline shelf) must not stop its timer.
+		a.setOfflineState(same)
+		if a.off != same || a.off.recheck != tm {
+			t.Fatalf("setOfflineState(same) altered state or cleared recheck timer: off=%v recheck=%v", a.off, a.off.recheck)
+		}
+		if !tm.Stop() {
+			t.Error("setOfflineState(same) unexpectedly stopped the timer on the reused offlineState")
+		}
+		got, err := os.ReadFile(sentinelPath)
+		if err != nil || !bytes.Equal(got, sentinelData) {
+			t.Fatalf("sentinel changed after same-state reuse: err=%v got=%x", err, got)
 		}
 	})
 }

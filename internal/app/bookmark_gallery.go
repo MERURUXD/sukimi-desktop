@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"weak"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
@@ -342,6 +343,40 @@ func (a *app) resetBookmarkGallery() {
 		}
 	}
 	a.bookmarkGallery = nil
+	a.pruneBookmarkMediaStores()
+}
+
+func (a *app) pruneBookmarkMediaStores() {
+	if len(a.bmMediaStores) == 0 {
+		a.bmMediaStores = nil
+		return
+	}
+	var curMain, curMate string
+	if root := a.bookmarkMediaRoot(); root != "" {
+		if owner := a.offlineOwner().Key(); owner != "" {
+			curMain = bookmarkmedia.Dir(root, owner)
+			curMate = bookmarkmedia.Dir(bookmarkMateRoot(root), owner)
+		}
+	}
+	var pendingDirs map[string]bool
+	for pk := range a.bmPendingDeletes {
+		if pendingDirs == nil {
+			pendingDirs = map[string]bool{}
+		}
+		pendingDirs[pk.dir] = true
+	}
+	for dir, wp := range a.bmMediaStores {
+		if wp.Value() == nil {
+			delete(a.bmMediaStores, dir)
+			continue
+		}
+		if dir != curMain && dir != curMate && !pendingDirs[dir] {
+			delete(a.bmMediaStores, dir)
+		}
+	}
+	if len(a.bmMediaStores) == 0 {
+		a.bmMediaStores = nil
+	}
 }
 
 func (a *app) markBookmarkGalleryStale() {
@@ -1415,22 +1450,25 @@ func (a *app) bookmarkMediaStore() (*bookmarkmedia.Store, error) {
 	}
 	retireBookmarkMedia(g)
 	if a.bmMediaStores == nil {
-		a.bmMediaStores = map[string]*bookmarkmedia.Store{}
+		a.bmMediaStores = map[string]weak.Pointer[bookmarkmedia.Store]{}
 	}
-	if st := a.bmMediaStores[dir]; st != nil {
-		g.media, g.mediaOwner, g.mediaRoot = st, owner, root
-		err := st.ManifestError()
-		if isRecoverableManifestErr(err) {
-			a.maybeAutoRebuildBookmarkMedia(st)
+	if wp, ok := a.bmMediaStores[dir]; ok {
+		if st := wp.Value(); st != nil {
+			g.media, g.mediaOwner, g.mediaRoot = st, owner, root
+			err := st.ManifestError()
+			if isRecoverableManifestErr(err) {
+				a.maybeAutoRebuildBookmarkMedia(st)
+			}
+			return st, err
 		}
-		return st, err
+		delete(a.bmMediaStores, dir)
 	}
 	st, err := bookmarkmedia.Open(root, owner)
 	if st == nil {
 		g.media, g.mediaOwner, g.mediaRoot = nil, owner, root
 		return nil, err
 	}
-	a.bmMediaStores[dir] = st
+	a.bmMediaStores[dir] = weak.Make(st)
 	g.media, g.mediaOwner, g.mediaRoot = st, owner, root
 	merr := st.ManifestError()
 	if isRecoverableManifestErr(merr) {

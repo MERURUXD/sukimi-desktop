@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"weak"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
 	"github.com/MERURUXD/sukimi-desktop/internal/seam"
@@ -113,7 +114,13 @@ func (a *app) bookmarkMateStore() (*bookmarkmedia.Store, error) {
 	if dir == "" {
 		return nil, bookmarkmedia.ErrNoLocation
 	}
-	st := a.bmMediaStores[dir]
+	var st *bookmarkmedia.Store
+	if wp, ok := a.bmMediaStores[dir]; ok {
+		st = wp.Value()
+		if st == nil {
+			delete(a.bmMediaStores, dir)
+		}
+	}
 	if st == nil {
 		var err error
 		st, err = bookmarkmedia.Open(root, owner)
@@ -121,9 +128,9 @@ func (a *app) bookmarkMateStore() (*bookmarkmedia.Store, error) {
 			return nil, err
 		}
 		if a.bmMediaStores == nil {
-			a.bmMediaStores = map[string]*bookmarkmedia.Store{}
+			a.bmMediaStores = map[string]weak.Pointer[bookmarkmedia.Store]{}
 		}
-		a.bmMediaStores[dir] = st
+		a.bmMediaStores[dir] = weak.Make(st)
 	}
 	err := st.ManifestError()
 	if isRecoverableManifestErr(err) {

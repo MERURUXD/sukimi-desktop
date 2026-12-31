@@ -989,7 +989,8 @@ func (a *app) showOffline(st *offline.Store, why catalogError) {
 		}
 		o.shelf = append(o.shelf, w)
 	}
-	a.conn, a.off = nil, o
+	a.conn = nil
+	a.setOfflineState(o)
 	a.noteOfflineDamage(st)
 	a.syncWidgetStatus()
 	a.screen, a.authProblem = screenOffline, nil

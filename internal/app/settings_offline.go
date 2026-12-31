@@ -288,7 +288,8 @@ func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) {
 				}
 				return
 			}
-			a.off, a.offlineOpenErr = &offlineState{store: st}, nil
+			a.setOfflineState(&offlineState{store: st})
+			a.offlineOpenErr = nil
 			a.noteOfflineDamage(st)
 			// After reattaching the store, replay pending progress and load reading reports that sign-in may have missed during the move.
 			a.syncOffline()
@@ -401,7 +402,8 @@ func (a *app) startOfflineMove(to string) {
 	// Detach the store so new operations cannot obtain it during the move. Connection and sign-in must not reopen it (activeOfflineRoot).
 	owner := a.offlineOwner()
 	protected := a.offlineMoveProtectedRoots()
-	a.offlineMoving, a.off = true, nil
+	a.offlineMoving = true
+	a.setOfflineState(nil)
 	// Use post rather than later: record the move result even if the session changes, or configuration could still point to the old directory.
 	a.inflight.Add(1)
 	go func() {
