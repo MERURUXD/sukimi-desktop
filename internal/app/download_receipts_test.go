@@ -52,12 +52,18 @@ func TestDownloadReceiptsSurviveInterruptedCommand(t *testing.T) {
 					enc.Encode(api.ServerInfo{Name: shiki.Name, APILevel: 29, InstanceID: "test"})
 					return
 				case "POST /api/v1/chapters/of":
-					rows := make([]api.Chapter, len(ids))
-					for i := range rows {
-						rows[i] = api.Chapter{ID: int64(len(ids) - i), MangaID: 1}
-					}
+					// Keep all three chunks. Encoding and parsing 20,001
+					// unused timestamps can outlast the command under -race.
+					n := len(ids)
 					if len(cmd.works) != 0 {
-						rows = rows[len(rows)-1:]
+						n = 1
+					}
+					rows := make([]struct {
+						ID      int `json:"id"`
+						MangaID int `json:"mangaId"`
+					}, n)
+					for i := range rows {
+						rows[i].ID, rows[i].MangaID = n-i, 1
 					}
 					enc.Encode(rows)
 					return
