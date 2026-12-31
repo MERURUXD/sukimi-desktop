@@ -693,16 +693,21 @@ func (a *app) pageFetcher() func(ctx context.Context, p page, chapter int) ([]by
 	}
 }
 
-func (a *app) keepProgress(st *offline.Store, w progress.Write) {
-	if st.Owner() != a.offlineOwner() {
-		return
-	}
+func (a *app) offlineProgress(w progress.Write) offline.Progress {
 	p := offline.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: cmp.Or(w.At, time.Now().Unix())}
 	// At startup replay precedes the first download inventory. Keep a changed
 	// owner with the pending turn, without moving the device copy.
 	if a.conn != nil && a.account.Kind == backend.Shiki {
 		p.ServerManga = cmp.Or(a.replayDownloads().chapterOwner(w.Chapter), w.Manga)
 	}
+	return p
+}
+
+func (a *app) keepProgress(st *offline.Store, w progress.Write) {
+	if st.Owner() != a.offlineOwner() {
+		return
+	}
+	p := a.offlineProgress(w)
 	if err := st.Record(p, true); err != nil {
 		a.progressFailed(w, err)
 		return

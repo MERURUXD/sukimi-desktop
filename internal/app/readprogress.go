@@ -1,7 +1,6 @@
 package app
 
 import (
-	"cmp"
 	"context"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"log"
@@ -265,7 +264,7 @@ func (a *app) keepUnsentCopies(st *offline.Store, ids []int) error {
 		if ids != nil && !slices.Contains(ids, w.Chapter) || !st.Has(w.Chapter) {
 			continue
 		}
-		if e := st.Record(offline.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: cmp.Or(w.At, time.Now().Unix())}, true); e != nil {
+		if e := st.Record(a.offlineProgress(w), true); e != nil {
 			err = e
 			continue
 		}
@@ -317,7 +316,8 @@ func (a *app) progressSaved(chapter int) {
 // preserves its read flag in the new write.
 func (a *app) setProgress(s step, w progress.Write) {
 	w.Manga, w.Chapter = s.d.m.id, s.id
-	w.Verify = a.reader != nil && a.reader.unverifiedDownload == s.d && a.offlineHas(s.id)
+	// A stale listing also supplies the position for adjacent online chapters.
+	w.Verify = a.reader != nil && a.reader.unverifiedDownload == s.d
 	if old, ok := a.unsaved.take(w.Chapter); ok {
 		w.Read = w.Read || old.Read
 	}

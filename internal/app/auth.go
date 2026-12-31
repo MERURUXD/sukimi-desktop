@@ -39,10 +39,11 @@ func (a *app) connect() {
 		shelf = a.off
 	}
 	a.parkOffline()
-	// During an online reconnect the main view can still start work on
-	// the old connection. Retire that work before adopting any result.
-	finishProbe := func() {
-		if a.conn != nil {
+	// Both the main view and the offline shelf can start work during a
+	// probe. Flush turns to their original store and retire old callbacks
+	// before replacing the session. Failed probes keep the shelf alive.
+	finishProbe := func(leaveShelf bool) {
+		if a.conn != nil || shelf != nil && leaveShelf {
 			a.resetSession()
 		}
 	}
@@ -59,7 +60,7 @@ func (a *app) connect() {
 	dial := a.dial
 	// A failed reconnect from the main screen or the reader leaves a session with nothing loaded. Without a shelf, return to the connection screen, which explains the problem.
 	settleScreen := func() {
-		if a.screen == screenOffline {
+		if a.screen == screenOffline || shelf != nil && a.screen == screenReader {
 			return
 		}
 		if a.screen != screenConnect {
@@ -80,7 +81,7 @@ func (a *app) connect() {
 		}
 		if info.TooOld {
 			return func() {
-				finishProbe()
+				finishProbe(false)
 				a.busy, a.authProblem = false, tooOldProblem(info)
 				a.resumeOfflineCovers(shelf)
 				settleScreen()
@@ -93,7 +94,7 @@ func (a *app) connect() {
 				local, openErr = openShelf(location, last, addr)
 			}
 			return func() {
-				finishProbe()
+				finishProbe(false)
 				a.busy, a.authProblem = false, connectProblem(err)
 				a.noteOfflineOpen(openErr)
 				switch {
@@ -126,7 +127,7 @@ func (a *app) connect() {
 			local, openErr = openShelf(location, last, addr)
 		}
 		return func() {
-			finishProbe()
+			finishProbe(err == nil || setup || errors.Is(err, backend.ErrNoToken))
 			// Do not attach account data on the sign-in screen. useAccount runs
 			// after session restore or successful sign-in.
 			a.busy, a.info, a.conn, a.account = false, info, s, backend.Account{}

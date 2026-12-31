@@ -845,8 +845,11 @@ func (s *Store) Pages(chapter int) int {
 	return 0
 }
 
-// n is zero-based.
+// Page reads a zero-based page. The reader can outlive a detached drive.
 func (s *Store) Page(chapter, n int) ([]byte, error) {
+	if s == nil {
+		return nil, ErrLocationUnavailable
+	}
 	if err := s.CheckLocation(); err != nil {
 		return nil, err
 	}
