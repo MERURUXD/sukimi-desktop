@@ -2,7 +2,9 @@ package app
 
 import (
 	"math"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/readspeed"
@@ -396,13 +398,17 @@ func stripTextWidthWith(measure func(string, stripMeasureAttr) float32, label, v
 	return float32(math.Ceil(float64(24 + max(head, body, foot))))
 }
 
-func stripBookmarksWidthWith(measure func(string, stripMeasureAttr) float32, count int, m locales.Messages) float32 {
+// stripBookmarksWidthWith is the width of the bookmark cell with at most thumbs thumbnails.
+func stripBookmarksWidthWith(measure func(string, stripMeasureAttr) float32, count, thumbs int, m locales.Messages) float32 {
 	text := max(
 		13+6+measure(m.DetailBookmarksLabel(), stripMeasureSmall),
 		measure(m.DetailBookmarksCount(count), stripMeasureValue),
 		measure(m.DetailBookmarksAll(), stripMeasureSmall)+2+12,
 	)
-	tiles := float32(min(count, stripThumbCapW))
+	tiles := float32(min(count, thumbs))
+	if tiles <= 0 {
+		return float32(math.Ceil(float64(24 + text)))
+	}
 	return float32(math.Ceil(float64(24 + text + 12 + tiles*38 + (tiles-1)*6)))
 }
 
@@ -413,7 +419,7 @@ func stripBookmarksWidth(count int, m locales.Messages) float32 {
 			return shapeText(text, stripValueAttrs, 0).Width
 		}
 		return shapeText(text, stripTextAttrs(false), 0).Width
-	}, count, m)
+	}, count, stripThumbCap, m)
 }
 
 // stripChartWidth is the width each chart gets once the fixed parts of a row of width avail are placed, or 0 without a chart.
@@ -447,10 +453,12 @@ type stripFace struct {
 	tc     timelineCellState
 	bmKey  bookmarksListKey
 	sim    similarCell
-	narrow bool
+	narrow bool // The bookmarks and the similar works are on a second row.
+	short  bool // The lines below the values keep their main part alone, see subs.
+	thumbs int  // The most tiles in the bookmark cell.
 	form   stripForm
 	plan   stripCatchUpPlan
-	textW  [stripCellCount]float32 // zero for a hidden cell
+	textW  [stripCellCount]float32 // zero for a hidden cell, and in stripEven where equal cells hold their texts
 	chart  [stripCellCount]bool
 
 	accent, onAccent style.Color
@@ -477,33 +485,53 @@ func (a *app) buildStripFaceWith(d *detail, avail float32, m locales.Messages, t
 	fcLoading, tcLoading := a.stripLoading(d)
 	settled := d.strip.settle(&f.fc, &f.tc, fcLoading, tcLoading)
 
-	cells := 0
-	for _, show := range []bool{f.fc.show, f.cu.show, f.tc.show} {
-		if show {
-			cells++
-		}
-	}
-	inlineMinW := stripInlineMinW
-	if cells >= 3 {
-		inlineMinW = stripInline4MinW
-	}
-	f.narrow = avail > 0 && avail < inlineMinW
-	bookmarks := f.bmKey.count > 0 && !f.narrow
-	alone := cells == 1 && !bookmarks
-	if !settled {
-		if alone {
-			// Wait instead of showing a layout that a neighbor would replace a moment later.
-			f.fc, f.cu, f.tc = forecastCellState{}, catchUpCellState{}, timelineCellState{}
-		}
+	if !settled && f.cells() == 1 && f.bmKey.count == 0 {
+		// Wait instead of showing a layout that a neighbor would replace a moment later.
+		f.fc, f.cu, f.tc = forecastCellState{}, catchUpCellState{}, timelineCellState{}
 		return f
 	}
 	f.sim = a.buildSimilarCell(d)
-	if cells == 0 || avail <= 0 {
-		return f
-	}
-
-	if f.cu.show {
+	if settled && f.cu.show && avail > 0 {
 		f.plan = a.buildStripCatchUp(d, m)
+	}
+	f = d.strip.arrange(f, avail, m)
+	if !settled {
+		// The charts and the last cell come with the answers, into the room kept for them.
+		f.sim, f.form = similarCell{}, stripEven
+		f.plan, f.chart = stripCatchUpPlan{}, [stripCellCount]bool{}
+	}
+	return f
+}
+
+// cells counts the cells before the bookmarks.
+func (f *stripFace) cells() (n int) {
+	for _, show := range []bool{f.fc.show, f.cu.show, f.tc.show} {
+		n += b2i(show)
+	}
+	return n
+}
+
+// subs returns the lines below the values of the forecast and of the reading record. Short of room, they keep the rhythm and the number
+// of chapters read, without the dates. The names for assistive technology stay complete.
+func (f *stripFace) subs() (forecast, timeline string) {
+	forecast, timeline = f.fc.sub, f.tc.sub
+	if f.short {
+		if i := strings.LastIndex(forecast, stripSubSep); i >= 0 {
+			forecast = forecast[i+len(stripSubSep):]
+		}
+		timeline, _, _ = strings.Cut(timeline, stripSubSep)
+	}
+	return forecast, timeline
+}
+
+// arrange fits the cells of f into a width of avail, on one row wherever their text has the room. The pictures give way first: the
+// covers of the similar works, some bookmark thumbnails, the charts, the other thumbnails, then the dates. Only then do the last two cells share a second row.
+func (s *stripMemory) arrange(f stripFace, avail float32, m locales.Messages) stripFace {
+	f.thumbs = stripThumbCap
+	cells := f.cells()
+	bookmarks := f.bmKey.count > 0
+	if avail <= 0 || cells == 0 && !bookmarks {
+		return f
 	}
 	f.chart = [stripCellCount]bool{
 		stripForecast: f.fc.show && f.fc.clickable && f.fc.rhythm.enough(),
@@ -511,53 +539,104 @@ func (a *app) buildStripFaceWith(d *detail, avail float32, m locales.Messages, t
 		stripTimeline: f.tc.show && f.tc.days.enough(),
 	}
 	measure := func(text string, attr stripMeasureAttr) float32 {
-		return d.strip.measureTextWidth(text, attr, textScale, m)
+		return s.measureTextWidth(text, attr, f.textScale, m)
 	}
-	if f.fc.show {
-		f.textW[stripForecast] = stripTextWidthWith(measure, f.fc.label, f.fc.value, f.fc.sub, f.fc.hasInfo, 4)
+	texts := func() {
+		forecastSub, timelineSub := f.subs()
+		if f.fc.show {
+			f.textW[stripForecast] = stripTextWidthWith(measure, f.fc.label, f.fc.value, forecastSub, f.fc.hasInfo, 4)
+		}
+		if f.cu.show {
+			f.textW[stripCatchUp] = stripTextWidthWith(measure, m.DetailCatchUpTitle(), f.cu.value, f.cu.sub, true, 3)
+		}
+		if f.tc.show {
+			f.textW[stripTimeline] = stripTextWidthWith(measure, m.DetailTimelineLabel(), f.tc.value, timelineSub, timelineSub != "", 3)
+		}
 	}
-	if f.cu.show {
-		f.textW[stripCatchUp] = stripTextWidthWith(measure, m.DetailCatchUpTitle(), f.cu.value, f.cu.sub, true, 3)
-	}
-	if f.tc.show {
-		f.textW[stripTimeline] = stripTextWidthWith(measure, m.DetailTimelineLabel(), f.tc.value, f.tc.sub, f.tc.sub != "", 3)
-	}
-	bookmarksW := float32(0)
-	if bookmarks {
-		bookmarksW = stripBookmarksWidthWith(measure, f.bmKey.count, m)
-	}
+	texts()
 	const inset = 2 * (6 + 1) // strip padding and glass border
-	charts := func(extra float32) bool {
-		return stripChartWidth(avail-inset, f.textW, f.chart, bookmarksW+extra) >= stripChartMinW
+	// tail is the width of the bookmarks and the similar works, with a divider between them.
+	tail := func(thumbs, covers int) (w float32) {
+		if bookmarks {
+			w = stripBookmarksWidthWith(measure, f.bmKey.count, thumbs, m)
+		}
+		if f.sim.show {
+			if w > 0 {
+				w += stripDividerW
+			}
+			w += stripSimilarWidthWith(measure, f.sim, covers, m)
+		}
+		return w
 	}
-	if f.sim.show && !f.narrow && charts(0) {
-		// The charts come first: give up the covers, then move the cell to a row of its own.
-		width := func(covers int) float32 {
-			extra := stripSimilarWidthWith(measure, f.sim, covers, m)
-			if bookmarksW > 0 {
-				extra += stripDividerW
-			}
-			return extra
-		}
-		if !charts(width(f.sim.covers)) {
-			if charts(width(0)) {
-				f.sim.covers = 0
-			} else {
-				f.sim.below = true
+	fits := func(thumbs, covers int) bool {
+		w, n := tail(thumbs, covers), b2i(tail(thumbs, covers) > 0)
+		for _, t := range f.textW {
+			if t > 0 {
+				w += t
+				n++
 			}
 		}
+		return w+stripDividerW*float32(n-1) <= avail-inset
+	}
+	charts := func(tail float32) bool {
+		return stripChartWidth(avail-inset, f.textW, f.chart, tail) >= stripChartMinW
+	}
+	alone := float32(0) // The width of the bookmarks by themselves.
+	if bookmarks {
+		alone = stripBookmarksWidthWith(measure, f.bmKey.count, f.thumbs, m)
 	}
 	switch {
-	case charts(0):
+	case charts(tail(f.thumbs, f.sim.covers)):
 		f.form = stripWide
-	case alone:
+	case charts(tail(f.thumbs, 0)):
+		f.form, f.sim.covers = stripWide, 0
+	case f.sim.show && charts(alone) && charts(tail(0, 0)):
+		// The entry of the similar works takes its room from the thumbnails, never from the charts.
+		f.form, f.sim.covers = stripWide, 0
+		for !charts(tail(f.thumbs, 0)) {
+			f.thumbs = stripFewerThumbs(f.thumbs, f.bmKey.count)
+		}
+	case cells == 1 && !bookmarks:
 		f.form = stripPill
+	case !fits(f.thumbs, f.sim.covers):
+		f.sim.covers = 0
+		for f.thumbs > 0 && !fits(f.thumbs, 0) {
+			f.thumbs = stripFewerThumbs(f.thumbs, f.bmKey.count)
+		}
+		if !fits(f.thumbs, 0) {
+			f.short = true
+			texts()
+		}
+		if f.narrow = !fits(f.thumbs, 0) && cells > 0; f.narrow {
+			f.short = false
+			texts()
+			f.thumbs = stripThumbCap
+			for f.thumbs > 0 && tail(f.thumbs, 0) > avail-inset {
+				f.thumbs = stripFewerThumbs(f.thumbs, f.bmKey.count)
+			}
+		}
 	}
 	if f.form != stripWide {
 		// Nothing below is drawn, so changes to it need no rebuild.
-		f.plan, f.chart, f.textW = stripCatchUpPlan{}, [stripCellCount]bool{}, [stripCellCount]float32{}
+		f.plan, f.chart = stripCatchUpPlan{}, [stripCellCount]bool{}
+		rest := avail - inset
+		if w := tail(f.thumbs, f.sim.covers); w > 0 && !f.narrow {
+			rest -= w + stripDividerW
+		}
+		if share := (rest - stripDividerW*float32(cells-1)) / float32(max(cells, 1)); slices.Max(f.textW[:]) <= share {
+			f.textW = [stripCellCount]float32{} // Equal cells cut no text.
+		}
 	}
 	return f
+}
+
+// stripFewerThumbs is the next smaller number of thumbnails for count bookmarks. A lone tile with the number of the others would say nothing.
+func stripFewerThumbs(n, count int) int {
+	n = min(n, count) - 1
+	if n == 1 {
+		return 0
+	}
+	return max(n, 0)
 }
 
 // enter returns the entrance start of each chart in f, assigning it to charts that appear for the first time.
@@ -572,11 +651,11 @@ func (s *stripMemory) enter(f stripFace, now time.Time) [stripCellCount]time.Tim
 	return s.enterAt
 }
 
-// stripCellStyle sizes a cell. In the wide form every chart cell grows from its text width by the same amount, which makes the charts equally wide.
+// stripCellStyle sizes a cell. Without charts the cells are equal, or grow from their text widths where equal ones would cut a text. In the wide form every chart cell grows from its text width by the same amount, which makes the charts equally wide.
 func stripCellStyle(f stripFace, cell stripCell) style.Attr {
 	switch {
 	case f.form != stripWide:
-		return style.Of(style.Grow(1), style.MinWidth(0))
+		return style.Of(style.Grow(1), style.Basis(f.textW[cell]), style.MinWidth(0))
 	case f.chart[cell]:
 		return style.Of(style.Grow(1), style.Basis(f.textW[cell]+stripDividerW), style.MinWidth(0))
 	}

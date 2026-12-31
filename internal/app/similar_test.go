@@ -865,7 +865,7 @@ func TestSimilarShots(t *testing.T) {
 	}
 }
 
-// The entry never costs the charts their room, and moves to the menu when the strip is off.
+// The entry stays on the row of the charts, without its covers if they would cost the charts their room, and moves to the menu when the strip is off.
 func TestSimilarEntryPlaces(t *testing.T) {
 	h, d, _ := openStrip(t)
 	m := h.a.messages()
@@ -876,23 +876,36 @@ func TestSimilarEntryPlaces(t *testing.T) {
 		seed.Recommendations = append(seed.Recommendations, anilist.Media{ID: 10 + id, Native: fmt.Sprintf("架空 %d", id)})
 	}
 	h.a.similarInfo.results[1] = seed
-	var dropped, below bool
+	var dropped bool
+	charts := false
 	for w := float32(1200); w <= 2000; w += 20 {
 		f := h.a.buildStripFace(d, w-pageLeft-32, m)
+		if charts && f.form != stripWide {
+			t.Errorf("at %v the charts are gone again", w)
+		}
+		charts = charts || f.form == stripWide
 		if f.form == stripWide {
 			dropped = dropped || f.sim.covers == 0
-			below = below || f.sim.below
-			if !f.sim.below {
-				h.tt.Resize(w, 900)
-				h.settle()
-				if r, ok := h.tt.Find(m.SimilarEntryAria()); !ok || r.X+r.W > w-32-6 {
-					t.Fatalf("at %v the entry ends at %v", w, r.X+r.W)
-				}
+			h.tt.Resize(w, 900)
+			h.settle()
+			if r, ok := h.tt.Find(m.SimilarEntryAria()); !ok || r.X+r.W > w-32-6 {
+				t.Fatalf("at %v the entry ends at %v", w, r.X+r.W)
 			}
 		}
 	}
-	if !below || !dropped {
-		t.Errorf("no width moved the entry to its own row (%v) or dropped its covers (%v)", below, dropped)
+	if !dropped {
+		t.Error("no width dropped the covers of the entry")
+	}
+	// With every cell at hand, the narrowest window still takes one row, and the names keep the dates it leaves out.
+	d.chapters[0].pageMarks = []int{0, 1, 2, 3, 4}
+	bumpEpoch()
+	h.tt.Resize(860, 900)
+	h.settle()
+	f := h.a.buildStripFace(d, 860-pageLeft-32, m)
+	timeline, ok := h.tt.Find(stripCellAria(m, m.DetailTimelineLabel(), f.tc.value, f.tc.sub))
+	entry, ok2 := h.tt.Find(m.SimilarEntryAria())
+	if !ok || !ok2 || f.bmKey.count != 5 || !f.short || timeline.Y != entry.Y {
+		t.Errorf("the strip at 860 is not one row: %+v, reading record %v, entry %v", f, timeline, entry)
 	}
 	labels := func() (out []string) {
 		for _, it := range h.a.detailMoreItems(d, func(string) {}, m) {

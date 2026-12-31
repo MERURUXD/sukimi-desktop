@@ -174,6 +174,10 @@ func TestBookmarkThumbFlight(t *testing.T) {
 func TestDetailPanelTakesCellAlong(t *testing.T) {
 	h, d, _ := setupDetailInfoA11yFixture(t)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	for i := range d.chapters {
+		d.chapters[i].pageMarks = nil // The cell is the last one, so the sheet leaves some of its text free.
+	}
+	bumpEpoch()
 	h.settle()
 	tc := h.a.buildTimelineCell(d, zh)
 	name := stripCellAria(zh, zh.DetailTimelineLabel(), tc.value, tc.sub)
@@ -210,7 +214,7 @@ func TestDetailPanelTakesCellAlong(t *testing.T) {
 	h.tt.Key(0, ui.KeyEscape)
 	h.settle()
 	if got := lumaRange(h.tt.Image(), 1100, beside); got < 60 {
-		t.Errorf("cell did not come back: contrast %d", got)
+		t.Errorf("cell did not come back: contrast %d in %v of %v", got, beside, cell)
 	}
 }
 
@@ -277,7 +281,7 @@ func TestDetailPanelContentKeepsProportions(t *testing.T) {
 	d.chapters[0].pageMarks = []int{1, 2, 3, 4, 5, 6, 7, 8, 9}
 	// The strip has no room for the oldest pages, so this card has no thumbnail to fly to.
 	marks := h.a.detailPageBookmarks(d)
-	bm := marks[stripThumbCapW]
+	bm := marks[stripThumbCap]
 	// Only its top third is green: the panel cuts off the bottom on the way.
 	page := image.NewRGBA(image.Rect(0, 0, 90, 120))
 	draw.Draw(page, page.Rect, image.NewUniform(color.RGBA{128, 128, 128, 255}), image.Point{}, draw.Src)
