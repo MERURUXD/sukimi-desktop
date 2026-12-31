@@ -5483,6 +5483,30 @@ func (msgs Messages) DownloadsDeleteLegacyFiles(count int) string {
 	return Catalog.Format(msgs.locale, "downloadsDeleteLegacyFiles", map[string]any{"count": count})
 }
 
+// DownloadsFinishedForBook says "本作在队列中已完成的 {count, plural, other {# 话}}"
+// in the language the app shows.
+func DownloadsFinishedForBook(count int) string {
+	return Catalog.Say("downloadsFinishedForBook", map[string]any{"count": count})
+}
+
+// DownloadsFinishedForBook says "本作在队列中已完成的 {count, plural, other {# 话}}"
+// in the language of msgs.
+func (msgs Messages) DownloadsFinishedForBook(count int) string {
+	return Catalog.Format(msgs.locale, "downloadsFinishedForBook", map[string]any{"count": count})
+}
+
+// DownloadsGroupServerImpact says "其他设备也将无法使用这些下载"
+// in the language the app shows.
+func DownloadsGroupServerImpact() string {
+	return Catalog.Say("downloadsGroupServerImpact", nil)
+}
+
+// DownloadsGroupServerImpact says "其他设备也将无法使用这些下载"
+// in the language of msgs.
+func (msgs Messages) DownloadsGroupServerImpact() string {
+	return Catalog.Format(msgs.locale, "downloadsGroupServerImpact", nil)
+}
+
 // DownloadsChapterCount says "{count, plural, other {# 话}}"
 // in the language the app shows.
 func DownloadsChapterCount(count int) string {

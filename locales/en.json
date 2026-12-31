@@ -590,6 +590,8 @@
   "downloadsConfirmDeleteLegacyFiles": "{count, plural, one {Confirm removing # legacy file} other {Confirm removing # legacy files}}",
   "downloadsDeleteDeviceFiles": "{count, plural, one {Remove # device download} other {Remove # device downloads}}",
   "downloadsDeleteLegacyFiles": "{count, plural, one {Remove # legacy file} other {Remove # legacy files}}",
+  "downloadsFinishedForBook": "{count, plural, one {# finished queue item for this title} other {# finished queue items for this title}}",
+  "downloadsGroupServerImpact": "Other devices will lose access to these downloads too",
   "downloadsChapterCount": "{count, plural, =0 {0 chapters} one {# chapter} other {# chapters}}",
   "downloadsClearQueued": "{count, plural, =0 {Clear queue} one {Clear queue (# chapter)} other {Clear queue (# chapters)}}",
   "downloadsCommandDelete": "Delete downloaded chapters",

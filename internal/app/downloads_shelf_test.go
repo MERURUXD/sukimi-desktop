@@ -334,8 +334,12 @@ func TestDownloadShelfRecentRemovalIsChapterScoped(t *testing.T) {
 		h.click(b.title)
 		h.settle()
 		e := b.chapters[0].preferred()
-		if _, ok := h.tt.Find(zh.DownloadsItemAccessible(e.Title, e.Name, tc.want)); !ok {
-			t.Errorf("%s: wrong chapter status in %q", b.title, h.tt.Texts())
+		status := zh.HomeDownloadRowLabel(e.Title, e.Name, tc.want)
+		if row, ok := h.tt.AccessByRole(ui.RoleListItem, status); !ok || row.Focusable {
+			t.Errorf("%s: missing passive download status %q", b.title, status)
+		}
+		if _, ok := h.tt.AccessNamed(zh.DownloadsItemAccessible(e.Title, e.Name, tc.want)); ok {
+			t.Errorf("%s: offered a menu for a chapter with no file", b.title)
 		}
 	}
 }

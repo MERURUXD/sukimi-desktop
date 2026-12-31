@@ -1559,6 +1559,8 @@
   "downloadsConfirmDeleteLegacyFiles": "{count, plural, other {确定移除 # 份旧版文件}}",
   "downloadsDeleteDeviceFiles": "{count, plural, other {移除 # 份本机下载}}",
   "downloadsDeleteLegacyFiles": "{count, plural, other {移除 # 份旧版文件}}",
+  "downloadsFinishedForBook": "本作在队列中已完成的 {count, plural, other {# 话}}",
+  "downloadsGroupServerImpact": "其他设备也将无法使用这些下载",
   "downloadsChapterCount": "{count, plural, other {# 话}}",
   "downloadsClearQueued": "{count, plural, other {清空队列（# 话）}}",
   "downloadsCommandDelete": "删除已下载章节",

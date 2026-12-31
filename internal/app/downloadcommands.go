@@ -33,10 +33,11 @@ type downloadCommand struct {
 	kind downloadKind
 	ids  []int
 	// works holds one representative manga ID per multi-source work; workUnreadChapters picks the unified chapter versions.
-	works     []int
-	owners    map[int]int           // Chapter to manga for legacy inventory recovery.
-	keep      []int                 // Promote existing automatic files without recording a new completion.
-	confirmed *backend.DownloadTask // Snapshot from the administrator's menu, including an empty legacy receipt.
+	works        []int
+	owners       map[int]int           // Chapter to manga for legacy inventory recovery.
+	keep         []int                 // Promote existing automatic files without recording a new completion.
+	confirmed    *backend.DownloadTask // Snapshot from the administrator's menu, including an empty legacy receipt.
+	finishedBook int64                 // Suwayomi queue group. Recheck its membership before confirming or retrying.
 }
 
 // downloadConn includes chapter reads to select versions of multi-source works before enqueueing.
@@ -171,6 +172,10 @@ func (a *app) runDownload(cmd downloadCommand) {
 		a.downloads = &downloads{}
 	}
 	q := a.downloads
+	if cmd.finishedBook != 0 && !slices.Equal(a.finishedBookTasks(q)[cmd.finishedBook], cmd.ids) {
+		a.fail(a.messages().DownloadsChanged())
+		return
+	}
 	if cmd.kind == downloadRetry && cmd.owners == nil {
 		cmd.owners = make(map[int]int, len(cmd.ids))
 		for _, d := range q.queue {

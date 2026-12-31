@@ -24,8 +24,9 @@ func (a *app) downloadPageRows(q *downloads) []downloadListRow {
 	if len(q.books.rows) > 0 || q.tab == downloadRecent && st != nil && !st.DownloadHistoryUnavailable() {
 		out = append(out, downloadListRow{kind: dlCollectionHeader})
 	}
+	finished := a.finishedBookTasks(q)
 	for _, b := range q.books.rows {
-		out = append(out, downloadListRow{kind: dlBook, book: b})
+		out = append(out, downloadListRow{kind: dlBook, book: b, count: len(finished[b.id])})
 		if b.open {
 			for i := range b.chapters {
 				out = append(out, downloadListRow{kind: dlChapter, book: b, index: i})
@@ -360,7 +361,48 @@ func (a *app) savedBookCover(q *downloads, e savedEdition, show func() bool) {
 	})
 }
 
-func (a *app) savedBookRow(q *downloads, b *savedBook, m locales.Messages) {
+// Suwayomi may keep finished tasks in its queue. Restore the group's
+// original action on the saved book without deleting its older downloads.
+func (a *app) finishedBookTasks(q *downloads) map[int64][]int {
+	if q.tab != downloadAll || a.kind() != backend.Suwayomi || !a.admin() || !q.loaded ||
+		q.err != nil || q.collection.err != nil || q.serverFilesBlocked() {
+		return nil
+	}
+	var groups map[int64][]int
+	for _, d := range q.queue {
+		if d.state != backend.DownloadFinished {
+			continue
+		}
+		if file, ok := q.collection.byChapter[d.chapter]; ok && file.Manga == d.manga {
+			if groups == nil {
+				groups = make(map[int64][]int)
+			}
+			id := int64(a.downloadWorkID(d.manga))
+			groups[id] = append(groups[id], d.chapter)
+		}
+	}
+	return groups
+}
+
+func (a *app) finishedBookActions(q *downloads, book int64, e savedEdition) []menuItem {
+	m := a.messages()
+	items := []menuItem{{label: m.CommonViewDetails(), icon: iconBookOpen, do: func() { a.openDetailFrom(a.downloadRef(e), sectionDownload) }}}
+	ids := a.finishedBookTasks(q)[book]
+	if len(ids) < 2 {
+		return items
+	}
+	remove := menuItem{
+		label: m.DownloadsServerDelete(), hint: m.DownloadsFinishedForBook(len(ids)),
+		icon: iconTrash, danger: true, do: func() {
+			if a.downloads == q {
+				a.runDownload(downloadCommand{kind: downloadDelete, ids: ids, finishedBook: book})
+			}
+		},
+	}
+	return append(items, menuItem{separator: true}, a.confirmItem(remove, m.DownloadsConfirmDelete(len(ids)), m.DownloadsGroupServerImpact()))
+}
+
+func (a *app) savedBookRow(q *downloads, b *savedBook, group bool, m locales.Messages) {
 	e := b.chapters[0].preferred()
 	title := b.title
 	if q.tab == downloadRecent {
@@ -381,12 +423,16 @@ func (a *app) savedBookRow(q *downloads, b *savedBook, m locales.Messages) {
 	}
 	hint := a.downloadBookHint(q, b, m)
 	label := joinNonEmpty(" · ", title, note, hint)
+	if group {
+		label = joinNonEmpty(" · ", m.DownloadsGroupAccessible(title, len(b.chapters)), hint)
+	}
 	row := ui.Row().Style(style.Padding(a.pagePad(1, shelfRight, 1, 0)), style.MinWidth(0))
+	row.OnHover(hover.Set)
 	row.Children(func() {
 		trigger := ui.ButtonBase().Key(key).Role(ui.RoleDisclosure).Label(label).Expanded(expanded).Style(
 			style.Height(72), style.Padding(0, 12, 0, 8), style.Radius(rowR), style.Gap(14), style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Justify(style.Start))
-		trigger.OnHover(hover.Set)
-		show := func() bool { return hover.Get() || trigger.Focused() }
+		menuOpen := a.rowMenuOpen(key)
+		show := func() bool { return hover.Get() || row.FocusWithin() || menuOpen() }
 		trigger.Style(style.Background(func() style.Color {
 			if show() {
 				return rowHover
@@ -410,6 +456,13 @@ func (a *app) savedBookRow(q *downloads, b *savedBook, m locales.Messages) {
 			}))
 		})
 		trigger.OnClick(act(func() { b.open = !b.open }))
+		if group {
+			actions := m.CommonItemActions(title)
+			items := func() []menuItem { return a.finishedBookActions(q, b.id, e) }
+			a.rowMenu(trigger, key, actions, items)
+			more := a.downloadMoreButton("more-"+key, show, func(more ui.Element) { a.openMenuBelow(more, key, actions, items()) })
+			a.rowMenuKeys(more, trigger, key, actions, items)
+		}
 	})
 }
 
@@ -461,8 +514,15 @@ func (a *app) savedChapterRow(q *downloads, b *savedBook, index int, m locales.M
 	}
 	items := func() []menuItem { return a.savedChapterActions(q, b, ch) }
 	ui.Row().Style(style.Padding(a.pagePad(0, shelfRight, 0, 0))).Children(func() {
-		row := accessibleListItem(m.DownloadsItemAccessible(e.Title, e.Name, note)).Key(key)
-		show := func() bool { return hover.Get() || row.FocusWithin() || menuOpen() }
+		readable := e.server || e.device
+		row := ui.Row().Key(key).Role(ui.RoleListItem)
+		if readable {
+			row.Focusable().Label(m.DownloadsItemAccessible(e.Title, e.Name, note))
+		} else {
+			// Keep the completion visible without offering a menu or a tab stop.
+			row.Label(m.HomeDownloadRowLabel(e.Title, e.Name, note))
+		}
+		show := func() bool { return readable && (hover.Get() || row.FocusWithin() || menuOpen()) }
 		row.Style(style.Height(40), style.Grow(1), style.MinWidth(0), style.Padding(0, 8, 0, 60), style.Gap(10), style.Align(style.Center), style.Radius(rowR),
 			style.Background(func() style.Color {
 				if show() {
@@ -478,11 +538,11 @@ func (a *app) savedChapterRow(q *downloads, b *savedBook, index int, m locales.M
 			}
 			ui.Text(title).Style(style.Grow(1), style.MinWidth(0), style.FontSize(fontBody), style.SingleLine(true))
 			ui.Text(note).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
-			if e.server || e.device {
+			if readable {
 				a.downloadMoreButton("more-"+key, show, func(more ui.Element) { a.openMenuBelow(more, key, m.CommonItemActions(e.Name), items()) })
 			}
 		})
-		if e.server || e.device {
+		if readable {
 			a.rowMenu(row, key, m.CommonItemActions(e.Name), items)
 			row.OnClick(act(func() { a.readSavedEdition(q, e) }))
 			a.entryAt(entryKey(entryDownload, e.Chapter), row, rowR)

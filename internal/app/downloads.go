@@ -517,7 +517,7 @@ func (a *app) downloadsView() {
 			case dlCollectionHeader:
 				a.downloadBooksHead(q, m)
 			case dlBook:
-				a.savedBookRow(q, r.book, m)
+				a.savedBookRow(q, r.book, r.count > 1, m)
 			case dlChapter:
 				a.savedChapterRow(q, r.book, r.index, m)
 			case dlPageFooter:

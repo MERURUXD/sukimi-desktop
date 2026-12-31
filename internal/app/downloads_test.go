@@ -450,6 +450,8 @@ func TestDownloadsHideBarBeforeInitialLoad(t *testing.T) {
 
 			var once sync.Once
 			rawRelease := h.fake.Hold("Downloads")
+			releaseInventory := h.fake.Hold("SavedChapters")
+			defer releaseInventory()
 			release := func() { once.Do(rawRelease) }
 			t.Cleanup(release)
 
@@ -508,6 +510,15 @@ func TestDownloadsHideBarBeforeInitialLoad(t *testing.T) {
 			h.click(m.CommonRetry())
 			h.until("retry loaded empty queue", func() bool {
 				return h.a.downloads != nil && h.a.downloads.loaded && !h.a.downloads.loading && h.a.downloads.err == nil
+			})
+			// Queue completion does not establish that there are no saved books.
+			if h.tt.HasText(m.DownloadsEmptyTitle()) {
+				t.Error("announced an empty collection before the inventory arrived")
+			}
+			releaseInventory()
+			h.until("empty inventory confirmed", func() bool {
+				c := &h.a.downloads.collection
+				return c.byChapter != nil && !c.loading
 			})
 			h.settle()
 
