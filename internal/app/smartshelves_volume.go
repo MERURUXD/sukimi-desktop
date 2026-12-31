@@ -76,6 +76,27 @@ func (a *app) indexDownloadPrimaries() {
 	}
 }
 
+// An unlink can return the detached title's own shelf match before the
+// library tells us it left the work. Keep the old protection until a read
+// can resolve that match against the new members. A read still in flight
+// already does this when its result is applied.
+func (a *app) recheckDetachedDownloadPrimaries(entries []backend.WorkLibraryEntry) {
+	s := a.smartShelves
+	if s == nil || s.state != smartShelvesReady || s.deviceErr != nil || len(s.downloadPrimary) == 0 {
+		return
+	}
+	// A local edit may reload the library before its queued change events.
+	if ch := a.changes.Change; ch.Library || ch.Meta || ch.AllManga || len(ch.Manga) != 0 {
+		return // applyChanges will read the shelves.
+	}
+	for _, entry := range entries {
+		if old := s.downloadPrimary[entry.ID]; old != 0 && !slices.Contains(entry.MangaIDs, old) {
+			a.smartShelvesChanged()
+			return
+		}
+	}
+}
+
 // Keep a key even for a download shelf with no overrides. A cover lookup
 // must not search the raw shelves or walk their rule and override lists.
 func (s *smartShelvesState) indexDownloadOverrides() {

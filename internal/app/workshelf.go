@@ -164,6 +164,7 @@ func (a *app) acceptShelfWorks(library backend.WorkLibrary) {
 	}
 	a.shelfWorks = works
 	a.workEditor = library.Editor
+	a.recheckDetachedDownloadPrimaries(library.Entries)
 	a.ensureDownloadListings()
 }
 
