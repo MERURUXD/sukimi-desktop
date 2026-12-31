@@ -404,14 +404,14 @@ func TestDownloadPolicyLoadSaveAndValidation(t *testing.T) {
 	// Reject smart shelf with nonempty BackgroundBlock locally (no server call).
 	blockedID := int64(42)
 	blockedShelf := &backend.SmartShelf{ID: blockedID, BackgroundBlock: "clientOnly"}
-	e.a.setDownloadScope(backend.DownloadScopePatch{ShelfID: &blockedID}, blockedShelf)
+	e.a.setDownloadScope(dlScopeTargetSmart, backend.DownloadScopePatch{ShelfID: &blockedID}, blockedShelf)
 	if !errors.Is(st.err, ErrShelfBackgroundBlocked) || conn.getSetScopeCalls() != 0 {
 		t.Fatalf("expected ErrShelfBackgroundBlocked with 0 calls, got err=%v calls=%d", st.err, conn.getSetScopeCalls())
 	}
 
 	// Reject negative shelf ID locally.
 	neg := int64(-1)
-	e.a.setDownloadScope(backend.DownloadScopePatch{ShelfID: &neg})
+	e.a.setDownloadScope(dlScopeTargetSmart, backend.DownloadScopePatch{ShelfID: &neg})
 	if !errors.Is(st.err, backend.ErrRejected) || conn.getSetScopeCalls() != 0 {
 		t.Fatalf("expected ErrRejected for negative shelf ID")
 	}
@@ -501,7 +501,7 @@ func TestDownloadPolicyChangeInvalidationAndDeferredReload(t *testing.T) {
 
 	// Change.Settings during save defers reload until save completes.
 	fav := true
-	e.a.setDownloadScope(backend.DownloadScopePatch{Favorites: &fav})
+	e.a.setDownloadScope(dlScopeTargetManual, backend.DownloadScopePatch{Favorites: &fav})
 	<-saveStarted
 	e.a.invalidateDownloadPolicy(backend.Change{Settings: true})
 	if !e.a.dlPolicy.reloadAgain {
@@ -1109,11 +1109,11 @@ func TestPass2S8S9PolicyErrorsAndBusy(t *testing.T) {
 		}
 		e := newPolicyTestEnv(t, conn)
 		fav := true
-		if err := e.a.setDownloadScope(backend.DownloadScopePatch{Favorites: &fav}); err != nil {
+		if err := e.a.setDownloadScope(dlScopeTargetManual, backend.DownloadScopePatch{Favorites: &fav}); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		<-started
-		if err := e.a.setDownloadScope(backend.DownloadScopePatch{Favorites: &fav}); !errors.Is(err, errDownloadPolicyBusy) {
+		if err := e.a.setDownloadScope(dlScopeTargetManual, backend.DownloadScopePatch{Favorites: &fav}); !errors.Is(err, errDownloadPolicyBusy) {
 			t.Fatalf("expected errDownloadPolicyBusy, got %v", err)
 		}
 		if err := e.a.setCategoryDownload(1, backend.InclusionInclude); !errors.Is(err, errDownloadPolicyBusy) {
@@ -1123,6 +1123,9 @@ func TestPass2S8S9PolicyErrorsAndBusy(t *testing.T) {
 		e.waitUntil("reloaded after ErrIncomplete", func() bool {
 			return e.a.dlPolicy.status == dlPolicyReady && conn.getScopeCalls() == 1
 		})
+		if !errors.Is(e.a.dlPolicy.manualSaveErr, backend.ErrIncomplete) {
+			t.Fatalf("expected manualSaveErr=ErrIncomplete to survive reload, got %v", e.a.dlPolicy.manualSaveErr)
+		}
 	})
 }
 

@@ -45,6 +45,16 @@ const (
 	dlPolicySaving
 )
 
+// downloadScopeTarget identifies which settings section initiated a
+// DownloadScope write so busy indicators and save errors stay local to it.
+type downloadScopeTarget uint8
+
+const (
+	dlScopeTargetNone downloadScopeTarget = iota
+	dlScopeTargetManual
+	dlScopeTargetSmart
+)
+
 // readAheadStatus tracks the explicit lifecycle of client-triggered read-ahead
 // window synchronization.
 type readAheadStatus uint8
@@ -109,16 +119,39 @@ func (ra *readAheadState) holdsWindow() bool {
 // windows. Server downloads are distinct from local offline copies
 // (internal/offline) and transient image caches.
 type downloadPolicyState struct {
-	status      downloadPolicyStatus
-	supported   *bool
-	scope       backend.DownloadScope
-	scopeLoaded bool
-	err         error
-	loadSeq     uint64
-	stale       bool
-	reloadAgain bool
+	status           downloadPolicyStatus
+	supported        *bool
+	scope            backend.DownloadScope
+	scopeLoaded      bool
+	scopeUnconfirmed bool // True after a read failure until a subsequent read succeeds.
+	err              error
+	manualSaveErr    error
+	smartSaveErr     error
+	saveTarget       downloadScopeTarget
+	loadSeq          uint64
+	stale            bool
+	reloadAgain      bool
 
 	readAhead readAheadState
+}
+
+func (st *downloadPolicyState) setSaveErr(target downloadScopeTarget, err error) {
+	switch target {
+	case dlScopeTargetManual:
+		st.manualSaveErr = err
+	case dlScopeTargetSmart:
+		st.smartSaveErr = err
+	}
+}
+
+func (st *downloadPolicyState) clearSaveErr(target downloadScopeTarget) {
+	st.setSaveErr(target, nil)
+}
+
+func (st *downloadPolicyState) clearSaveErrors() {
+	st.manualSaveErr = nil
+	st.smartSaveErr = nil
+	st.saveTarget = dlScopeTargetNone
 }
 
 // downloadEligibility describes whether a manga qualifies for automatic
@@ -259,12 +292,16 @@ func (a *app) loadDownloadPolicy() {
 		st.supported = &f
 		st.status = dlPolicyUnsupported
 		st.err = nil
+		st.clearSaveErrors()
+		st.scopeUnconfirmed = false
 		st.stale = false
 		return
 	}
 	if st.supported != nil && !*st.supported {
 		st.status = dlPolicyUnsupported
 		st.err = nil
+		st.clearSaveErrors()
+		st.scopeUnconfirmed = false
 		st.stale = false
 		return
 	}
@@ -272,6 +309,9 @@ func (a *app) loadDownloadPolicy() {
 		st.reloadAgain = true
 		st.stale = true
 		return
+	}
+	if st.status == dlPolicyFailed {
+		st.scopeUnconfirmed = true
 	}
 	st.status = dlPolicyLoading
 	st.err = nil
@@ -291,11 +331,14 @@ func (a *app) loadDownloadPolicy() {
 						st.supported = &f
 						st.status = dlPolicyUnsupported
 						st.err = err
+						st.clearSaveErrors()
+						st.scopeUnconfirmed = false
 						st.stale = false
 						return
 					}
 					st.status = dlPolicyFailed
 					st.err = err
+					st.scopeUnconfirmed = true
 					st.stale = true
 				}
 			}
@@ -308,6 +351,8 @@ func (a *app) loadDownloadPolicy() {
 					st.supported = &f
 					st.status = dlPolicyUnsupported
 					st.err = nil
+					st.clearSaveErrors()
+					st.scopeUnconfirmed = false
 					st.stale = false
 					a.clearReadAhead()
 				}
@@ -324,12 +369,15 @@ func (a *app) loadDownloadPolicy() {
 					st.supported = &f
 					st.status = dlPolicyUnsupported
 					st.err = err
+					st.clearSaveErrors()
+					st.scopeUnconfirmed = false
 					st.stale = false
 					a.clearReadAhead()
 					return
 				}
 				st.status = dlPolicyFailed
 				st.err = err
+				st.scopeUnconfirmed = true
 				st.stale = true
 				return
 			}
@@ -337,6 +385,7 @@ func (a *app) loadDownloadPolicy() {
 			st.supported = &tr
 			st.scope = cloneDownloadScope(scope)
 			st.scopeLoaded = true
+			st.scopeUnconfirmed = false
 			st.status = dlPolicyReady
 			st.err = nil
 			st.stale = false
@@ -356,7 +405,7 @@ func (a *app) loadDownloadPolicy() {
 // setDownloadScope applies patch to the server's DownloadScope. When shelf is
 // supplied and matches patch.ShelfID with a nonempty BackgroundBlock, the
 // update is rejected locally without issuing a server request.
-func (a *app) setDownloadScope(patch backend.DownloadScopePatch, shelf ...*backend.SmartShelf) error {
+func (a *app) setDownloadScope(target downloadScopeTarget, patch backend.DownloadScopePatch, shelf ...*backend.SmartShelf) error {
 	st := a.downloadPolicy()
 	server, ok := a.conn.(backend.DownloadPolicy)
 	if a.conn == nil || !ok {
@@ -364,13 +413,17 @@ func (a *app) setDownloadScope(patch backend.DownloadScopePatch, shelf ...*backe
 		st.supported = &f
 		st.status = dlPolicyUnsupported
 		st.err = backend.ErrNotSupported
+		st.clearSaveErrors()
+		st.scopeUnconfirmed = false
 		return backend.ErrNotSupported
 	}
 	if st.supported != nil && !*st.supported {
 		st.status = dlPolicyUnsupported
+		st.clearSaveErrors()
+		st.scopeUnconfirmed = false
 		return backend.ErrNotSupported
 	}
-	if st.status == dlPolicySaving {
+	if st.status == dlPolicySaving || st.status == dlPolicyLoading || st.status == dlPolicyFailed || st.scopeUnconfirmed {
 		return errDownloadPolicyBusy
 	}
 	if patch.ShelfID != nil {
@@ -391,7 +444,7 @@ func (a *app) setDownloadScope(patch backend.DownloadScopePatch, shelf ...*backe
 	}
 
 	var scope backend.DownloadScope
-	a.saveDownloadPolicy(st, func(ctx context.Context) (err error) {
+	a.saveDownloadPolicy(st, target, func(ctx context.Context) (err error) {
 		scope, err = server.SetDownloadScope(ctx, patch)
 		return err
 	}, func() {
@@ -402,9 +455,11 @@ func (a *app) setDownloadScope(patch backend.DownloadScopePatch, shelf ...*backe
 
 // saveDownloadPolicy runs one scope write; callers refuse another until it ends. apply records its result.
 // A change reported meanwhile, or a scope never read in full, is then read from the server.
-func (a *app) saveDownloadPolicy(st *downloadPolicyState, write func(context.Context) error, apply func()) {
+func (a *app) saveDownloadPolicy(st *downloadPolicyState, target downloadScopeTarget, write func(context.Context) error, apply func()) {
 	st.loadSeq++ // Supersede any read in flight.
 	st.status, st.err = dlPolicySaving, nil
+	st.saveTarget = target
+	st.clearSaveErr(target)
 	ctx := a.sessionCtx
 	a.later(func() func() {
 		err := write(ctx)
@@ -412,14 +467,25 @@ func (a *app) saveDownloadPolicy(st *downloadPolicyState, write func(context.Con
 			if a.dlPolicy != st {
 				return
 			}
+			st.saveTarget = dlScopeTargetNone
 			again := st.reloadAgain
 			st.reloadAgain = false
 			switch {
 			case errors.Is(err, backend.ErrNotSupported):
 				st.supported = new(bool)
 				st.status, st.err = dlPolicyUnsupported, err
+				st.clearSaveErrors()
+				st.scopeUnconfirmed = false
 			case err != nil:
-				st.status, st.err, st.stale = dlPolicyFailed, err, true
+				st.setSaveErr(target, err)
+				st.stale = true
+				if st.scopeLoaded {
+					st.status = dlPolicyReady
+				} else {
+					st.status = dlPolicyFailed
+					st.err = err
+					st.scopeUnconfirmed = true
+				}
 				if again || errors.Is(err, backend.ErrIncomplete) {
 					a.loadDownloadPolicy()
 				}
@@ -428,6 +494,7 @@ func (a *app) saveDownloadPolicy(st *downloadPolicyState, write func(context.Con
 				st.supported = &supported
 				apply()
 				st.status, st.stale = dlPolicyReady, false
+				st.clearSaveErr(target)
 				if !st.scopeLoaded {
 					st.status, st.stale = dlPolicyUnloaded, true
 				}
@@ -449,13 +516,17 @@ func (a *app) setCategoryDownload(categoryID int, include backend.Inclusion) err
 		st.supported = &f
 		st.status = dlPolicyUnsupported
 		st.err = backend.ErrNotSupported
+		st.clearSaveErrors()
+		st.scopeUnconfirmed = false
 		return backend.ErrNotSupported
 	}
 	if st.supported != nil && !*st.supported {
 		st.status = dlPolicyUnsupported
+		st.clearSaveErrors()
+		st.scopeUnconfirmed = false
 		return backend.ErrNotSupported
 	}
-	if st.status == dlPolicySaving {
+	if st.status == dlPolicySaving || st.status == dlPolicyLoading || st.status == dlPolicyFailed || st.scopeUnconfirmed {
 		return errDownloadPolicyBusy
 	}
 	if categoryID < 0 || !validDownloadInclusion(include) {
@@ -463,7 +534,7 @@ func (a *app) setCategoryDownload(categoryID int, include backend.Inclusion) err
 		return backend.ErrRejected
 	}
 
-	a.saveDownloadPolicy(st, func(ctx context.Context) error {
+	a.saveDownloadPolicy(st, dlScopeTargetManual, func(ctx context.Context) error {
 		return server.SetCategoryDownload(ctx, categoryID, include)
 	}, func() {
 		if categoryID == 0 {
