@@ -51,15 +51,20 @@ func (s *Session) SetWorkMarks(ctx context.Context, edits []backend.WorkMarkEdit
 	for i, e := range edits {
 		out[i] = api.WorkMarkEdit{MangaID: int64(e.MangaID), WorkID: e.WorkID, Feature: e.Feature, Previous: e.Previous, Value: e.Value, RequireUnset: e.RequireUnset}
 	}
-	_, err := callAtAPILevel(ctx, s, workMarksAPILevel, func(c *client.Client) (struct{}, error) {
-		for batch := range bodyBatches(out) {
-			if err := c.SetWorkMarks(ctx, batch); err != nil {
-				return struct{}{}, err
-			}
+	c, epoch := s.conn()
+	level, err := s.apiLevel(ctx, c, epoch)
+	if err != nil {
+		return err
+	}
+	if level < workMarksAPILevel {
+		return backend.ErrNotSupported
+	}
+	for batch := range bodyBatches(out) {
+		if err := doOn(s, c, epoch, func(c *client.Client) error { return c.SetWorkMarks(ctx, batch) }); err != nil {
+			return err
 		}
-		return struct{}{}, nil
-	})
-	return err
+	}
+	return nil
 }
 
 func (s *Session) MergeWorks(ctx context.Context, target, other backend.Work) (backend.Work, error) {

@@ -2,6 +2,7 @@ package shiki
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"sync"
@@ -157,8 +158,13 @@ func (s *Session) DownloadQueue(ctx context.Context) (backend.DownloadQueue, err
 
 // batches limits each request to Shiki's maximum batch size.
 func batches(ctx context.Context, s *Session, ids []int, fn func(*client.Client, []int64) error) error {
+	c, epoch := s.conn()
+	return batchesOn(s, c, epoch, ids, fn)
+}
+
+func batchesOn(s *Session, c *client.Client, epoch int, ids []int, fn func(*client.Client, []int64) error) error {
 	for chunk := range slices.Chunk(ids, api.MaxBatch) {
-		if err := do(ctx, s, func(c *client.Client) error { return fn(c, ids64(chunk)) }); err != nil {
+		if err := doOn(s, c, epoch, func(c *client.Client) error { return fn(c, ids64(chunk)) }); err != nil {
 			return err
 		}
 	}
@@ -173,14 +179,19 @@ func (s *Session) EnqueueDownloads(ctx context.Context, chapters []int) error {
 }
 
 func (s *Session) enqueue(ctx context.Context, chapters []int) (int, error) {
-	kept, err := s.DownloadPolicySupported(ctx)
+	c, epoch := s.conn()
+	return s.enqueueOn(ctx, c, epoch, chapters)
+}
+
+func (s *Session) enqueueOn(ctx context.Context, c *client.Client, epoch int, chapters []int) (int, error) {
+	level, err := s.apiLevel(ctx, c, epoch)
 	if err != nil {
 		return 0, err
 	}
-	if kept {
-		return s.KeepDownloads(ctx, chapters)
+	if level >= downloadPolicyAPILevel {
+		return s.keepDownloadsOn(ctx, c, epoch, chapters)
 	}
-	return s.enqueueOrdinary(ctx, chapters)
+	return s.enqueueOrdinaryOn(ctx, c, epoch, chapters)
 }
 
 // RetryDownloads requeues failed downloads at the end. The server keeps each
@@ -191,20 +202,29 @@ func (s *Session) RetryDownloads(ctx context.Context, chapters []int) error {
 }
 
 func (s *Session) enqueueOrdinary(ctx context.Context, chapters []int) (int, error) {
+	c, epoch := s.conn()
+	return s.enqueueOrdinaryOn(ctx, c, epoch, chapters)
+}
+
+func (s *Session) enqueueOrdinaryOn(ctx context.Context, c *client.Client, epoch int, chapters []int) (int, error) {
 	queued := 0
-	err := batches(ctx, s, chapters, func(c *client.Client, ids []int64) error {
+	err := batchesOn(s, c, epoch, chapters, func(c *client.Client, ids []int64) error {
 		n, err := c.EnqueueDownloads(ctx, ids...)
 		queued += n
 		return err
 	})
+	if errors.Is(err, backend.ErrNoToken) {
+		return 0, err
+	}
 	return queued, err
 }
 
 // EnqueueUnread queues chapters still listed by their source that are unread and not downloaded, oldest first per manga, and returns the number newly queued.
 func (s *Session) EnqueueUnread(ctx context.Context, manga []int) (int, error) {
+	c, epoch := s.conn()
 	byManga := map[int][]int{}
 	for chunk := range slices.Chunk(manga, api.MaxBatch) {
-		chapters, err := call(ctx, s, func(c *client.Client) ([]api.Chapter, error) { return c.ChaptersOf(ctx, ids64(chunk)...) })
+		chapters, err := callOn(s, c, epoch, func(c *client.Client) ([]api.Chapter, error) { return c.ChaptersOf(ctx, ids64(chunk)...) })
 		if err != nil {
 			return 0, err
 		}
@@ -221,9 +241,12 @@ func (s *Session) EnqueueUnread(ctx context.Context, manga []int) (int, error) {
 		delete(byManga, m)
 	}
 	if len(ids) == 0 {
+		if s.current() != epoch {
+			return 0, backend.ErrNoToken
+		}
 		return 0, nil
 	}
-	return s.enqueue(ctx, ids)
+	return s.enqueueOn(ctx, c, epoch, ids)
 }
 
 func (s *Session) DequeueDownloads(ctx context.Context, chapters []int) error {
@@ -261,5 +284,8 @@ func (s *Session) DeleteDownloads(ctx context.Context, chapters []int) ([]backen
 		}
 		return err
 	})
+	if errors.Is(err, backend.ErrNoToken) {
+		return nil, err
+	}
 	return out, err
 }
