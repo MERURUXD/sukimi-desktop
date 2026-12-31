@@ -160,6 +160,7 @@ func (a *app) saveRewind() {
 func (a *app) endRewind() {
 	r := a.reader
 	r.rewind, r.rewindPick, r.returning = nil, nil, nil
+	r.returnLanded = false
 	if err := a.rewindStore().Drop(a.rewindKey(), r.d.m.id); err != nil {
 		log.Printf("could not clear the look-back place: %v", err)
 	}
@@ -221,6 +222,7 @@ func (a *app) returnFromRewind() {
 		a.goSpot(origin, &none)
 		return
 	}
+	r.returnLanded = false
 	a.goSpot(origin, &r.returning)
 }
 
@@ -233,9 +235,14 @@ func (r *reader) returnPage(s step) int {
 		case sp == nil:
 		case s.id != sp.Chapter:
 			*land = nil // Gone elsewhere instead.
+			if land == &r.returning {
+				r.returnLanded = false
+			}
 		default:
 			page = sp.Page
-			if land == &r.continuing {
+			if land == &r.returning {
+				r.returnLanded = true
+			} else {
 				*land = nil
 			}
 		}
@@ -346,7 +353,9 @@ func (a *app) rewindMoved(input, changed bool) {
 	p := r.pages[r.index]
 	cur := r.cur
 	// Runs after the earlier chapter's departure was handled with the look-back still on.
-	if ret := r.returning; ret != nil && changed && cur.id == ret.Chapter {
+	// Only complete the return once joinReplace has landed on the target chapter; manual
+	// turns into a preloaded copy must not consume r.returning early.
+	if ret := r.returning; ret != nil && r.returnLanded && cur.id == ret.Chapter {
 		a.landRewind(*ret)
 		return
 	}
