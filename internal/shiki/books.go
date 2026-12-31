@@ -101,6 +101,8 @@ func presetsOf(cats []api.Category) map[int64]string {
 
 func mangaOf(sum api.MangaSummary, names map[int64]string) backend.Manga {
 	mg := sum.Manga
+	readAt := unix(sum.LastReadAt)
+	first := sum.FirstUnreadChapter
 	m := backend.Manga{
 		ID: int(mg.ID), Title: mg.Title, Author: mg.Author, Artist: mg.Artist,
 		Genre: mg.Genres, Status: backend.MangaStatus(mg.Status),
@@ -108,13 +110,12 @@ func mangaOf(sum api.MangaSummary, names map[int64]string) backend.Manga {
 		// The cover URL includes its version and changes when the cover changes.
 		Cover: mg.Cover, CoverVersion: mg.Cover,
 		InLibrary: sum.InLibrary, Chapters: sum.ChapterCount, Unread: sum.UnreadCount, Downloaded: sum.DownloadedCount,
-		// Count a chapter as previously read even if only its read flag is set and it has no reading timestamp.
-		EverRead:         sum.LastReadChapter != nil || sum.ChapterCount > sum.UnreadCount,
+		EverRead:         sum.EverRead || readAt > 0 || sum.LastReadChapter != nil || sum.ChapterCount > sum.UnreadCount || first != nil && first.State.LastPage > 0,
 		LatestFetchedAt:  unix(sum.LatestFetchedAt),
 		LatestUploadedAt: unix(sum.LatestUploadedAt),
 	}
-	if c := sum.LastReadChapter; c != nil {
-		m.LastRead = &backend.ReadChapter{Name: c.Name, ReadAt: unix(sum.LastReadAt)}
+	if c := sum.LastReadChapter; c != nil && readAt > 0 {
+		m.LastRead = &backend.ReadChapter{Name: c.Name, ReadAt: readAt}
 	}
 	return m
 }

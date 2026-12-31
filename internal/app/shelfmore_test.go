@@ -491,11 +491,11 @@ func TestShelfFilterMetaCacheSkipsRebuildOnEpochTicks(t *testing.T) {
 
 func TestCompiledShelfFilterParityAndAllocs(t *testing.T) {
 	items := []*manga{
-		{id: 1, title: "M1", filterTags: []string{"Action", "Comedy"}, source: "s1", status: backend.StatusOngoing, read: 0, unread: 5, downloaded: 0, shelved: false},
-		{id: 2, title: "M2", filterTags: []string{"action", "Horror"}, source: "s2", status: backend.StatusCompleted, read: 10, unread: 0, downloaded: 2, shelved: true},
-		{id: 3, title: "M3", filterTags: []string{"Sci-Fi", "Drama"}, source: "s1", status: backend.StatusPublishingFinished, read: 10, unread: 2, downloaded: 1, shelved: false},
-		{id: 4, title: "M4", filterTags: []string{"奇幻", "冒险"}, source: "s3", status: backend.StatusOnHiatus, read: 5, unread: 3, downloaded: 0, shelved: true},
-		{id: 5, title: "M5", filterTags: nil, source: "", status: backend.StatusOngoing, read: 0, unread: 1, downloaded: 0, shelved: false},
+		{id: 1, title: "M1", total: 5, filterTags: []string{"Action", "Comedy"}, source: "s1", status: backend.StatusOngoing, read: 0, unread: 5, downloaded: 0, shelved: false},
+		{id: 2, title: "M2", total: 3, filterTags: []string{"action", "Horror"}, source: "s2", status: backend.StatusCompleted, read: 10, unread: 0, downloaded: 2, shelved: true},
+		{id: 3, title: "M3", total: 3, filterTags: []string{"Sci-Fi", "Drama"}, source: "s1", status: backend.StatusPublishingFinished, read: 10, unread: 2, downloaded: 1, shelved: false},
+		{id: 4, title: "M4", total: 4, filterTags: []string{"奇幻", "冒险"}, source: "s3", status: backend.StatusOnHiatus, read: 5, unread: 3, downloaded: 0, shelved: true},
+		{id: 5, title: "M5", total: 1, filterTags: nil, source: "", status: backend.StatusOngoing, read: 0, unread: 1, downloaded: 0, shelved: false},
 	}
 
 	var fInc, fExc, fBoth, fSrc shelfFilter
@@ -536,11 +536,11 @@ func TestCompiledShelfFilterParityAndAllocs(t *testing.T) {
 			want := true
 			switch f.read {
 			case 1:
-				want = m.read == 0
+				want = m.id == 1 || m.id == 5
 			case 2:
-				want = m.read > 0 && m.unread > 0
+				want = m.id == 3 || m.id == 4
 			case 3:
-				want = m.read > 0 && m.unread == 0
+				want = m.id == 2
 			}
 			want = want && f.dl.admits(m.downloaded > 0) && f.shelved.admits(m.shelved) &&
 				f.done.admits(m.status == backend.StatusCompleted || m.status == backend.StatusPublishingFinished)

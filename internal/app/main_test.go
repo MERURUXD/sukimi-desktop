@@ -1062,7 +1062,8 @@ func shownTitles(h *harness) []string { return titles(h.a.visible) }
 
 func TestLibraryCategoriesAndSearch(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
-	h.fake.Mangas = 12
+	// Fake titles can have three unread chapters. Keep the total large enough for a valid summary.
+	h.fake.Mangas, h.fake.Chapters = 12, 4
 	h.connect()
 	h.until("library", func() bool { return len(h.a.visible) == 12 })
 	// Fake library IDs modulo 3 determine category (zero goes to the default), and modulo 4 determines unread count.

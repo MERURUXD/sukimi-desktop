@@ -343,24 +343,42 @@ func (a *app) unifiedLines(d *detail, v *chapterView) {
 		}
 		a.placeSequence(d, v, si, seq, all, regions)
 	}
-	// Publish a grouped library count only once every member is loaded and fresh, with no pending invalidation.
-	// A snapshot, or data retained after a change notification, may be older than the library summary.
-	if len(missing) == 0 && len(v.all) > 0 && !slices.ContainsFunc(lists, func(md *detail) bool { return !md.fresh || md.stale }) {
-		a.noteTally(w.work, a.mainCount(v))
+	if len(missing) == 0 && !w.loading && w.loadErr == nil && len(w.pending) == 0 && !slices.ContainsFunc(lists, func(md *detail) bool {
+		return !md.fresh || md.stale || md.refreshing || md.refetch || md.err != nil
+	}) {
+		a.noteTally(w.work, mainCount(v, lists))
 	}
 }
 
-// mainCount returns total rows, unread rows, and the latest reading timestamp from the unfiltered main sequence.
-// Exclude incompatible sequences from the tally to avoid double-counting. Automatic continuation stays within the active sequence.
-func (a *app) mainCount(v *chapterView) shelfCount {
-	var c shelfCount
-	for k := range v.all[0] {
-		st := a.lineState(v, &v.all[0][k])
+// Other sequences can prove reading activity, but their chapter numbers
+// cannot be added to the main sequence or used to declare the work finished.
+func mainCount(v *chapterView, lists []*detail) shelfCount {
+	c := shelfCount{uncertain: len(v.all) != 1}
+	for _, md := range lists {
+		member := md.readingCount()
+		c.everRead = c.everRead || member.everRead
+		c.read = max(c.read, member.read)
+		c.uncertain = c.uncertain || member.total == 0
+	}
+	if len(v.all) == 0 {
+		return c
+	}
+	for _, line := range v.all[0] {
+		listed, read := false, false
+		for _, loc := range line.versions {
+			if ch := loc.ch(); !ch.missing {
+				listed = true
+				read = read || ch.read
+			}
+		}
+		if !listed {
+			continue
+		}
+		c.uncertain = c.uncertain || line.match == workch.Ambiguous || line.conflict != 0
 		c.total++
-		if !st.read {
+		if !read {
 			c.unread++
 		}
-		c.read = max(c.read, st.lastReadAt)
 	}
 	return c
 }

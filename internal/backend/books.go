@@ -65,8 +65,8 @@ type Manga struct {
 	Chapters     int        `json:"chapters,omitempty"`
 	Unread       int        `json:"unread,omitempty"`
 	Downloaded   int        `json:"downloaded,omitempty"`
-	// LastRead requires a reading timestamp; EverRead also counts chapters
-	// that were marked read without one.
+	// LastRead requires a reading timestamp. EverRead also covers read flags
+	// and saved page positions without a timestamp.
 	LastRead *ReadChapter `json:"lastRead,omitempty"`
 	EverRead bool         `json:"everRead,omitempty"`
 	// LatestFetchedAt is when the latest fetched chapter was first seen; LatestUploadedAt is the latest release time reported by the source.

@@ -117,19 +117,8 @@ func parseSourceSet(raw string) map[string]struct{} {
 
 func (c compiledShelfFilter) pass(m *manga) bool {
 	f := c.filter
-	switch f.read {
-	case 1:
-		if m.read > 0 {
-			return false
-		}
-	case 2:
-		if m.read == 0 || m.unread == 0 {
-			return false
-		}
-	case 3:
-		if m.read == 0 || m.unread > 0 {
-			return false
-		}
+	if f.read != 0 && int(m.shelfReading()) != f.read {
+		return false
 	}
 	if !f.dl.admits(m.downloaded > 0) || !f.shelved.admits(m.shelved) ||
 		!f.done.admits(m.status == backend.StatusCompleted || m.status == backend.StatusPublishingFinished) {

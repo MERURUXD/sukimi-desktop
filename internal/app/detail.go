@@ -34,6 +34,8 @@ type chapter struct {
 
 func (c chapter) inProgress() bool { return !c.read && c.lastPage > 0 }
 
+func (c chapter) started() bool { return c.read || c.lastPage > 0 || c.lastReadAt > 0 }
+
 type detail struct {
 	work       *workDetail
 	m          *manga
@@ -153,6 +155,10 @@ func nextToReadPast(chapters []chapter, lastReadID int, replaced map[int]int, st
 	last := -1
 	for i, c := range chapters {
 		if c.id == lastReadID && c.lastReadAt > 0 {
+			last = i
+			break
+		}
+		if last < 0 && c.inProgress() && replaced[c.id] == 0 {
 			last = i
 		}
 	}

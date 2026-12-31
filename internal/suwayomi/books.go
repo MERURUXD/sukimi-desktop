@@ -63,7 +63,7 @@ func mangaOf(n LibraryMangaFields, acct *account) backend.Manga {
 		Cover: deref(n.ThumbnailUrl), CoverVersion: deref(n.ThumbnailUrlLastFetched),
 		InLibrary: n.User.InLibrary, AddedAt: seconds(n.User.InLibraryAt),
 		Chapters: n.Chapters.TotalCount, Unread: n.User.UnreadCount, Downloaded: n.User.DownloadCount,
-		EverRead: n.User.LatestReadChapter != nil,
+		EverRead: n.User.LatestReadChapter != nil || n.Chapters.TotalCount > n.User.UnreadCount,
 	}
 	if n.Source != nil {
 		m.SourceID, m.SourceName = n.Source.Id, n.Source.DisplayName
@@ -71,8 +71,9 @@ func mangaOf(n LibraryMangaFields, acct *account) backend.Manga {
 	for _, c := range n.Categories.Nodes {
 		m.Categories = append(m.Categories, backend.Category{ID: c.Id, Meta: metaMap(c.Meta)})
 	}
-	if c := n.User.LastReadChapter; c != nil {
+	if c := n.User.LastReadChapter; c != nil && seconds(c.User.LastReadAt) > 0 {
 		m.LastRead = &backend.ReadChapter{Name: c.Name, ReadAt: seconds(c.User.LastReadAt), HiddenAt: acct.hiddenAt(metaMap(c.Meta))}
+		m.EverRead = true
 	}
 	if c := n.LatestFetchedChapter; c != nil {
 		m.LatestFetchedAt = seconds(c.FetchedAt)

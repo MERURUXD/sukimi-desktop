@@ -416,6 +416,8 @@ func (a *app) resumeDeferredResend() {
 
 type progressManga struct {
 	unread   int
+	read     int64
+	everRead bool
 	revision uint64
 }
 
@@ -426,10 +428,17 @@ type progressChanges struct {
 
 func (a *app) progressSnapshot() uint64 { return a.progressChanges.revision }
 
+func (saved progressManga) apply(c shelfCount) shelfCount {
+	c.unread = saved.unread
+	c.read = max(c.read, saved.read)
+	c.everRead = saved.everRead || c.read > 0 || c.valid() && c.unread < c.total
+	return c
+}
+
 func (a *app) restoreLibraryProgress(mangas []*manga, since uint64) {
 	for _, m := range mangas {
 		if saved := a.progressChanges.mangas[m.id]; saved.revision > since {
-			m.unread = saved.unread
+			m.setReading(saved.apply(countOf(m)))
 		}
 	}
 }
@@ -445,24 +454,9 @@ func (a *app) savedAt(u backend.Unread, ids []int, past int64, change func(*chap
 	if changes.mangas == nil {
 		changes.mangas = map[int]progressManga{}
 	}
-	changes.mangas[u.Manga] = progressManga{unread: u.Count, revision: changes.revision}
-	// Probe the change on an empty chapter to update the library's reading markers without reloading the full library for Home recommendations.
 	probe := chapter{}
 	change(&probe)
-	touched := probe.read || probe.lastPage > 0
-	for _, m := range a.mangas {
-		if m.id == u.Manga {
-			m.unread = u.Count
-			if touched {
-				m.everRead = true
-				if past == 0 {
-					m.read = a.now.Unix()
-				} else {
-					m.read = max(m.read, past)
-				}
-			}
-		}
-	}
+	saved := progressManga{unread: u.Count, revision: changes.revision, read: probe.lastReadAt, everRead: probe.started()}
 	a.libraryRev++
 	open := false
 	for _, d := range a.liveDetails() {
@@ -472,11 +466,20 @@ func (a *app) savedAt(u backend.Unread, ids []int, past int64, change func(*chap
 		open = true
 		d.m.unread = u.Count
 		applyChapterChange(d, ids, past, change)
+		if !saved.everRead && d.fresh && !d.stale {
+			saved.everRead = slices.ContainsFunc(d.chapters, func(ch chapter) bool { return ch.started() })
+		}
 		// Page turns save progress periodically. Defer persisting the active reader's detail snapshot until the reader closes.
 		if a.readerDetail() != d {
 			a.persistDetail(d)
 		}
 	}
+	if m, prev := a.sourceSummary(u.Manga); m != nil {
+		c := saved.apply(prev)
+		saved.read, saved.everRead = c.read, c.everRead
+		m.setSourceReading(c)
+	}
+	changes.mangas[u.Manga] = saved
 	if !open {
 		a.patchDetailSnap(u.Manga, ids, past, change)
 	}

@@ -263,3 +263,12 @@ func TestMangaOverrideIsSharedByQueries(t *testing.T) {
 		t.Fatalf("Source search did not use the test fixture override: %v", err)
 	}
 }
+
+func TestLibraryReadingCountsWithoutHistory(t *testing.T) {
+	var n LibraryMangaFields
+	n.Chapters.TotalCount, n.User.UnreadCount = 4, 2
+	m := mangaOf(n, nil)
+	if !m.EverRead || m.LastRead != nil || m.Unread != 2 {
+		t.Fatalf("Read count without reading time: %+v", m)
+	}
+}

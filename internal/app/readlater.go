@@ -214,7 +214,7 @@ func (a *app) laterWorkCaughtUp(w *backend.Work, added int64, summaries map[int]
 		return false
 	}
 	if t, ok := a.tally(&shelfWork{Work: *w}); ok {
-		return marks.CaughtUp(t.total > 0, t.unread, t.read, added)
+		return marks.CaughtUp(!t.uncertain && t.total > 0, t.unread, t.read, added)
 	}
 	var lastRead int64
 	for _, id := range w.MangaIDs {

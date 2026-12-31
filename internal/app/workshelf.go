@@ -56,13 +56,73 @@ type shelfWork struct {
 // multi is true only for groups with several members; a one-member group displays as a single-source card.
 func (w *shelfWork) multi() bool { return w != nil && len(w.MangaIDs) > 1 }
 
-// shelfCount holds unread and total chapter counts plus the latest read time in seconds.
 type shelfCount struct {
 	unread, total int
 	read          int64
+	everRead      bool
+	uncertain     bool
 }
 
-func countOf(m *manga) shelfCount { return shelfCount{m.unread, m.total, m.read} }
+func countOf(m *manga) shelfCount {
+	return shelfCount{unread: m.unread, total: m.total, read: m.read, everRead: m.everRead, uncertain: m.readingUncertain}
+}
+
+func (c shelfCount) valid() bool { return c.total > 0 && c.unread >= 0 && c.unread <= c.total }
+
+func (c shelfCount) started() bool {
+	return c.everRead || c.read > 0 || c.valid() && c.unread < c.total
+}
+
+type shelfReading int
+
+// The three selectable values follow the order of readFilters after "All".
+const (
+	readingUnknown shelfReading = iota
+	readingNotStarted
+	readingUnread
+	readingCaughtUp
+	readingStarted
+	readingEmpty
+)
+
+func (m *manga) shelfReading() shelfReading {
+	c := countOf(m)
+	started := c.started()
+	switch {
+	case !c.uncertain && c.total == 0 && c.unread == 0:
+		return readingEmpty
+	case !c.valid():
+		return readingUnknown
+	case started && c.unread > 0:
+		return readingUnread
+	case c.uncertain && started:
+		return readingStarted
+	case c.uncertain:
+		return readingUnknown
+	case !started:
+		return readingNotStarted
+	default:
+		return readingCaughtUp
+	}
+}
+
+func (d *detail) readingCount() shelfCount {
+	var c shelfCount
+	for _, ch := range d.chapters {
+		// A withdrawn edition still proves reading activity. It no longer
+		// contributes to the count of available chapters.
+		c.everRead = c.everRead || ch.started()
+		c.read = max(c.read, ch.lastReadAt)
+		if ch.missing {
+			continue
+		}
+		c.total++
+		if !ch.read {
+			c.unread++
+		}
+	}
+	return c
+}
 
 // unreadFrom identifies the count shown on a multi-source card: a complete, still-valid unified view from this session,
 // or the counts of the indicated source.
@@ -130,30 +190,64 @@ func (a *app) libraryShelfManga() []*manga {
 	return books
 }
 
-// countWork fills the card from the collected members and prefers a valid tally from a complete unified view.
-// Otherwise use the most recently read collected member, falling back to the primary. These choices use cached data only.
+// A member can prove that reading started. Claiming no progress or no unread
+// chapters requires agreement across the whole work or a fresh unified count.
 func (a *app) countWork(card *manga, members []*manga) {
 	w := card.work
 	count, src := w.primary, card
-	var recent *manga
+	known := len(members) + 1
 	for _, m := range members {
 		if m.id == card.id {
 			count, src = countOf(m), m
 			card.downloaded = m.downloaded
-		}
-		if m.read > 0 && (recent == nil || m.read > recent.read) {
-			recent = m
+			known--
+			break
 		}
 	}
-	if recent != nil {
-		count, src = countOf(recent), recent
+	complete := known == len(w.MangaIDs) && count.valid()
+	everRead := count.everRead
+	for _, m := range members {
+		c := countOf(m)
+		everRead = everRead || c.everRead
+		complete = complete && c.valid() && c.total == count.total && (c.unread == 0) == (count.unread == 0)
+		if c.valid() && (!count.valid() || c.read > count.read || c.started() && !count.started()) {
+			count, src = c, m
+		}
 	}
+	count.everRead = everRead
+	count.uncertain = w.multi() && !complete
 	w.from = unreadFrom{source: workSourceName(src.sourceName, src.source)}
 	if t, ok := a.tally(w); ok {
-		count = shelfCount{unread: t.unread, total: t.total, read: max(count.read, t.read)}
+		t.read = max(count.read, t.read)
+		count = t
 		w.from = unreadFrom{unified: true}
 	}
-	card.unread, card.total, card.read = count.unread, count.total, count.read
+	card.setReading(count)
+}
+
+func (m *manga) setReading(c shelfCount) {
+	m.unread, m.total, m.read = c.unread, c.total, c.read
+	m.everRead, m.readingUncertain = c.everRead, c.uncertain
+}
+
+// An uncollected primary has a source summary on the work card. Its
+// displayed count may describe another source or the unified list.
+func (a *app) sourceSummary(id int) (*manga, shelfCount) {
+	if m := a.mangaByID(id); m != nil {
+		return m, countOf(m)
+	}
+	if card := a.shelfWorks[id]; card != nil && card.id == id {
+		return card, card.work.primary
+	}
+	return nil, shelfCount{}
+}
+
+func (m *manga) setSourceReading(c shelfCount) {
+	if m.work != nil {
+		m.work.primary = c
+	} else {
+		m.setReading(c)
+	}
 }
 
 // workTally caches counts from the main chapter sequence of a complete unified view (all members loaded) during the current session.
@@ -165,18 +259,15 @@ type workTally struct {
 	count    shelfCount
 }
 
-// memberMark tracks the unread and total counts from a library summary plus the local progress revision. Uncollected members have only a progress revision.
 type memberMark struct {
-	unread, total int
-	progress      uint64
+	count    shelfCount
+	progress uint64
 }
 
 func (a *app) memberMarks(ids []int) []memberMark {
 	out := make([]memberMark, len(ids))
 	for i, id := range ids {
-		if m := a.mangaByID(id); m != nil {
-			out[i].unread, out[i].total = m.unread, m.total
-		}
+		_, out[i].count = a.sourceSummary(id)
 		out[i].progress = a.progressChanges.mangas[id].revision
 	}
 	return out
@@ -225,8 +316,7 @@ func (a *app) shelfWorkSource(card *manga) *manga {
 	}
 	member := *card
 	// A work card can show another member's counts or a unified tally; use the primary counts from the projection for this source entry.
-	p := card.work.primary
-	member.unread, member.total, member.read = p.unread, p.total, p.read
+	member.setReading(card.work.primary)
 	member.work, member.added, member.categories, member.shelved = nil, 0, nil, false
 	member.requested, member.coverFailed, member.coverPx, member.coverPending = false, false, 0, 0
 	keepCovers([]*manga{card}, []*manga{&member})

@@ -675,3 +675,36 @@ func TestSourceNamesIsolatedAcrossAccountSwitches(t *testing.T) {
 		})
 	}
 }
+
+func TestLibraryReadingPositionWithoutHistory(t *testing.T) {
+	s := shikitest.Start(t)
+	b := library()
+	first := &b.Manga[1].Chapters[2]
+	first.Read, first.LastPageRead = false, 5
+	s.Import(s.Admin(), b)
+	se := login(t, s, &backend.MemoryTokens{}, nil)
+	lib, err := se.Library(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := byTitle(t, lib, "雾港")
+	if !m.EverRead || m.LastRead != nil || m.Unread != 3 {
+		t.Fatalf("Position without reading time: %+v", m)
+	}
+}
+
+func TestLibraryProgressOutsideFirstUnread(t *testing.T) {
+	s := shikitest.Start(t)
+	b := library()
+	chs := b.Manga[1].Chapters
+	chs[2].Read, chs[1].LastPageRead = false, 5
+	s.Import(s.Admin(), b)
+	se := login(t, s, &backend.MemoryTokens{}, nil)
+	lib, err := se.Library(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := byTitle(t, lib, "雾港"); !m.EverRead || m.LastRead != nil || m.Unread != 3 {
+		t.Fatalf("Progress on a later chapter without a reading date: %+v", m)
+	}
+}
