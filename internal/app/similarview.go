@@ -243,6 +243,9 @@ func (a *app) similarSeedChip(p *similarPage, i int, s *similarStep) {
 		chip.Style(style.Background(tk.SurfaceSubtle), style.Hover(style.Background(tk.SurfaceHover)))
 	}
 	chip.Key("seed-"+strconv.Itoa(i)).Style(style.Height(ctrlH), style.Padding(0, 12, 0, 5), style.Gap(8), style.Align(style.Center), style.Radius(10), style.MaxWidth(240))
+	if tk.HighContrast {
+		chip.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
+	}
 	chip.Children(func() {
 		if s.m != nil {
 			a.workMiniCover(s.m, 20, 26)
@@ -301,7 +304,18 @@ func (a *app) similarFixView(p *similarPage, step *similarStep, cancelable bool)
 			input.OnSubmit(search)
 			quietButton(m.SimilarFixFind(), sizeMD).OnClick(search)
 			if cancelable {
-				textButton(m.CommonCancel(), kitButtonOpts{}).OnClick(act(func() { step.fix = nil }))
+				cancel := act(func() { step.fix = nil })
+				input.OnKey(func(e ui.KeyEvent) bool {
+					if e.Mods != 0 || e.Key != ui.KeyEscape {
+						return false
+					}
+					if input.Composing() {
+						return true
+					}
+					cancel()
+					return true
+				})
+				textButton(m.CommonCancel(), kitButtonOpts{}).OnClick(cancel)
 			}
 		})
 		type found struct {

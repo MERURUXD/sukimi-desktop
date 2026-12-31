@@ -860,6 +860,7 @@ func TestSimilarShots(t *testing.T) {
 		s.settle()
 		shot("fix")
 		act(s.a.similarBack)()
+		act(s.a.similarBack)()
 		s.settle()
 		shot("entry-known")
 	}
@@ -1120,5 +1121,195 @@ func TestSimilarCoversFollowTiles(t *testing.T) {
 	}
 	if s.a.similarInfo.covers.byURL["https://covers.invalid/failed"] != nil {
 		t.Error("a failed cover is never asked for again")
+	}
+}
+
+func TestSimilarInlineFormsInterceptBackAndEscape(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	s.conn.browse = func(context.Context, string, string) ([]backend.Manga, error) { return nil, nil }
+	s.open()
+	s.click("灯塔守的信")
+	s.settle()
+
+	// Scroll down slightly so we can verify scroll position is preserved when dismissing inline forms.
+	s.a.similar.list.state().ScrollTo(0, 48)
+	s.settle()
+	wantY := s.a.similar.list.state().Y()
+
+	// 1. Loaded step.fix: Escape (focused and unfocused), KeyBack, platform back shortcut, and Cancel button
+	// all close only step.fix and preserve sectionSimilar, selection, and scroll position.
+	fixTriggers := []struct {
+		name string
+		fire func()
+	}{
+		{"EscapeFocused", func() {
+			s.tt.Focus(zh.SimilarFixSearch())
+			s.settle()
+			s.tt.Key(0, ui.KeyEscape)
+		}},
+		{"EscapeUnfocused", func() {
+			s.tt.Key(0, ui.KeyEscape)
+		}},
+		{"KeyBack", func() { s.tt.Key(0, ui.KeyBack) }},
+		{"BackShortcut", func() { s.tt.Key(backMods, backKey) }},
+		{"CancelButton", func() { s.click(zh.CommonCancel()) }},
+	}
+	for _, tc := range fixTriggers {
+		s.click(zh.SimilarWrongWork())
+		s.settle()
+		if s.a.similar.step().fix == nil {
+			t.Fatalf("%s: step.fix did not open", tc.name)
+		}
+		tc.fire()
+		s.settle()
+		if s.a.section != sectionSimilar || s.a.similar == nil {
+			t.Fatalf("%s: left sectionSimilar (section=%q, similar=%v)", tc.name, s.a.section, s.a.similar != nil)
+		}
+		if s.a.similar.step().fix != nil {
+			t.Fatalf("%s: step.fix stayed open", tc.name)
+		}
+		if got := s.selected(); got != "灯塔守的信" {
+			t.Errorf("%s: selection changed to %q", tc.name, got)
+		}
+		if gotY := s.a.similar.list.state().Y(); gotY != wantY {
+			t.Errorf("%s: scroll Y changed from %v to %v", tc.name, wantY, gotY)
+		}
+	}
+
+	// 2. h.renaming: Cancel button is visible and closes renaming; auto-focused single Escape,
+	// KeyBack, and platform back shortcut all close h.renaming while preserving page and hunt state.
+	s.click(zh.SimilarHunt())
+	s.until("hunt finished", func() bool {
+		h := s.a.similar.hunts[3]
+		return h != nil && h.srcState.loaded && h.count().waiting == 0
+	})
+	s.settle()
+	hunt := s.a.similar.hunts[3]
+
+	renameTriggers := []struct {
+		name string
+		fire func()
+	}{
+		{"CancelButton", func() { s.click(zh.CommonCancel()) }},
+		{"EscapeAutoFocused", func() { s.tt.Key(0, ui.KeyEscape) }},
+		{"KeyBack", func() { s.tt.Key(0, ui.KeyBack) }},
+		{"BackShortcut", func() { s.tt.Key(backMods, backKey) }},
+	}
+	for _, tc := range renameTriggers {
+		s.click(zh.SimilarRename())
+		s.settle()
+		if !hunt.renaming {
+			t.Fatalf("%s: h.renaming did not open", tc.name)
+		}
+		if !s.hasNamed(zh.CommonCancel()) {
+			t.Fatalf("%s: rename form lacks visible cancel button", tc.name)
+		}
+		tc.fire()
+		s.settle()
+		if s.a.section != sectionSimilar || s.a.similar == nil {
+			t.Fatalf("%s: left sectionSimilar (section=%q, similar=%v)", tc.name, s.a.section, s.a.similar != nil)
+		}
+		if hunt.renaming {
+			t.Fatalf("%s: h.renaming stayed open", tc.name)
+		}
+		if s.a.similar.hunts[3] != hunt {
+			t.Errorf("%s: hunt state was lost", tc.name)
+		}
+		if got := s.selected(); got != "灯塔守的信" {
+			t.Errorf("%s: selection changed to %q", tc.name, got)
+		}
+		if gotY := s.a.similar.list.state().Y(); gotY != wantY {
+			t.Errorf("%s: scroll Y changed from %v to %v", tc.name, wantY, gotY)
+		}
+	}
+
+	// 3. After closing inline forms, back pops the trail and then leaves sectionSimilar normally.
+	s.click(zh.SimilarHop())
+	s.until("hopped to second work", func() bool { return len(s.a.similar.trail) == 2 && s.a.similar.step().state.loaded })
+	s.settle()
+	s.tt.Key(0, ui.KeyEscape)
+	s.settle()
+	if s.a.section != sectionSimilar || len(s.a.similar.trail) != 1 {
+		t.Fatalf("back did not pop trail: section=%q trail=%d", s.a.section, len(s.a.similar.trail))
+	}
+	s.tt.Key(0, ui.KeyEscape)
+	s.settle()
+	if s.a.section == sectionSimilar || s.a.similar != nil {
+		t.Fatalf("second back did not leave sectionSimilar: section=%q similar=%v", s.a.section, s.a.similar != nil)
+	}
+
+	// 4. Uncancelable step.fix (!step.state.loaded when AniList has no match) must not trap back navigation.
+	s2 := newSimilarHarness(t, 1280, 800)
+	s2.ani.works = slices.Clone(fakeSimilarWorks)
+	s2.ani.works[0].chinese, s2.ani.works[0].native = "别名", "別名"
+	s2.ani.works[10].chinese, s2.ani.works[10].native = "别名外传", "別名外伝"
+	s2.click(zh.SimilarEntryAria())
+	s2.until("missing work", func() bool { return s2.a.similar != nil && s2.a.similar.step().missing })
+	s2.settle()
+	if s2.a.similar.step().fix == nil || s2.a.similar.step().state.loaded {
+		t.Fatal("expected uncancelable step.fix on missing work")
+	}
+	s2.tt.Key(0, ui.KeyBack)
+	s2.settle()
+	if s2.a.section == sectionSimilar || s2.a.similar != nil {
+		t.Fatalf("KeyBack was blocked by uncancelable step.fix: section=%q similar=%v", s2.a.section, s2.a.similar != nil)
+	}
+}
+
+func TestSimilarSeedChipHighContrastBorder(t *testing.T) {
+	defer setKitPrefsOverride(kitPrefsOverride{})
+
+	s := newSimilarHarness(t, 1280, 800)
+	s.open()
+	s.click("灯塔守的信")
+	s.settle()
+	s.click(zh.SimilarHop())
+	s.until("hopped to second work", func() bool { return len(s.a.similar.trail) == 2 && s.a.similar.step().state.loaded })
+	s.settle()
+
+	historyRect := func() ui.Rect {
+		r, ok := s.tt.Find(zh.SimilarBasisBack("虚构作品 1"))
+		if !ok {
+			t.Fatal("missing clickable history seed chip")
+		}
+		return r
+	}
+	currentRect := func() ui.Rect {
+		r, ok := s.tt.Find("灯塔守的信")
+		if !ok {
+			t.Fatal("missing current seed chip text")
+		}
+		return ui.Rect{X: r.X, Y: r.Y + r.H/2 - ctrlH/2, W: r.W, H: ctrlH}
+	}
+
+	for _, dark := range []bool{false, true} {
+		mode := "light"
+		if dark {
+			mode = "dark"
+		}
+		s.tt.SetDark(dark)
+		s.tt.MoveTo(ui.Point{X: 5, Y: 795})
+
+		// High-contrast mode: both clickable history chip and current chip render a 1px tk.Border.
+		setKitPrefsOverride(kitPrefsOverride{Active: true, HighContrast: true, ReduceMotion: true})
+		touch()
+		s.settle()
+		if gap := topEdgeContrast(s.tt, historyRect()); gap < 4 {
+			t.Errorf("%s high-contrast history seed chip lacks border: topEdgeContrast=%d, want >= 4", mode, gap)
+		}
+		if gap := topEdgeContrast(s.tt, currentRect()); gap < 4 {
+			t.Errorf("%s high-contrast current seed chip lacks border: topEdgeContrast=%d, want >= 4", mode, gap)
+		}
+
+		// Standard (non-high-contrast) mode: seed chips keep borderless rendering.
+		setKitPrefsOverride(kitPrefsOverride{Active: true, HighContrast: false, ReduceMotion: true})
+		touch()
+		s.settle()
+		if gap := topEdgeContrast(s.tt, historyRect()); gap >= 4 {
+			t.Errorf("%s standard history seed chip unexpectedly gained border: topEdgeContrast=%d", mode, gap)
+		}
+		if gap := topEdgeContrast(s.tt, currentRect()); gap >= 4 {
+			t.Errorf("%s standard current seed chip unexpectedly gained border: topEdgeContrast=%d", mode, gap)
+		}
 	}
 }
