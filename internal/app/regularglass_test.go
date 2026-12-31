@@ -65,16 +65,25 @@ func TestRegularGlassResponse(t *testing.T) {
 		}
 	}
 	panel := ui.Rect{X: 20, Y: 20, W: 200, H: 200}
-	back := func() {
-		flatBack(style.RGB(38, 38, 38))()
-		ui.Box().Style(style.Position(style.Absolute), style.Left(262), style.Top(69), style.Width(130), style.Height(102), style.Background(style.RGB(235, 58, 170)))
-	}
 	setForTest(t, &glassEnvReflectNow, false)
-	off := pixelAt(renderGlass(true, back, liquid{role: glassAmbient}, panel), 212, 120)
-	setGlassEnvReflect(true)
-	on := pixelAt(renderGlass(true, back, liquid{role: glassAmbient}, panel), 212, 120)
-	if d := int(on.R) - int(off.R); d < 3 || d > 15 {
-		t.Fatalf("Unexpected ambient light response on the right side of the sidebar: %v -> %v", off, on)
+	for _, dark := range []bool{false, true} {
+		bg := uint8(239)
+		if dark {
+			bg = 38
+		}
+		back := func() {
+			flatBack(style.RGB(bg, bg, bg))()
+			ui.Box().Style(style.Position(style.Absolute), style.Left(262), style.Top(69), style.Width(130), style.Height(102), style.Background(style.RGB(235, 58, 170)))
+		}
+		setGlassEnvReflect(false)
+		off := pixelAt(renderGlass(dark, back, liquid{role: glassAmbient}, panel), 212, 120)
+		setGlassEnvReflect(true)
+		on := pixelAt(renderGlass(dark, back, liquid{role: glassAmbient}, panel), 212, 120)
+		// Measure the pink tint separately from brightness. Red alone clips on the light sidebar.
+		red, green := int(on.R)-int(off.R), int(on.G)-int(off.G)
+		if red < 3 || red > 15 || red-green < 12 || red-green > 19 {
+			t.Errorf("dark=%v: unexpected sidebar reflection: %v -> %v", dark, off, on)
+		}
 	}
 }
 

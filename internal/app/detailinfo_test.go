@@ -337,7 +337,7 @@ func TestDetailOverviewStripWideVsNarrow(t *testing.T) {
 	m := locales.In("zh-Hans")
 
 	seedTimelineForDetail(h.a, d, now)
-	// Add 12 page bookmarks so both wide (cap 6 -> +7) and narrow (cap 9 -> +4) show overflow tile.
+	// Add 12 page bookmarks so that the wide strip shows an overflow tile (cap 6 -> +7), and the narrow one drops tiles to keep one row.
 	d.chapters[0].pageMarks = []int{0, 1, 2, 3, 4, 5}
 	d.chapters[1].pageMarks = []int{0, 1, 2, 3, 4, 5}
 	bumpEpoch()
@@ -350,8 +350,10 @@ func TestDetailOverviewStripWideVsNarrow(t *testing.T) {
 
 	h.tt.Resize(860, 900)
 	h.settle()
-	if !h.tt.HasText(m.DetailBookmarksMore(4)) {
-		t.Errorf("narrow wrapped strip should show %q; visible text: %q", m.DetailBookmarksMore(4), h.tt.Texts())
+	mark, ok := h.tt.Find(m.DetailBookmarksLabel())
+	first, ok2 := h.tt.Find(m.DetailTimelineLabel())
+	if !ok || !ok2 || mark.Y != first.Y {
+		t.Errorf("the narrow strip should stay on one row: bookmarks %v, timeline %v", mark, first)
 	}
 }
 

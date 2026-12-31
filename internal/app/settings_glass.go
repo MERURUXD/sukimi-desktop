@@ -21,7 +21,8 @@ func glassStyleOptions(m locales.Messages) []option {
 func (a *app) glassSettings() {
 	m := locales.In(ui.Current().Locale())
 	settingsSection(m.SettingsGlass(), "", func() {
-		a.settingPickLive("settings-glass-style", m.SettingsGlassStyle(), "",
+		a.lookGlassStage()
+		a.settingPickLive("settings-glass-style", m.SettingsGlassStyle(), lookGlassHint(m),
 			func() [][2]string { return pairs(glassStyleOptions(m)) },
 			live(func() string { return glassStyles[a.cfg.glassStyle()].value }),
 			nil,
