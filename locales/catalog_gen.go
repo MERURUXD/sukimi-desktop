@@ -22979,6 +22979,18 @@ func (msgs Messages) SettingsMissingSources(count int) string {
 	return Catalog.Format(msgs.locale, "settingsMissingSources", map[string]any{"count": count})
 }
 
+// SettingsMissingSourcesList says "缺失来源列表，共 {count, plural, other {# 项}}"
+// in the language the app shows.
+func SettingsMissingSourcesList(count int) string {
+	return Catalog.Say("settingsMissingSourcesList", map[string]any{"count": count})
+}
+
+// SettingsMissingSourcesList says "缺失来源列表，共 {count, plural, other {# 项}}"
+// in the language of msgs.
+func (msgs Messages) SettingsMissingSourcesList(count int) string {
+	return Catalog.Format(msgs.locale, "settingsMissingSourcesList", map[string]any{"count": count})
+}
+
 // SettingsMissingTrackers says "未登录的追踪网站：{names}"
 // in the language the app shows.
 func SettingsMissingTrackers(names string) string {
