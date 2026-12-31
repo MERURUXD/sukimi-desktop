@@ -50,41 +50,110 @@ func (s *smartShelvesState) indexVolumeUnknown() {
 	}
 }
 
-// A work can change its primary before the next shelf snapshot arrives.
-// Keep an unverified download private through that change, including a
-// failed reload. Never promote it to a match or redirect a shelf write.
-func (a *app) smartShelfResultID(shelfID int64, id int) int {
-	primary := a.smartShelfPrimaryID(id)
+func privateShelfPolicy(policy map[string]bool) bool {
+	return policy[backend.ShelfPolicyHideFromHome] || policy[backend.ShelfPolicyBlurCovers]
+}
+
+// The old primary can leave the work altogether. Record the work identity
+// while it is still available, independently of later library projections.
+func (a *app) indexDownloadPrimaries() {
 	s := a.smartShelves
-	pending := s.volumeUnknown[shelfID]
-	device := s.deviceUnavailable(shelfID)
-	if len(pending) == 0 && !device {
-		return primary
-	}
-	membership := s.byID[shelfID].Membership
-	unverified := func(member int) bool {
-		return pending[member] || device && membership.IsUnknown(member)
-	}
-	if unverified(primary) || membership.Contains(primary) {
-		return primary
-	}
-	work := a.statsWorkGroup(id)
-	if work == nil {
-		return primary
-	}
-	for _, member := range work.MangaIDs {
-		if !unverified(member) {
+	s.downloadPrimary = nil
+	for _, r := range s.raw {
+		if !privateShelfPolicy(r.Policy) || !shelves.HasDownloadDependentRule(r.Rules) {
 			continue
 		}
-		// A saved exclusion for the current primary takes precedence.
-		for _, r := range s.raw {
-			if r.ID == shelfID && slices.Contains(r.Excluded, primary) {
-				return primary
+		for _, ids := range [][]int{r.Matched, r.Excluded, r.Unknown} {
+			for _, id := range ids {
+				if work := a.statsWorkGroup(id); work != nil && work.ID != 0 {
+					if s.downloadPrimary == nil {
+						s.downloadPrimary = make(map[int64]int)
+					}
+					s.downloadPrimary[work.ID] = id
+				}
 			}
 		}
-		return member
 	}
-	return primary
+}
+
+// Keep a key even for a download shelf with no overrides. A cover lookup
+// must not search the raw shelves or walk their rule and override lists.
+func (s *smartShelvesState) indexDownloadOverrides() {
+	s.downloadOverrides = nil
+	for _, r := range s.raw {
+		if !shelves.HasDownloadDependentRule(r.Rules) {
+			continue
+		}
+		if s.downloadOverrides == nil {
+			s.downloadOverrides = make(map[int64]map[int]bool)
+		}
+		m := make(map[int]bool, len(r.Included)+len(r.Excluded))
+		for _, id := range r.Included {
+			m[id] = true
+		}
+		for _, id := range r.Excluded {
+			m[id] = false
+		}
+		s.downloadOverrides[r.ID] = m
+	}
+}
+
+// The second result requests temporary cover protection. Home also hides
+// pending members, but not works absent from a failed device evaluation.
+func (a *app) smartShelfDecision(shelfID int64, id int) (shelves.TriState, bool) {
+	s := a.smartShelves
+	if s == nil {
+		return shelves.MatchUnknown, false
+	}
+	view, ok := s.byID[shelfID]
+	if !ok {
+		return shelves.MatchUnknown, false
+	}
+	work := a.statsWorkGroup(id)
+	primary := id
+	if work != nil && work.PrimaryMangaID > 0 {
+		primary = work.PrimaryMangaID
+	}
+	status := view.Membership.Status(primary)
+	overrides, download := s.downloadOverrides[shelfID]
+	if !download {
+		return status, false
+	}
+	if on, ok := overrides[primary]; ok {
+		return triOf(on), false
+	}
+	var old int
+	private := work != nil && privateShelfPolicy(view.Policy)
+	if private {
+		old = s.downloadPrimary[work.ID]
+		if on, ok := overrides[old]; old != 0 && ok {
+			return triOf(on), false
+		}
+	}
+	pending := s.volumeUnknown[shelfID]
+	device := s.deviceUnavailable(shelfID)
+	if s.devicePending[primary] || pending[primary] || device && status == shelves.MatchUnknown {
+		return shelves.MatchUnknown, true
+	}
+	// The shelf can arrive before work relationships. Inspect only this
+	// work's members. A former match can warrant privacy, never membership.
+	checkPrevious := status != shelves.MatchYes && (private || device || len(pending) != 0)
+	if work != nil && (checkPrevious || len(s.devicePending) != 0) {
+		uncertain := func(member int) bool {
+			if member == primary {
+				return false
+			}
+			if s.devicePending[member] {
+				return true
+			}
+			return checkPrevious && (pending[member] || device && view.Membership.IsUnknown(member) ||
+				private && view.Membership.Contains(member))
+		}
+		if old != 0 && uncertain(old) || slices.ContainsFunc(work.MangaIDs, uncertain) {
+			return shelves.MatchUnknown, true
+		}
+	}
+	return status, device
 }
 
 func (a *app) shelfVolumeUncertain() bool {

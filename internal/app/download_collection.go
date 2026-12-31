@@ -207,6 +207,12 @@ func (a *app) refreshDownloadCollection(q *downloads) {
 	through := time.Now().UnixNano()
 	revision := q.revision
 	shelfHold := c.shelfHold
+	// Only a scan started after the shelf read can supersede its report.
+	// A scan already in flight may have sampled the pre-outage files.
+	var shelfRead uint64
+	if s := a.smartShelves; s != nil && s.state == smartShelvesLoading {
+		shelfRead = s.readSeq
+	}
 	checkLocation := a.downloadLocationProbe()
 	a.later(func() func() {
 		if checkLocation != nil {
@@ -299,6 +305,9 @@ func (a *app) refreshDownloadCollection(q *downloads) {
 			if !partial || !c.again {
 				c.observed = nil
 			}
+			if s := a.smartShelves; s != nil && s.state == smartShelvesLoading && s.readSeq == shelfRead && !partial && !q.missing {
+				s.verifiedDuring = shelfRead
+			}
 			a.acceptDownloadCollection(q, rows, partial, known)
 			a.ensureDownloadListings()
 			if st := a.offStore(); st != nil && !q.serverFilesBlocked() {
@@ -347,9 +356,6 @@ func (a *app) acceptDownloadCollection(q *downloads, rows []backend.CompletedDow
 		// Legacy chapter flags cannot verify files on a detached volume.
 		c.partial = true
 		return
-	}
-	if s := a.smartShelves; s != nil && s.state == smartShelvesLoading && !partial && !q.missing {
-		s.verifiedDuring = s.readSeq
 	}
 	next := make(map[int]backend.CompletedDownload, len(rows))
 	counts := map[int]int{}

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -14,6 +15,7 @@ import (
 type shelfDevice struct {
 	server        backend.DeviceSmartShelves
 	store         *offline.Store
+	files         map[int]int // Captured with the IDs sent for a full shelf read.
 	limit         int
 	unavailable   bool
 	checkLocation func() error
@@ -74,7 +76,7 @@ func (a *app) validateSmartShelf(def backend.SmartShelfDefinition) error {
 	return nil
 }
 
-func (d shelfDevice) chapters() ([]int, error) {
+func (d *shelfDevice) chapters(keepOwners bool) ([]int, error) {
 	if d.checkLocation != nil {
 		if err := d.checkLocation(); err != nil {
 			return nil, catalogErrorWithCause{locales.Messages.ShelfDeviceFailed, err}
@@ -86,6 +88,14 @@ func (d shelfDevice) chapters() ([]int, error) {
 	if d.store == nil {
 		return nil, nil
 	}
+	if keepOwners {
+		// Use the very same snapshot for the request and the next diff.
+		d.files = d.store.SavedChapterOwners()
+		if problem := d.problem(len(d.files)); problem != nil {
+			return nil, problem
+		}
+		return slices.Sorted(maps.Keys(d.files)), nil
+	}
 	ids := d.store.SavedChapterIDs()
 	if problem := d.problem(len(ids)); problem != nil {
 		return nil, problem
@@ -94,7 +104,7 @@ func (d shelfDevice) chapters() ([]int, error) {
 }
 
 func (d shelfDevice) preview(ctx context.Context, server backend.SmartShelfPreviews, id int64, match string, rules []backend.SmartShelfRule) (backend.SmartShelfPreview, error) {
-	ids, err := d.chapters()
+	ids, err := d.chapters(false)
 	if err != nil {
 		return backend.SmartShelfPreview{}, err
 	}
@@ -119,7 +129,7 @@ func (d shelfDevice) read(ctx context.Context, server backend.SmartShelves, id i
 
 // The second evaluation can confirm membership using a local copy. Keep
 // the first evaluation's volume evidence separate from that decision.
-func (d shelfDevice) readWithVolume(ctx context.Context, server backend.SmartShelves, id int64) ([]backend.SmartShelfResult, bool, error) {
+func (d *shelfDevice) readWithVolume(ctx context.Context, server backend.SmartShelves, id int64) ([]backend.SmartShelfResult, bool, error) {
 	list, err := server.SmartShelves(ctx)
 	if err != nil {
 		return nil, false, err
@@ -128,7 +138,7 @@ func (d shelfDevice) readWithVolume(ctx context.Context, server backend.SmartShe
 		return list, false, nil
 	}
 	missing := id == 0 && reportedMissingVolume(list)
-	ids, err := d.chapters()
+	ids, err := d.chapters(id == 0)
 	if err != nil || len(ids) == 0 {
 		return list, missing, err
 	}
@@ -143,11 +153,51 @@ func (d shelfDevice) readWithVolume(ctx context.Context, server backend.SmartShe
 }
 
 func (s *smartShelvesState) deviceUnavailable(id int64) bool {
-	return s.deviceErr != nil && s.outdated[id] && shelves.HasDownloadDependentRule(s.byID[id].Rules)
+	return s.deviceErr != nil && s.outdated[id] && s.downloadOverrides[id] != nil
 }
 
 func (a *app) shelfDeviceDownloadsChanged() {
+	s := a.smartShelves
+	if s != nil && len(s.downloadOverrides) != 0 && s.deviceErr == nil {
+		d := a.shelfDevice()
+		if problem := d.problem(d.count()); problem != nil {
+			s.deviceErr = problem
+			a.refreshUnconfirmedDeviceShelves()
+		} else if !s.trackDeviceChanges(d.store) {
+			return
+		}
+	}
+	a.clearDeviceShelfPreview()
 	a.shelfDownloadsChanged(shelfLocalChange)
+}
+
+// Compare chapters rather than counts: two copies of the same title can
+// have different read states. Keep the union across superseding requests.
+func (s *smartShelvesState) trackDeviceChanges(st *offline.Store) bool {
+	var next map[int]int
+	if st != nil {
+		next = st.SavedChapterOwners()
+	}
+	changed := false
+	mark := func(id int) {
+		if s.devicePending == nil {
+			s.devicePending = make(map[int]bool)
+		}
+		s.devicePending[id] = true
+		changed = true
+	}
+	for chapter, owner := range next {
+		if s.deviceFiles[chapter] != owner {
+			mark(owner)
+		}
+	}
+	for chapter, owner := range s.deviceFiles {
+		if next[chapter] != owner {
+			mark(owner)
+		}
+	}
+	s.deviceFiles = next
+	return changed
 }
 
 type shelfDownloadChange uint8
@@ -219,24 +269,23 @@ func (a *app) shelfDeviceStoreChanged() {
 	if s == nil || s.state == smartShelvesUnsupported {
 		return
 	}
+	s.storeRev++
+	a.clearDeviceShelfPreview()
 	device := a.shelfDevice()
-	if !device.unavailable && device.store == nil {
+	if len(s.downloadOverrides) == 0 || !device.unavailable && device.store == nil {
 		return
 	}
-	if needsShelfDevice(s.raw, 0) {
-		if device.unavailable {
-			s.deviceErr = device.problem(0)
-			a.refreshUnconfirmedDeviceShelves()
-		} else {
-			s.deviceStale = true
-			s.stale = true
-			a.loadSmartShelves()
-			return
-		}
+	if device.unavailable {
+		s.deviceErr = device.problem(0)
+		a.refreshUnconfirmedDeviceShelves()
+		return
 	}
-	if s.state != smartShelvesLoading && a.shelfEditor != nil && a.shelfEditor.open {
-		s.readSeq++ // Refresh a draft even if no saved shelf uses downloads.
+	// A store may also be replaced directly, without a detach callback.
+	if s.deviceErr == nil {
+		s.trackDeviceChanges(device.store)
 	}
+	s.deviceStale, s.stale = true, true
+	a.loadSmartShelves()
 }
 
 // The library and shelf reads race. Reconcile a late library locally without

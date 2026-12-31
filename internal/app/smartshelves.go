@@ -45,20 +45,25 @@ type smartShelvesState struct {
 	again  bool  // Reload once the active mutation finishes.
 	err    error // Latest load error.
 
-	supportKnown  bool
-	supported     bool
-	previews      bool // The server can evaluate conditions before they are saved.
-	deviceLimit   int
-	deviceErr     error
-	deviceBooks   []int                  // Current library cards while the device evaluation is unavailable.
-	deviceStale   bool                   // The cached evaluation predates a local download change.
-	serverStale   bool                   // A server download changed since the last successful evaluation.
-	legacyVolume  map[int64][]int        // Only older servers omit the reason for an unknown membership.
-	volumeUnknown map[int64]map[int]bool // Unverified downloads intersected with the current unknown works.
+	supportKnown      bool
+	supported         bool
+	previews          bool // The server can evaluate conditions before they are saved.
+	deviceLimit       int
+	deviceErr         error
+	deviceBooks       []int                  // Current library cards while the device evaluation is unavailable.
+	deviceFiles       map[int]int            // Chapter to manga, including the owner of a subsequently deleted file.
+	devicePending     map[int]bool           // Manga whose local chapters changed since the last evaluation.
+	downloadPrimary   map[int64]int          // Work to primary at the time of the download evaluation.
+	downloadOverrides map[int64]map[int]bool // Saved overrides, indexed only for download shelves.
+	deviceStale       bool                   // The cached evaluation predates a local download change.
+	serverStale       bool                   // A server download changed since the last successful evaluation.
+	legacyVolume      map[int64][]int        // Only older servers omit the reason for an unknown membership.
+	volumeUnknown     map[int64]map[int]bool // Unverified downloads intersected with the current unknown works.
 
 	// readSeq discards out-of-order reads. A write moves it too, as it makes reads in flight outdated.
 	readSeq        uint64
-	verifiedDuring uint64 // Latest shelf read overlapped by a successful, complete inventory.
+	verifiedDuring uint64 // Shelf read during which a full inventory started and finished.
+	storeRev       uint64 // A store swap invalidates device drafts independently of saved shelf reads.
 
 	// workDuration resolves a primary manga ID to an estimated remaining reading
 	// duration. Defaults to unknown until reading-speed estimation (#374) is wired.
@@ -112,6 +117,7 @@ func (a *app) setSmartShelfDurationFunc(fn shelves.WorkDurationFunc) {
 
 func (s *smartShelvesState) setViews(views []shelves.ShelfView, byID map[int64]shelves.ShelfView) {
 	s.views, s.byID = views, byID
+	s.indexDownloadOverrides()
 	s.indexVolumeUnknown()
 	s.rev++
 }
@@ -246,6 +252,11 @@ func (a *app) loadSmartShelves() {
 			}
 			shelves.SortResults(copied)
 			s.raw = copied
+			s.deviceFiles = device.files
+			if err == nil {
+				s.devicePending = nil
+			}
+			a.indexDownloadPrimaries()
 			a.updateDeviceBooks()
 			s.err = nil
 			s.stale = false
@@ -280,6 +291,7 @@ func (a *app) markSmartShelvesUnsupported(s *smartShelvesState) {
 	s.supported = false
 	s.previews, s.deviceLimit, s.deviceErr = false, 0, nil
 	s.deviceBooks = nil
+	s.deviceFiles, s.devicePending, s.downloadPrimary = nil, nil, nil
 	s.deviceStale = false
 	s.serverStale, s.legacyVolume = false, nil
 	s.state = smartShelvesUnsupported
@@ -568,15 +580,8 @@ func (a *app) smartShelfMembership(shelfID int64) (shelves.Membership, bool) {
 // mangaSmartShelfStatus resolves mangaID through its work card primary ID and
 // returns its tri-state membership in shelfID.
 func (a *app) mangaSmartShelfStatus(shelfID int64, mangaID int) shelves.TriState {
-	// Called for every work in the library, so do not clone the membership.
-	if a.smartShelves == nil {
-		return shelves.MatchUnknown
-	}
-	v, ok := a.smartShelves.byID[shelfID]
-	if !ok {
-		return shelves.MatchUnknown
-	}
-	return v.Membership.Status(a.smartShelfResultID(shelfID, mangaID))
+	status, _ := a.smartShelfDecision(shelfID, mangaID)
+	return status
 }
 
 // autoDownloadSafeShelves returns smart shelves eligible for

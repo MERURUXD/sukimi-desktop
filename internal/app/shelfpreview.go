@@ -82,6 +82,16 @@ func (p *shelfPreview) clear() {
 	p.undecided, p.deviceFailed, p.unverifiedDownloads = nil, false, false
 }
 
+// Device changes retire both in-flight requests and displayed results.
+// A preview of an ordinary rule may keep its answer across a store swap.
+func (a *app) clearDeviceShelfPreview() {
+	if e := a.shelfEditor; e != nil && e.open {
+		if _, rules := e.previewed(); shelves.HasDownloadDependentRule(rules) {
+			e.preview.clear()
+		}
+	}
+}
+
 // previewed returns the conditions to ask about: those that are filled in.
 func (e *shelfEditor) previewed() (rows []*shelfRuleRow, rules []backend.SmartShelfRule) {
 	for _, r := range e.rules {
@@ -99,14 +109,14 @@ func (a *app) shelfPreviewKey(e *shelfEditor) string {
 	for i, r := range rows {
 		ids[i] = r.id
 	}
-	var rev, read uint64
+	var rev, read, store uint64
 	if a.smartShelves != nil {
 		rev = a.smartShelves.rev
 		if shelves.HasDownloadDependentRule(rules) {
-			read = a.smartShelves.readSeq
+			read, store = a.smartShelves.readSeq, a.smartShelves.storeRev
 		}
 	}
-	return fmt.Sprintf("%d %d %d %s %v %#v", rev, read, e.id, e.match, ids, rules)
+	return fmt.Sprintf("%d %d %d %d %s %v %#v", rev, read, store, e.id, e.match, ids, rules)
 }
 
 // askShelfPreview asks for a preview of the conditions once they rest.
