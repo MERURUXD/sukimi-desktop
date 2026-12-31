@@ -762,6 +762,9 @@ func TestDetailBackdropRestsWhileScrolling(t *testing.T) {
 	h, d, _ := openStrip(t)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
 	h.tt.Resize(1000, 700)
+	// Advancing the animation clock does not await the cover worker.
+	seedDetailBackdropCover(d)
+	bumpEpoch()
 	h.settle()
 	at := ui.Point{X: 700, Y: 600}
 	h.tt.MoveTo(at)
