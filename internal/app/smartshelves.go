@@ -50,6 +50,7 @@ type smartShelvesState struct {
 	previews      bool // The server can evaluate conditions before they are saved.
 	deviceLimit   int
 	deviceErr     error
+	deviceBooks   []int                  // Current library cards while the device evaluation is unavailable.
 	deviceStale   bool                   // The cached evaluation predates a local download change.
 	serverStale   bool                   // A server download changed since the last successful evaluation.
 	legacyVolume  map[int64][]int        // Only older servers omit the reason for an unknown membership.
@@ -79,7 +80,7 @@ func (s *smartShelvesState) rebuildViews() {
 	if fn == nil {
 		fn = shelves.UnknownWorkDuration
 	}
-	s.setViews(shelves.BuildViews(s.raw, fn))
+	s.setViews(shelves.BuildViews(s.viewResults(), fn))
 	if len(s.raw) == 0 {
 		s.state = smartShelvesEmpty
 	} else {
@@ -98,7 +99,7 @@ func (a *app) setSmartShelfDurationFunc(fn shelves.WorkDurationFunc) {
 	s.workDuration = fn
 	if s.state == smartShelvesReady || s.state == smartShelvesEmpty || len(s.raw) > 0 {
 		prev := s.state
-		s.setViews(shelves.BuildViews(s.raw, s.workDuration))
+		s.setViews(shelves.BuildViews(s.viewResults(), s.workDuration))
 		if prev == smartShelvesReady || prev == smartShelvesEmpty {
 			if len(s.raw) == 0 {
 				s.state = smartShelvesEmpty
@@ -200,7 +201,7 @@ func (a *app) loadSmartShelves() {
 		if checkSupport && device.server != nil {
 			device.limit, _ = device.server.SmartShelfDeviceLimit(ctx)
 		}
-		got, err := device.read(ctx, server, 0)
+		got, missingVolume, err := device.readWithVolume(ctx, server, 0)
 		var legacyVolume map[int64][]int
 		if err == nil && checkLegacyVolume && device.limit > 0 {
 			if !previews {
@@ -245,7 +246,7 @@ func (a *app) loadSmartShelves() {
 			}
 			shelves.SortResults(copied)
 			s.raw = copied
-			a.updateUnconfirmedDeviceShelves()
+			a.updateDeviceBooks()
 			s.err = nil
 			s.stale = false
 			s.rebuildViews()
@@ -253,10 +254,14 @@ func (a *app) loadSmartShelves() {
 			a.shelfStoreReloaded(shelfStoreSmart, "")
 			a.remindersChanged()
 			a.showMadeShelf()
-			if s.verifiedDuring == readSeq && a.shelfReportedMissingVolume() {
-				// Even identical files may have returned while a shelf was
-				// evaluating a detached volume. Keep protection until re-read.
-				a.shelfDownloadsChanged(shelfVolumeRestored)
+			if missingVolume {
+				if s.verifiedDuring == readSeq {
+					// A late report cannot undo newer file verification. Recheck
+					// membership while keeping the affected works private.
+					a.shelfDownloadsChanged(shelfVolumeRestored)
+				} else {
+					a.holdShelfDownloads(readSeq)
+				}
 			} else if checkLegacyVolume && !a.shelfVolumeUncertain() {
 				a.shelfVolumeKnown() // First queue poll finished during this read.
 			}
@@ -274,6 +279,7 @@ func (a *app) markSmartShelvesUnsupported(s *smartShelvesState) {
 	s.supportKnown = true
 	s.supported = false
 	s.previews, s.deviceLimit, s.deviceErr = false, 0, nil
+	s.deviceBooks = nil
 	s.deviceStale = false
 	s.serverStale, s.legacyVolume = false, nil
 	s.state = smartShelvesUnsupported

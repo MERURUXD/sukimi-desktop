@@ -92,16 +92,39 @@ func (a *app) shelfVolumeUncertain() bool {
 	return q == nil || !q.loaded || q.serverFilesBlocked()
 }
 
-// A successful full inventory can be the first recovery signal when no
-// queue poll observed the outage. Only an explicit volume report counts.
+// Only a fresh, explicit server report can block cached files. A missing
+// device or a client rule may independently change the final membership.
+func reportedMissingVolume(list []backend.SmartShelfResult) bool {
+	return slices.ContainsFunc(list, func(r backend.SmartShelfResult) bool {
+		if len(r.UnverifiedDownloads) == 0 || !shelves.HasDownloadDependentRule(r.Rules) {
+			return false
+		}
+		unknown := idSet(r.Unknown)
+		return slices.ContainsFunc(r.UnverifiedDownloads, func(id int) bool {
+			_, ok := unknown[id]
+			return ok
+		})
+	})
+}
+
+// Apply the report once, when the shelf read settles. Rebuilding views
+// from the same snapshot must never reinstate a hold after recovery.
+func (a *app) holdShelfDownloads(readSeq uint64) {
+	if a.downloads == nil {
+		a.downloads = &downloads{}
+	}
+	c := &a.downloads.collection
+	if c.shelfHold == 0 {
+		a.libraryRev++
+	}
+	c.shelfHold = readSeq
+}
+
+// The queue can be replaced after the first shelf read. Do not consume
+// the same report again while its recovery read is pending or failed.
 func (a *app) shelfReportedMissingVolume() bool {
 	s := a.smartShelves
-	if s == nil || s.serverStale || len(s.volumeUnknown) == 0 {
-		return false
-	}
-	return slices.ContainsFunc(s.raw, func(r backend.SmartShelfResult) bool {
-		return len(r.UnverifiedDownloads) != 0 && len(s.volumeUnknown[r.ID]) != 0
-	})
+	return s != nil && !s.serverStale && len(s.volumeUnknown) > 0 && reportedMissingVolume(s.raw)
 }
 
 // A legacy evaluation may predate the first healthy queue. Re-read it once

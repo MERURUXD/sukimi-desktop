@@ -113,25 +113,33 @@ func needsShelfDevice(list []backend.SmartShelfResult, id int64) bool {
 // Only send chapter IDs when the requested shelf (zero for all) uses them.
 // A device-only failure leaves the other shelves usable.
 func (d shelfDevice) read(ctx context.Context, server backend.SmartShelves, id int64) ([]backend.SmartShelfResult, error) {
+	list, _, err := d.readWithVolume(ctx, server, id)
+	return list, err
+}
+
+// The second evaluation can confirm membership using a local copy. Keep
+// the first evaluation's volume evidence separate from that decision.
+func (d shelfDevice) readWithVolume(ctx context.Context, server backend.SmartShelves, id int64) ([]backend.SmartShelfResult, bool, error) {
 	list, err := server.SmartShelves(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if !needsShelfDevice(list, id) {
-		return list, nil
+		return list, false, nil
 	}
+	missing := id == 0 && reportedMissingVolume(list)
 	ids, err := d.chapters()
 	if err != nil || len(ids) == 0 {
-		return list, err
+		return list, missing, err
 	}
 	got, err := d.server.SmartShelvesForDevice(ctx, ids)
 	if err != nil {
 		if ctx.Err() != nil || errors.Is(err, backend.ErrNoToken) {
-			return nil, err
+			return nil, false, err
 		}
-		return list, catalogErrorWithCause{locales.Messages.ShelfDeviceFailed, err}
+		return list, missing, catalogErrorWithCause{locales.Messages.ShelfDeviceFailed, err}
 	}
-	return got, nil
+	return got, missing || id == 0 && reportedMissingVolume(got), nil
 }
 
 func (s *smartShelvesState) deviceUnavailable(id int64) bool {
@@ -234,50 +242,56 @@ func (a *app) shelfDeviceStoreChanged() {
 // The library and shelf reads race. Reconcile a late library locally without
 // restarting a failed request or changing the state of a newer read.
 func (a *app) refreshUnconfirmedDeviceShelves() {
-	if a.updateUnconfirmedDeviceShelves() {
-		s := a.smartShelves
-		s.setViews(shelves.BuildViews(s.raw, s.workDuration))
+	if s := a.smartShelves; s != nil && s.deviceErr != nil {
+		a.updateDeviceBooks()
+		s.setViews(shelves.BuildViews(s.viewResults(), s.workDuration))
 	}
 }
 
-func (a *app) updateUnconfirmedDeviceShelves() bool {
+func (a *app) updateDeviceBooks() {
 	s := a.smartShelves
-	if s == nil || s.deviceErr == nil {
-		return false
+	s.deviceBooks = nil
+	if s.deviceErr != nil {
+		for _, m := range a.libraryShelfManga() {
+			s.deviceBooks = append(s.deviceBooks, m.id)
+		}
 	}
-	books := a.libraryShelfManga()
-	changed := false
-	for i, r := range s.raw {
+}
+
+// Keep the server snapshot intact. Recent Reads may already know a work
+// absent from the local library, and the next library can drop other cards.
+func (s *smartShelvesState) viewResults() []backend.SmartShelfResult {
+	if s.deviceErr == nil {
+		return s.raw
+	}
+	results := slices.Clone(s.raw)
+	for i, r := range results {
 		if !shelves.HasDownloadDependentRule(r.Rules) {
 			continue
 		}
-		unknown := unconfirmedDeviceWorks(r, books)
-		if !s.outdated[r.ID] || !slices.Equal(r.Unknown, unknown) || !slices.Equal(r.Matched, r.Included) {
-			if !changed && s.saving {
-				// An in-flight override may still be reading the old slice.
-				s.raw = slices.Clone(s.raw)
-			}
-			s.outdate(r.ID)
-			s.raw[i].Matched, s.raw[i].Unknown = slices.Clone(r.Included), unknown
-			changed = true
-		}
+		s.outdate(r.ID)
+		results[i].Matched = r.Included
+		results[i].Unknown = unconfirmedDeviceWorks(r, s.deviceBooks)
 	}
-	return changed
+	return results
 }
 
 // Server-only results can be wrong in either direction, including for zero
 // downloads. Only explicit overrides are independent of missing device facts.
-func unconfirmedDeviceWorks(r backend.SmartShelfResult, books []*manga) []int {
-	overridden := make(map[int]bool, len(r.Included)+len(r.Excluded))
+func unconfirmedDeviceWorks(r backend.SmartShelfResult, books []int) []int {
+	seen := make(map[int]bool, len(books))
 	for _, list := range [][]int{r.Included, r.Excluded} {
 		for _, id := range list {
-			overridden[id] = true
+			seen[id] = true
 		}
 	}
 	var unknown []int
-	for _, m := range books {
-		if !overridden[m.id] {
-			unknown = append(unknown, m.id)
+	for _, list := range [][]int{books, r.Matched, r.Unknown} {
+		for _, id := range list {
+			if !seen[id] {
+				seen[id] = true
+				unknown = append(unknown, id)
+			}
 		}
 	}
 	return unknown

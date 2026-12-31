@@ -24,15 +24,20 @@ type downloadCollection struct {
 	unavailable             map[int]int          // Chapter to manga; the server still holds a record but cannot open its file.
 	counts                  map[int]int
 	loading, again, partial bool
-	checkVolume             bool // Queue recovery cannot establish which files survived.
+	checkVolume             bool   // Queue recovery cannot establish which files survived.
+	shelfHold               uint64 // Shelf read that requires a newer full inventory, even after a local match.
 	err                     catalogError
 	checked                 time.Time
 	version                 int
 }
 
+func (c *downloadCollection) awaitingVolume() bool { return c.checkVolume || c.shelfHold != 0 }
+
 // A different administrator can clear the hold. A fresh inventory is
 // the only proof that any particular file survived, even after a recheck.
-func (q *downloads) serverFilesBlocked() bool { return q.missing || q.collection.checkVolume }
+func (q *downloads) serverFilesBlocked() bool {
+	return q.missing || q.collection.awaitingVolume()
+}
 
 // Old servers can confirm files on books we already know about. Never infer
 // the absence of a file on an unrelated book from this limited result.
@@ -186,6 +191,7 @@ func (a *app) refreshDownloadCollection(q *downloads) {
 	groups := a.downloadGroups()
 	through := time.Now().UnixNano()
 	revision := q.revision
+	shelfHold := c.shelfHold
 	checkLocation := a.downloadLocationProbe()
 	a.later(func() func() {
 		if checkLocation != nil {
@@ -239,7 +245,9 @@ func (a *app) refreshDownloadCollection(q *downloads) {
 				return
 			}
 			c.loading = false
-			if revision != q.revision || q.command != nil {
+			// A scan started before the shelf detected a missing volume
+			// cannot certify recovery. Replace it once under the new hold.
+			if revision != q.revision || q.command != nil || err == nil && c.shelfHold != 0 && shelfHold != c.shelfHold {
 				a.refreshDownloadCollection(q)
 				return
 			}
@@ -270,7 +278,7 @@ func (a *app) refreshDownloadCollection(q *downloads) {
 			c.observed = nil
 			a.acceptDownloadCollection(q, rows, partial, known)
 			a.ensureDownloadListings()
-			if st := a.offStore(); st != nil && !q.missing {
+			if st := a.offStore(); st != nil && !q.serverFilesBlocked() {
 				files := c.byChapter
 				queued := map[int]string{}
 				for _, d := range q.queue {
@@ -312,6 +320,11 @@ func (a *app) refreshDownloadCollection(q *downloads) {
 // details requests cannot restore stale flags. Never mix in device-only files.
 func (a *app) acceptDownloadCollection(q *downloads, rows []backend.CompletedDownload, partial bool, known []downloadLookup) {
 	c := &q.collection
+	if partial && c.shelfHold != 0 {
+		// Legacy chapter flags cannot verify files on a detached volume.
+		c.partial = true
+		return
+	}
 	if s := a.smartShelves; s != nil && s.state == smartShelvesLoading && !partial && !q.missing {
 		s.verifiedDuring = s.readSeq
 	}
@@ -364,9 +377,9 @@ func (a *app) acceptDownloadCollection(q *downloads, rows []backend.CompletedDow
 			missing[m.id] = counts[m.id]
 		}
 	}
-	recovered := !q.missing && (c.checkVolume || !partial && a.shelfReportedMissingVolume())
+	recovered := !q.missing && (c.awaitingVolume() || !partial && a.shelfReportedMissingVolume())
 	if recovered {
-		c.checkVolume = false
+		c.checkVolume, c.shelfHold = false, 0
 		a.libraryRev++ // The verified files may be identical to the last inventory.
 	}
 	c.err, c.partial = nil, partial

@@ -101,6 +101,45 @@ func TestSmartShelfDeviceFailureLibraryOrder(t *testing.T) {
 	}
 }
 
+func TestSmartShelfDeviceFailureBeforeLibraryCatchesUp(t *testing.T) {
+	a, callbacks, server := reconnectShelfApp(t)
+	a.cfg.NSFWHide, a.cfg.NSFWBlur = "off", "off"
+	a.acceptLibrarySnapshot([]*manga{{id: 1}, {id: 3}}, nil, nil, 0, 0)
+	server.deviceErr = backend.ErrServerBusy
+	server.loadFn = func(context.Context, int) ([]backend.SmartShelfResult, error) {
+		list := reconnectShelfResults()
+		list[0].Matched = []int{1, 2}
+		list[0].Unknown = []int{4}
+		return list, nil
+	}
+	a.loadSmartShelves()
+	callbacks.drainAll(t, a)
+	check := func() {
+		t.Helper()
+		for _, id := range []int{2, 4} {
+			// Recent Reads can already refer to these works before Library returns.
+			m := a.mangaRef(id, "潮汐书店", "")
+			if a.mangaSmartShelfStatus(7, id) != shelves.MatchUnknown || !a.homeHidden(m) {
+				t.Fatalf("device evaluation failed but Home exposed work %d", id)
+			}
+		}
+		if a.mangaSmartShelfStatus(7, 1) != shelves.MatchYes || a.mangaSmartShelfStatus(7, 3) != shelves.MatchNo ||
+			a.homeHidden(a.mangaByID(3)) || a.mangaSmartShelfStatus(8, 2) != shelves.MatchYes {
+			t.Fatal("a manual override or an independent shelf changed")
+		}
+	}
+	check()
+	a.acceptLibrarySnapshot([]*manga{{id: 1}, {id: 2}, {id: 3}}, nil, nil, 0, 0)
+	check()
+	server.deviceErr = nil
+	a.loadSmartShelves()
+	callbacks.drainAll(t, a)
+	if server.loadCalls != 2 || a.mangaSmartShelfStatus(7, 2) != shelves.MatchYes ||
+		a.mangaSmartShelfStatus(7, 4) != shelves.MatchNo || a.homeHidden(a.mangaRef(4, "潮汐书店", "")) {
+		t.Fatal("a confirmed evaluation did not replace the pending works")
+	}
+}
+
 func TestSmartShelfDeviceReopen(t *testing.T) {
 	a, q, server := reconnectShelfApp(t)
 	a.setOfflineState(nil)

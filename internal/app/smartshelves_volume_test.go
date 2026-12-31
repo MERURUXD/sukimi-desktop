@@ -424,6 +424,148 @@ func TestSmartShelfVolumePrimaryChange(t *testing.T) {
 	}
 }
 
+func TestSmartShelfVolumeBlocksCachedDownloads(t *testing.T) {
+	for _, first := range []bool{true, false} {
+		a, callbacks, server := volumeShelfApp(t)
+		q := a.downloads
+		a.shelf.filter.dl = triOnly
+		check := func(serverOK, local bool) {
+			t.Helper()
+			a.rebuildDownloadBooks(q)
+			book := q.books.byID[2]
+			if a.serverFileAvailable(21) != serverOK || (book != nil) != (serverOK || local) ||
+				slices.Contains(mangaIDs(a.shelfVisible()), 2) != (serverOK || local) {
+				t.Fatalf("first=%v: expected server=%v device=%v, got book %+v, available=%v", first, serverOK, local, book, a.serverFileAvailable(21))
+			}
+			if book != nil {
+				e := book.chapters[0].preferred()
+				if e.Chapter != 21 || e.server != serverOK || e.device != local {
+					t.Fatalf("wrong locations for chapter 21: %+v", e)
+				}
+			}
+		}
+		server.loadFn = func(context.Context, int) ([]backend.SmartShelfResult, error) {
+			list := reconnectShelfResults()
+			r := &list[0]
+			if server.filesErr != nil {
+				r.Unknown, r.UnverifiedDownloads = []int{2}, []int{2}
+			} else {
+				r.Matched, r.UnverifiedDownloads = []int{1, 2}, []int{}
+			}
+			return list, nil
+		}
+		if first {
+			// A library summary can precede both the first inventory and queue.
+			q = &downloads{polling: true}
+			a.downloads = q
+		} else {
+			q.loaded = true
+			a.loadSmartShelves()
+			callbacks.drainAll(t, a)
+			check(true, false)
+		}
+		server.filesErr = backend.ErrServerBusy
+		a.loadSmartShelves()
+		callbacks.drainAll(t, a)
+		check(false, false)
+		a.applyDownloads(q, backend.DownloadQueue{})
+		a.refreshDownloadCollection(q)
+		callbacks.drainAll(t, a)
+		check(false, false)
+		reads := server.loadCalls
+		a.acceptDownloadCollection(q, server.files, true, []downloadLookup{{downloadBook: downloadBook{id: 2}}})
+		callbacks.drainAll(t, a)
+		check(false, false)
+		if server.loadCalls != reads {
+			t.Fatal("a partial inventory triggered a recovery read")
+		}
+		saveOfflineChapter(t, a.offStore(), 2, "潮汐书店", 21)
+		a.deviceDownloadsChanged(a.offStore())
+		callbacks.drainAll(t, a)
+		check(false, true)
+		// The device can settle membership without proving server access.
+		a.acceptDownloadCollection(q, server.files, true, []downloadLookup{{downloadBook: downloadBook{id: 2}}})
+		callbacks.drainAll(t, a)
+		check(false, true)
+		server.filesErr = nil
+		a.refreshDownloadCollection(q)
+		callbacks.drainAll(t, a)
+		check(true, true)
+		reads = server.loadCalls
+		a.refreshDownloadCollection(q)
+		callbacks.drainAll(t, a)
+		if server.loadCalls != reads {
+			t.Fatal("the same volume report triggered another shelf read")
+		}
+	}
+}
+
+func TestSmartShelfDeviceMatchDoesNotVerifyServerFile(t *testing.T) {
+	a, callbacks, server := volumeShelfApp(t)
+	saveOfflineChapter(t, a.offStore(), 2, "潮汐书店", 21)
+	a.deviceDownloadsChanged(a.offStore())
+	server.loadFn = func(context.Context, int) ([]backend.SmartShelfResult, error) {
+		list := reconnectShelfResults()
+		list[0].Unknown, list[0].UnverifiedDownloads = []int{2}, []int{2}
+		return list, nil
+	}
+	a.loadSmartShelves()
+	callbacks.drainAll(t, a)
+	q := a.downloads
+	a.rebuildDownloadBooks(q)
+	book := q.books.byID[2]
+	if a.mangaSmartShelfStatus(7, 2) != shelves.MatchYes || a.shelfDownloadProblem(shelfKey{shelfSmart, 7}) != nil ||
+		book == nil || len(book.chapters) != 1 || !book.chapters[0].preferred().device || book.chapters[0].preferred().server {
+		t.Fatal("a local match must remain readable without confirming the unavailable server copy")
+	}
+}
+
+type delayedVolumeInventory struct {
+	*volumeShelfServer
+	started, release chan struct{}
+	calls            int
+}
+
+func (s *delayedVolumeInventory) CompletedDownloads(ctx context.Context) ([]backend.CompletedDownload, error) {
+	s.calls++
+	if s.calls == 1 {
+		close(s.started)
+		select {
+		case <-s.release:
+			return s.files, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return nil, backend.ErrServerBusy
+}
+
+func TestSmartShelfVolumeOlderInventoryCannotRestoreFiles(t *testing.T) {
+	a, callbacks, server := volumeShelfApp(t)
+	c := &delayedVolumeInventory{volumeShelfServer: server, started: make(chan struct{}), release: make(chan struct{})}
+	a.conn = c
+	server.loadFn = func(context.Context, int) ([]backend.SmartShelfResult, error) {
+		list := reconnectShelfResults()
+		list[0].Unknown, list[0].UnverifiedDownloads = []int{2}, []int{2}
+		return list, nil
+	}
+	a.refreshDownloadCollection(a.downloads)
+	select {
+	case <-c.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("inventory did not start")
+	}
+	a.loadSmartShelves()
+	for len(a.smartShelves.raw) == 0 {
+		callbacks.drainOne(t)
+	}
+	close(c.release)
+	callbacks.drainAll(t, a)
+	if a.serverFileAvailable(21) || !a.homeHidden(a.mangaByID(2)) || c.calls != 2 || server.loadCalls != 1 {
+		t.Fatalf("pre-outage inventory was trusted or retried repeatedly: inventories=%d shelves=%d", c.calls, server.loadCalls)
+	}
+}
+
 func TestSmartShelfVolumeLateReport(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
@@ -469,7 +611,16 @@ func TestSmartShelfVolumeLateReport(t *testing.T) {
 			a.refreshDownloadCollection(q)
 			callbacks.drainOne(t)
 			close(release)
+			for len(a.smartShelves.raw) == 0 {
+				callbacks.drainOne(t)
+			}
+			if a.serverFileAvailable(21) != (tc.err == nil) {
+				t.Fatal("a late report overruled a newer inventory or a failed read verified the file")
+			}
 			callbacks.drainAll(t, a)
+			if a.serverFileAvailable(21) == tc.stillMissing {
+				t.Fatal("the latest shelf evaluation was not reflected in file availability")
+			}
 			if server.loadCalls != tc.calls || a.homeHidden(a.mangaByID(2)) != tc.stillMissing || (a.shelfDownloadProblem(shelfKey{shelfSmart, 7}) != nil) != tc.stillMissing {
 				t.Fatalf("got %d reads, hidden=%v; want %d reads, hidden=%v", server.loadCalls, a.homeHidden(a.mangaByID(2)), tc.calls, tc.stillMissing)
 			}
