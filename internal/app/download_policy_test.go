@@ -1460,15 +1460,33 @@ func TestReadAheadResumesAfterReturningFromLookBack(t *testing.T) {
 	origin := rewind.Spot{Manga: 1, Chapter: 11}
 	r.rewind = &rewind.Entry{Origin: origin}
 	r.returning = &origin
-	r.path = append(r.path, step{d: r.d, id: 11})
+	originStep := step{d: r.d, id: 11}
+	r.path = append(r.path, originStep)
 	r.pages = append(r.pages, page{step: 1, num: 0, total: 2})
 	r.index = 2
 
+	// Manually entering a preloaded copy of the original chapter before
+	// joinReplace lands must not consume r.returning or resume read-ahead.
 	e.a.trackProgress(false)
-	if r.rewind != nil {
-		t.Fatal("returning to the original chapter should end the look-back")
+	if r.rewind == nil || r.returning == nil {
+		t.Fatalf("manual entry before joinReplace should keep look-back active: rewind=%+v returning=%+v", r.rewind, r.returning)
 	}
 	ra := &e.a.dlPolicy.readAhead
+	if ra.armed || ra.status != raSuppressed {
+		t.Fatalf("expected read-ahead to stay suppressed before joinReplace lands, got %+v", ra)
+	}
+
+	// Applying joinReplace via returnPage marks the return landed and ends the look-back.
+	r.path = []step{originStep}
+	r.pages = []page{{step: 0, num: 0, total: 2}, {step: 0, num: 1, total: 2}}
+	r.index = 0
+	if p := r.returnPage(originStep); p >= 0 && p < len(r.pages) {
+		r.index = p
+	}
+	e.a.trackProgress(true)
+	if r.rewind != nil || r.returning != nil || r.returnLanded {
+		t.Fatalf("returning to the original chapter should end the look-back: rewind=%+v returning=%+v landed=%v", r.rewind, r.returning, r.returnLanded)
+	}
 	if !ra.armed || ra.status != raScheduled {
 		t.Fatalf("expected read-ahead scheduled after returning, got %+v", ra)
 	}

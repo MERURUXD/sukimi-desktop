@@ -1920,6 +1920,36 @@ func TestLookBackReturnManualEntryDuringInFlightReturn(t *testing.T) {
 		})
 	})
 
+	t.Run("manualTurnThenFetchFailureRetryCrossLandsOnOrigin", func(t *testing.T) {
+		h, release := setupPreloadedReturn(t)
+
+		h.pageDown(1)
+		h.until("manually entered chapter 5 page 1", func() bool {
+			return h.chapterNow() == "第 5 话" && h.tt.HasText("1 / 5")
+		})
+		h.settle()
+
+		h.fake.SetFailOperation("ChapterPages", true)
+		release()
+		h.until("failed return settled", func() bool {
+			return len(h.a.reader.fetching) == 0 && h.a.reader.cross.kind == crossFailed
+		})
+		h.settle()
+
+		// Retrying via retryCross restores r.returning with returnLanded=false and lands on the saved origin page.
+		h.fake.SetFailOperation("ChapterPages", false)
+		act(h.a.retryCross)()
+		h.until("retry return landed on origin page", func() bool {
+			return len(h.a.reader.fetching) == 0 && h.chapterNow() == "第 5 话" &&
+				h.a.reader.pages[h.a.reader.index].num == 3 &&
+				h.a.reader.rewind == nil && h.a.reader.returning == nil && !h.a.reader.returnLanded &&
+				h.a.reader.resume.kind == resumeReturned
+		})
+		if _, ok := h.a.rewindStore().Get(h.a.rewindKey(), 2); ok {
+			t.Fatal("after retryCross return landed: look-back still persisted in rewindStore")
+		}
+	})
+
 	t.Run("shortenedOriginChapterStillLandsRewind", func(t *testing.T) {
 		h := rewindHarness(t, 90*24*time.Hour)
 		h.until("offer", func() bool { return h.a.reader.resume.kind == resumeAsk })
