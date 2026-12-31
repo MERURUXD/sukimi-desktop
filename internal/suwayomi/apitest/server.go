@@ -381,15 +381,20 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail("library unavailable")
 			return
 		}
-		var nodes []string
+		var nodes, positions []string
 		for _, id := range f.libraryIDs() {
 			nodes = append(nodes, f.libraryMangaJSON(id))
+			for _, ch := range f.chapters(id) {
+				if !ch.Read && ch.LastPage > 0 {
+					positions = append(positions, fmt.Sprintf(`{"mangaId":%d,"user":{"lastPageRead":%d}}`, id, ch.LastPage))
+				}
+			}
 		}
 		var ratings []string
 		for _, src := range FakeSources {
 			ratings = append(ratings, fmt.Sprintf(`{"id":"%d","contentWarning":%q}`, src.ID, warning(src.NSFW)))
 		}
-		data(`{"sources":{"nodes":[` + strings.Join(ratings, ",") + `]},"categories":` + f.categoryListJSON() + `,` +
+		data(`{"positions":{"nodes":[` + strings.Join(positions, ",") + `]},"sources":{"nodes":[` + strings.Join(ratings, ",") + `]},"categories":` + f.categoryListJSON() + `,` +
 			`"mangas":{"nodes":[` + strings.Join(nodes, ",") + `]}}`)
 	case "LibraryOrigins":
 		var nodes []string

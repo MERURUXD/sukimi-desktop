@@ -104,7 +104,7 @@ func (a *app) markLibrary(ids []int, read bool) {
 			}
 		}
 		return func() {
-			a.endLibraryWrite()
+			defer a.endLibraryWrite()
 			if err != nil {
 				a.fail(a.messages().LibraryMarkFailed(errorDetail(a.messages(), err)))
 				return

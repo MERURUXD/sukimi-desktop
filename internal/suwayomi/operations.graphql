@@ -30,6 +30,13 @@ mutation RefreshToken($refreshToken: String!) {
 # 整个书库一次取完，分类、搜索、排序、筛选都在本机做（和网页版一样）。
 # 按用户的数据（未读数、加入时间、阅读时间）用 user 下的字段，顶层的已弃用。
 query Library {
+  # 导入的阅读位置可能没有阅读日期，也不一定在第一话未读章节上。
+  positions: chapters(filter: { inLibrary: { equalTo: true }, isRead: { equalTo: false }, lastPageRead: { greaterThan: 0 } }) {
+    nodes {
+      mangaId
+      user { lastPageRead }
+    }
+  }
   sources { nodes { id contentWarning } }
   categories(order: [{ by: ORDER }]) {
     nodes {

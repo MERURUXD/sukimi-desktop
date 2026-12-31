@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
 func checkShelfReading(t *testing.T, m *manga, text string, filter int) {
@@ -49,6 +50,7 @@ func TestShelfReadingFacts(t *testing.T) {
 func TestLibraryReadingMarkDoesNotDateProgress(t *testing.T) {
 	m := &manga{id: 1, total: 4, unread: 4}
 	a := &app{mangas: []*manga{m}, now: time.Unix(123, 0)}
+	a.detail = &detail{m: m, fresh: true, chapters: []chapter{{id: 11}, {id: 12}, {id: 13}, {id: 14}}}
 	a.saved(backend.Unread{Manga: 1, Count: 3}, []int{11}, func(ch *chapter) { ch.read = true })
 	checkShelfReading(t, m, zh.LibraryUnreadChapters(3), 2)
 	if m.read != 0 {
@@ -63,6 +65,79 @@ func TestLibraryReadingMarkDoesNotDateProgress(t *testing.T) {
 	a.restoreLibraryProgress([]*manga{old}, revision)
 	if old.read != 128 || !old.everRead {
 		t.Errorf("Old response lost a confirmed first page: read=%d, ever=%v", old.read, old.everRead)
+	}
+}
+
+// The write reports how many chapters remain unread, not whether a page
+// position on a different chapter survived.
+func TestShelfReadingUnreadWriteNeedsEvidence(t *testing.T) {
+	for _, mode := range []string{"closed", "stale", "unrelated", "page", "clear"} {
+		t.Run(mode, func(t *testing.T) {
+			m := &manga{id: 1, total: 2, unread: 1, everRead: true}
+			a := &app{mangas: []*manga{m}, libraryWriting: true}
+			if mode != "closed" {
+				a.detail = &detail{m: m, fresh: true, stale: mode == "stale", chapters: []chapter{{id: 11, read: true}, {id: 12}}}
+				if mode == "page" {
+					a.detail.chapters[1].lastPage = 3
+				}
+				if mode == "unrelated" {
+					a.detail.chapters[0] = chapter{id: 13}
+				}
+			}
+			before := a.progressSnapshot()
+			a.saved(backend.Unread{Manga: 1, Count: 2}, []int{11}, func(ch *chapter) { ch.read, ch.lastPage = false, 0 })
+			older := &manga{id: 1, total: 2, unread: 1, everRead: true}
+			a.restoreLibraryProgress([]*manga{older}, before)
+			for _, card := range []*manga{m, older} {
+				if mode == "clear" {
+					checkShelfReading(t, card, zh.LibraryNotStarted(2), 1)
+				} else {
+					checkShelfReading(t, card, zh.LibraryUnreadChapters(2), 2)
+				}
+				if card.everRead != (mode != "clear") || card.read != 0 {
+					t.Errorf("wrong home evidence after unread mark: %+v", countOf(card))
+				}
+			}
+			if need := mode != "page" && mode != "clear"; a.libraryPending != need {
+				t.Errorf("refresh scheduled=%t, want %t", a.libraryPending, need)
+			}
+		})
+	}
+}
+
+func TestShelfReadingUnreadWriteBeforeLibraryArrives(t *testing.T) {
+	a := &app{}
+	a.saved(backend.Unread{Manga: 1, Count: 2}, []int{11}, func(ch *chapter) { ch.read, ch.lastPage = false, 0 })
+	m := &manga{id: 1, total: 2, unread: 1, everRead: true}
+	a.restoreLibraryProgress([]*manga{m}, 0)
+	checkShelfReading(t, m, zh.LibraryUnreadChapters(2), 2)
+}
+
+func TestLibraryReadingAfterUnmarkWithoutDetail(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 1
+	book := apitest.FakeManga(1)
+	book.LastReadAt = 0
+	h.fake.SetManga(1, book)
+	h.fake.SetChapter(1001, apitest.Chapter{Read: true})
+	h.fake.SetChapter(1002, apitest.Chapter{LastPage: 3})
+	h.connect()
+	a := h.a
+	h.until("undated reading", func() bool { return len(a.mangas) == 1 && a.mangas[0].everRead })
+	for _, id := range []int{1001, 1002} {
+		query := a.libraryQuery
+		act(func() { a.markChapterIDs([]int{id}, false, nil) })()
+		h.until("library reconciled", func() bool {
+			return !a.libraryWriting && !a.busy && a.libraryListed > query && a.mangas[0].unread == 2 && h.fake.ChapterState(id).LastPage == 0
+		})
+		if a.detail != nil || a.mangas[0].read != 0 {
+			t.Fatal("expected a closed detail and no reading time")
+		}
+		if id == 1001 {
+			checkShelfReading(t, a.mangas[0], zh.LibraryUnreadChapters(2), 2)
+		} else {
+			checkShelfReading(t, a.mangas[0], zh.LibraryNotStarted(2), 1)
+		}
 	}
 }
 
@@ -141,6 +216,8 @@ func TestShelfReadingUnified(t *testing.T) {
 		{"more chapters", []chapter{{id: 11, name: "第1话", read: true}}, []chapter{{id: 21, name: "第1话"}, {id: 22, name: "第2话"}}, 2, zh.LibraryUnreadChapters(1)},
 		{"position in alternate", []chapter{{id: 11, name: "第1话"}}, []chapter{{id: 21, name: "第1话", lastPage: 4}}, 2, zh.LibraryUnreadChapters(1)},
 		{"empty member", []chapter{{id: 11, name: "第1话", read: true}}, nil, 0, zh.LibraryStarted()},
+		{"withdrawn read with listed alternative", []chapter{{id: 11, name: "第1话", missing: true, read: true}, {id: 12, name: "第2话", read: true}}, []chapter{{id: 21, name: "第1话"}, {id: 22, name: "第2话"}}, 3, zh.LibraryCaughtUp(2)},
+		{"withdrawn only", []chapter{{id: 11, name: "第1话", missing: true, read: true}, {id: 12, name: "第2话"}}, []chapter{{id: 22, name: "第2话"}}, 2, zh.LibraryUnreadChapters(1)},
 		{"withdrawn", []chapter{{id: 11, name: "第1话", read: true}}, []chapter{{id: 21, name: "第1话", missing: true, read: true}}, 0, zh.LibraryStarted()},
 		{"volumes", []chapter{{id: 11, name: "第1话", read: true}}, []chapter{{id: 21, name: "第1卷", read: true}}, 0, zh.LibraryStarted()},
 		{"ambiguous", []chapter{{id: 11, name: "第1话", read: true}, {id: 12, name: "第1话", read: true}}, []chapter{{id: 21, name: "第1话", read: true}}, 0, zh.LibraryStarted()},

@@ -365,11 +365,12 @@ func mainCount(v *chapterView, lists []*detail) shelfCount {
 	}
 	for _, line := range v.all[0] {
 		listed, read := false, false
+		// Availability needs a listed version. Reading any aligned version
+		// counts, including a withdrawn upload, just as in lineState.
 		for _, loc := range line.versions {
-			if ch := loc.ch(); !ch.missing {
-				listed = true
-				read = read || ch.read
-			}
+			ch := loc.ch()
+			listed = listed || !ch.missing
+			read = read || ch.read
 		}
 		if !listed {
 			continue
