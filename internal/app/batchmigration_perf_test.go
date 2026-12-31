@@ -32,12 +32,15 @@ type benchMigrationConn struct {
 	failMigrate map[int]error // keyed by source manga ID
 	omitAdded   map[int]bool  // keyed by target manga ID: adds to library but returns Added == nil
 	failReread  map[int]error // keyed by manga ID: fails MigrationBook reread after Migrate
+	failLibrary error         // if non-nil, Library(ctx) fails with this error
+	onLibrary   func(*backend.Library)
 	migrated    map[int]bool
 	onMigrate   func(from, to int)
 
-	bookRPCs  atomic.Int64
-	libRPCs   atomic.Int64
-	totalRPCs atomic.Int64
+	bookRPCs    atomic.Int64
+	libRPCs     atomic.Int64
+	migrateRPCs atomic.Int64
+	totalRPCs   atomic.Int64
 }
 
 var (
@@ -104,6 +107,7 @@ func (c *benchMigrationConn) sleepRTT(ctx context.Context) error {
 func (c *benchMigrationConn) resetCounts() {
 	c.bookRPCs.Store(0)
 	c.libRPCs.Store(0)
+	c.migrateRPCs.Store(0)
 	c.totalRPCs.Store(0)
 }
 
@@ -136,7 +140,12 @@ func (c *benchMigrationConn) Library(ctx context.Context) (backend.Library, erro
 		return backend.Library{}, err
 	}
 	c.mu.Lock()
-	defer c.mu.Unlock()
+	failErr := c.failLibrary
+	onLib := c.onLibrary
+	if failErr != nil {
+		c.mu.Unlock()
+		return backend.Library{}, failErr
+	}
 	ids := make([]int, 0, len(c.books))
 	for id, b := range c.books {
 		if b.InLibrary {
@@ -158,6 +167,10 @@ func (c *benchMigrationConn) Library(ctx context.Context) (backend.Library, erro
 			Unread:     b.Unread,
 			Downloaded: b.Downloaded,
 		})
+	}
+	c.mu.Unlock()
+	if onLib != nil {
+		onLib(&out)
 	}
 	return out, nil
 }
@@ -237,6 +250,7 @@ func (c *benchMigrationConn) WorkForManga(ctx context.Context, mangaID int) (bac
 }
 
 func (c *benchMigrationConn) Migrate(ctx context.Context, from, to int, opts backend.MigrateOptions, step func(backend.MigrateStep)) (backend.MigrateResult, error) {
+	c.migrateRPCs.Add(1)
 	c.totalRPCs.Add(1)
 	if err := c.sleepRTT(ctx); err != nil {
 		return backend.MigrateResult{}, err
@@ -693,6 +707,240 @@ func TestBatchMigrationOptimizationEquivalence(t *testing.T) {
 		}
 		if env.conn.libRPCs.Load() != 0 {
 			t.Errorf("lib-rpcs = %d; want 0 when context is canceled", env.conn.libRPCs.Load())
+		}
+	})
+
+	t.Run("end_of_batch_library_refresh_failure_and_recovery", func(t *testing.T) {
+		// 2 titles: 1 -> 100001 (normal move), 2 -> 100002 (unmatched read ch 99 -> batchKept).
+		// When the single end-of-batch Library() fails, both deferred items must become
+		// batchUnconfirmed (pinned & runnable), b.problem must surface a clear error,
+		// and retrying after recovery must reload without replaying Migrate writes.
+		env := newBatchPerfEnv(2, 6, 0)
+		defer env.close()
+		env.a.libraryRev = 1
+
+		b2 := env.conn.books[2]
+		b2.Chapters = append(b2.Chapters, backend.MigrationChapter{ID: 299, Number: 99, Read: true})
+		env.conn.books[2] = b2
+		env.conn.failLibrary = backend.ErrIncomplete
+		env.conn.resetCounts()
+
+		env.a.startBatch()
+		if !env.runUntil(func() bool {
+			return env.b.phase == batchDone && !env.a.migrationActive() && env.a.inflight.Load() == 0
+		}, 10*time.Second) {
+			t.Fatal("end_of_batch_library_refresh_failure did not finish")
+		}
+
+		zh := locales.In("zh-Hans")
+		wantMsg := zh.MigrationRefreshError(zh.MigrationErrorIncompleteLibrary())
+		if env.b.problem == nil || env.b.problem(zh) != wantMsg {
+			var got string
+			if env.b.problem != nil {
+				got = env.b.problem(zh)
+			}
+			t.Fatalf("b.problem = %q; want %q", got, wantMsg)
+		}
+		if env.b.chosen() != 2 {
+			t.Errorf("b.chosen() = %d; want 2 runnable unconfirmed items", env.b.chosen())
+		}
+		for i, it := range env.items {
+			if it.state != batchUnconfirmed || it.mig == nil || it.mig.refreshError == nil || !it.pinned() {
+				t.Fatalf("item %d: state=%d pinned=%v refreshError=%v; want batchUnconfirmed pinned", i, it.state, it.pinned(), it.mig != nil && it.mig.refreshError != nil)
+			}
+			if status, problem := batchStatus(zh, env.b, it); !problem || status != wantMsg {
+				t.Errorf("item %d batchStatus = (%q, %v); want (%q, true)", i, status, problem, wantMsg)
+			}
+		}
+		if env.a.libraryWriting {
+			t.Error("libraryWriting lock leaked after tail library failure")
+		}
+		if got := env.conn.libRPCs.Load(); got != 1 {
+			t.Errorf("lib-rpcs = %d; want 1", got)
+		}
+
+		// Recover Library() and retry via startBatch(): must only reread without replaying Migrate writes.
+		writesBefore := env.conn.migrateRPCs.Load()
+		revBefore := env.a.libraryRev
+		env.conn.mu.Lock()
+		env.conn.failLibrary = nil
+		env.conn.mu.Unlock()
+
+		env.a.startBatch()
+		if !env.runUntil(func() bool {
+			return env.b.phase == batchDone && !env.a.migrationActive() && env.a.inflight.Load() == 0
+		}, 10*time.Second) {
+			t.Fatal("recovery retry did not finish")
+		}
+
+		if env.conn.migrateRPCs.Load() != writesBefore {
+			t.Errorf("migrateRPCs increased on recovery retry: %d -> %d; want no replayed writes", writesBefore, env.conn.migrateRPCs.Load())
+		}
+		if env.b.problem != nil {
+			t.Errorf("b.problem = %q after recovery; want nil", env.b.problem(zh))
+		}
+		if env.b.chosen() != 0 {
+			t.Errorf("b.chosen() = %d after recovery; want 0", env.b.chosen())
+		}
+		if env.items[0].state != batchMigrated || env.items[0].pinned() {
+			t.Errorf("item 0 after recovery: state=%d pinned=%v; want batchMigrated unpinned", env.items[0].state, env.items[0].pinned())
+		}
+		if env.items[1].state != batchKept || env.items[1].lost != 1 || env.items[1].pinned() {
+			t.Errorf("item 1 after recovery: state=%d lost=%d pinned=%v; want batchKept lost=1 unpinned", env.items[1].state, env.items[1].lost, env.items[1].pinned())
+		}
+		if env.a.libraryRev <= revBefore {
+			t.Errorf("libraryRev = %d; want > %d after recovery snapshot", env.a.libraryRev, revBefore)
+		}
+	})
+
+	t.Run("end_of_batch_snapshot_updates_library_rev", func(t *testing.T) {
+		// Verify that accepting the end-of-batch authoritative Library() snapshot bumps
+		// a.libraryRev even after per-item incremental updates have already been cached by views.
+		env := newBatchPerfEnv(1, 5, 0)
+		defer env.close()
+		env.a.libraryRev = 1
+		env.a.nsfwRevealed = true
+
+		libStarted := make(chan struct{})
+		releaseLib := make(chan struct{})
+		env.conn.onLibrary = func(lib *backend.Library) {
+			close(libStarted)
+			<-releaseLib
+			for i := range lib.Manga {
+				if lib.Manga[i].ID == 100001 {
+					lib.Manga[i].Title = "权威快照标题 0001"
+					lib.Manga[i].Author = "权威作者"
+				}
+			}
+		}
+
+		env.a.startBatch()
+		select {
+		case <-libStarted:
+		case <-time.After(5 * time.Second):
+			t.Fatal("end-of-batch Library() did not start in time")
+		}
+
+		// Wait until per-item incremental settlement has applied on the UI thread, then
+		// populate homeWorkGroups cache at the pre-snapshot libraryRev.
+		if !env.runUntil(func() bool {
+			return env.items[0].state == batchMigrated && env.a.mangaByID(100001) != nil
+		}, 5*time.Second) {
+			t.Fatal("per-item incremental update did not settle before final Library()")
+		}
+		page := &homePage{}
+		beforeGroups := env.a.homeWorkGroups(page)
+		revBeforeFinal := env.a.libraryRev
+		if page.groupBuilds != 1 {
+			t.Fatalf("groupBuilds before final snapshot = %d; want 1", page.groupBuilds)
+		}
+		var beforeFound *manga
+		for _, m := range beforeGroups.mangas {
+			if m.id == 100001 {
+				beforeFound = m
+				break
+			}
+		}
+		if beforeFound == nil || beforeFound.unread != 2 {
+			t.Fatalf("pre-snapshot cached manga 100001 = %+v; want unread=2", beforeFound)
+		}
+
+		close(releaseLib)
+		if !env.runUntil(func() bool {
+			return env.b.phase == batchDone && !env.a.migrationActive() && env.a.inflight.Load() == 0
+		}, 10*time.Second) {
+			t.Fatal("end_of_batch_snapshot_updates_library_rev did not finish")
+		}
+
+		if env.a.libraryRev <= revBeforeFinal {
+			t.Fatalf("libraryRev = %d; want > %d after accepting final library snapshot", env.a.libraryRev, revBeforeFinal)
+		}
+		afterGroups := env.a.homeWorkGroups(page)
+		if page.groupBuilds != 2 {
+			t.Errorf("homeWorkGroups reused stale cache (groupBuilds=%d; want 2)", page.groupBuilds)
+		}
+		if page.groupCacheKey.libraryRev != env.a.libraryRev {
+			t.Errorf("groupCacheKey.libraryRev = %d; want %d", page.groupCacheKey.libraryRev, env.a.libraryRev)
+		}
+		var found *manga
+		for _, m := range afterGroups.mangas {
+			if m.id == 100001 {
+				found = m
+				break
+			}
+		}
+		if found == nil || found.title != "权威快照标题 0001" || found.author != "权威作者" {
+			t.Errorf("authoritative final snapshot not reflected in cached view: got %+v", found)
+		}
+	})
+
+	t.Run("mixed_batch_tail_refresh_failure_equivalence", func(t *testing.T) {
+		// Mixed batch with tail Library() failure:
+		// 1 -> 100001: normal success (deferred -> batchUnconfirmed on tail error)
+		// 2 -> 100002: unmatched read ch 99 (deferred -> batchUnconfirmed on tail error, lost=1 preserved)
+		// 3 -> 100003: linked to Work (batchFailed, no writes; must remain batchFailed)
+		env := newBatchPerfEnv(3, 10, 0)
+		defer env.close()
+		env.a.libraryRev = 1
+
+		b2 := env.conn.books[2]
+		b2.Chapters = append(b2.Chapters, backend.MigrationChapter{ID: 299, Number: 99, Read: true})
+		env.conn.books[2] = b2
+		env.conn.linkedWorks[3] = backend.Work{ID: 88, PrimaryMangaID: 3, MangaIDs: []int{3}}
+		env.conn.failLibrary = errors.New("simulated tail library failure")
+		env.conn.resetCounts()
+
+		env.a.startBatch()
+		if !env.runUntil(func() bool {
+			return env.b.phase == batchDone && !env.a.migrationActive() && env.a.inflight.Load() == 0
+		}, 10*time.Second) {
+			t.Fatal("mixed_batch_tail_refresh_failure_equivalence did not finish")
+		}
+
+		en := locales.In("en")
+		if env.b.problem == nil || !strings.Contains(env.b.problem(en), "simulated tail library failure") {
+			t.Fatalf("b.problem = %v; want tail library failure detail", env.b.problem)
+		}
+		if env.items[0].state != batchUnconfirmed || !env.items[0].pinned() {
+			t.Errorf("item 0 state=%d pinned=%v; want batchUnconfirmed pinned", env.items[0].state, env.items[0].pinned())
+		}
+		if env.items[1].state != batchUnconfirmed || !env.items[1].pinned() || env.items[1].lost != 1 {
+			t.Errorf("item 1 state=%d pinned=%v lost=%d; want batchUnconfirmed pinned lost=1", env.items[1].state, env.items[1].pinned(), env.items[1].lost)
+		}
+		if env.items[2].state != batchFailed || env.items[2].err == nil || !strings.Contains(env.items[2].err(en), "work group") {
+			t.Errorf("item 2 state=%d err=%v; want batchFailed with work group error preserved", env.items[2].state, env.items[2].err)
+		}
+
+		// Recover Library() and reload the two unconfirmed items individually.
+		writesBefore := env.conn.migrateRPCs.Load()
+		env.conn.mu.Lock()
+		env.conn.failLibrary = nil
+		env.conn.mu.Unlock()
+
+		for _, idx := range []int{0, 1} {
+			env.a.retryBatchItem(env.items[idx])
+			if !env.runUntil(func() bool {
+				return env.b.phase == batchDone && !env.a.migrationActive() && env.a.inflight.Load() == 0
+			}, 10*time.Second) {
+				t.Fatalf("retryBatchItem(%d) did not finish", idx)
+			}
+		}
+
+		if env.conn.migrateRPCs.Load() != writesBefore {
+			t.Errorf("migrateRPCs increased on per-item reload: %d -> %d", writesBefore, env.conn.migrateRPCs.Load())
+		}
+		if env.items[0].state != batchMigrated || env.items[0].pinned() {
+			t.Errorf("item 0 after reload: state=%d pinned=%v; want batchMigrated", env.items[0].state, env.items[0].pinned())
+		}
+		if env.items[1].state != batchKept || env.items[1].lost != 1 || env.items[1].pinned() {
+			t.Errorf("item 1 after reload: state=%d lost=%d pinned=%v; want batchKept lost=1", env.items[1].state, env.items[1].lost, env.items[1].pinned())
+		}
+		if env.items[2].state != batchFailed {
+			t.Errorf("item 2 state=%d; want batchFailed", env.items[2].state)
+		}
+		wantIDs := []int{2, 3, 4, 5, 6, 7, 8, 9, 10, 100001, 100002}
+		if gotIDs := env.libraryIDs(); !slices.Equal(gotIDs, wantIDs) {
+			t.Errorf("library IDs = %v; want %v", gotIDs, wantIDs)
 		}
 	})
 }
