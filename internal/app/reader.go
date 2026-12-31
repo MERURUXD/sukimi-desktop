@@ -735,6 +735,26 @@ func (r *reader) discardJump(s step) {
 	_ = r.takeJumpIntent(s)
 }
 
+// discardSupersededReplace clears pending jump intent and route state for any
+// in-flight joinReplace whose sequence no longer matches r.replaceSeq.
+func (r *reader) discardSupersededReplace() {
+	for k, seq := range r.replaceReq {
+		if seq == r.replaceSeq {
+			continue
+		}
+		r.discardJump(k)
+		delete(r.reroute, k)
+		delete(r.replaceReq, k)
+	}
+}
+
+func (r *reader) cancelReplace() {
+	r.pushed = false
+	r.pulled = false
+	r.replaceSeq++
+	r.discardSupersededReplace()
+}
+
 func (a *app) fetchChapter(r *reader, s step, how int) {
 	markReplace := func() {
 		if how != joinReplace {
@@ -747,6 +767,7 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 			r.replaceReq = map[step]uint64{}
 		}
 		r.replaceReq[s] = r.replaceSeq
+		r.discardSupersededReplace()
 	}
 	if old, ok := r.fetching[s]; ok {
 		// A superseded jump owns no priority over a new boundary turn or prefetch.
@@ -1576,9 +1597,7 @@ func (r *reader) forward(left bool) int {
 func (a *app) goChapter(s step) {
 	r := a.reader
 	if s == r.here() {
-		r.pushed = false
-		r.pulled = false
-		r.replaceSeq++
+		r.cancelReplace()
 		return
 	}
 	a.fetchChapter(r, s, joinReplace)
