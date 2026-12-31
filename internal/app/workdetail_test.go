@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -211,7 +212,7 @@ type workDetailFake struct {
 	detail     backend.MangaDetail
 	supported  bool
 	activity   bool
-	lookups    int
+	lookups    atomic.Int32
 	lookupErr  error
 	summaryErr error
 }
@@ -221,7 +222,7 @@ func (f *workDetailFake) WorksSupported(context.Context) (bool, error) {
 }
 
 func (f *workDetailFake) WorkForManga(context.Context, int) (backend.Work, error) {
-	f.lookups++
+	f.lookups.Add(1)
 	return f.group, f.lookupErr
 }
 
@@ -353,8 +354,8 @@ func TestWorkDetailCapabilityAndStaleResult(t *testing.T) {
 			a.initWorkDetail(d)
 			defer d.cancelWorkDetail()
 			nextWorkResult(t, queue)()
-			if d.work.supported != tc.works || d.work.activitySupported != tc.activity || (f.lookups > 0) != tc.works {
-				t.Fatalf("Unexpected capabilities or requests: grouping=%v activity=%v queries=%d", d.work.supported, d.work.activitySupported, f.lookups)
+			if d.work.supported != tc.works || d.work.activitySupported != tc.activity || (f.lookups.Load() > 0) != tc.works {
+				t.Fatalf("Unexpected capabilities or requests: grouping=%v activity=%v queries=%d", d.work.supported, d.work.activitySupported, f.lookups.Load())
 			}
 			a.refreshWorkDetail(d)
 			apply := nextWorkResult(t, queue)
