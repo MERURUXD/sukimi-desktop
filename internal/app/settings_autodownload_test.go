@@ -130,8 +130,16 @@ func TestDownloadScopeFailureOffersReread(t *testing.T) {
 type downloadPolicyInterceptConn struct {
 	backend.Conn
 	backend.DownloadPolicy
+	scopeFn       func(context.Context) (backend.DownloadScope, error)
 	setScopeFn    func(context.Context, backend.DownloadScopePatch) (backend.DownloadScope, error)
 	setCategoryFn func(context.Context, int, backend.Inclusion) error
+}
+
+func (c *downloadPolicyInterceptConn) DownloadScope(ctx context.Context) (backend.DownloadScope, error) {
+	if c.scopeFn != nil {
+		return c.scopeFn(ctx)
+	}
+	return c.DownloadPolicy.DownloadScope(ctx)
 }
 
 func (c *downloadPolicyInterceptConn) SetDownloadScope(ctx context.Context, patch backend.DownloadScopePatch) (backend.DownloadScope, error) {
@@ -273,6 +281,195 @@ func TestDownloadScopeUnsupportedShowsNote(t *testing.T) {
 	if !w.tt.HasText(zh.ErrorNotSupported()) {
 		t.Fatalf("unsupported download scope page must render note %q; texts=%q", zh.ErrorNotSupported(), w.tt.Texts())
 	}
+}
+
+func TestDownloadScopeReloadFailureDisablesStaleControls(t *testing.T) {
+	w, ic := openDownloadScopeForTest(t)
+	ic.scopeFn = func(context.Context) (backend.DownloadScope, error) {
+		return backend.DownloadScope{}, backend.ErrServerBusy
+	}
+
+	act(func() { w.a.invalidateDownloadPolicy(backend.Change{Settings: true}) })()
+	w.until("reload failed", func() bool {
+		return w.a.inflight.Load() == 0 && w.a.dlPolicy.status == dlPolicyFailed
+	})
+	w.settle()
+
+	if !w.a.dlPolicy.scopeLoaded || !errors.Is(w.a.dlPolicy.err, backend.ErrServerBusy) {
+		t.Fatalf("after reload failure: scopeLoaded=%v err=%v", w.a.dlPolicy.scopeLoaded, w.a.dlPolicy.err)
+	}
+	wantMsg := settingsErrorMessage(zh, backend.ErrServerBusy)
+	assertAlertInSection(t, w, zh.ShelfManual(), zh.ShelfSmart(), wantMsg)
+
+	pickers := []string{
+		zh.SettingsPickerAria("周更", zh.SettingsDownloadScopeUnset()),
+		zh.SettingsPickerAria(zh.SettingsDownloadScopeSmart(), zh.SettingsDownloadScopeSmartNone()),
+	}
+	for _, label := range pickers {
+		node, ok := w.tt.AccessNamed(label)
+		if !ok {
+			t.Fatalf("missing picker %q", label)
+		}
+		if !node.Disabled {
+			t.Fatalf("picker %q must be disabled on reload failure while scope is stale", label)
+		}
+	}
+
+	ic.scopeFn = nil
+	w.click(zh.CommonRetry())
+	w.until("reload recovered", func() bool {
+		return w.a.inflight.Load() == 0 && w.a.dlPolicy.status == dlPolicyReady && !w.tt.HasText(wantMsg)
+	})
+	w.settle()
+
+	for _, label := range pickers {
+		node, ok := w.tt.AccessNamed(label)
+		if !ok {
+			t.Fatalf("missing picker %q after recovery", label)
+		}
+		if node.Disabled {
+			t.Fatalf("picker %q must re-enable after reload succeeds", label)
+		}
+	}
+}
+
+func TestDownloadScopeSaveFailurePreservedAfterReload(t *testing.T) {
+	w, ic := openDownloadScopeForTest(t)
+	var scopeReads int
+	ic.scopeFn = func(ctx context.Context) (backend.DownloadScope, error) {
+		scopeReads++
+		return ic.DownloadPolicy.DownloadScope(ctx)
+	}
+	ic.setScopeFn = func(context.Context, backend.DownloadScopePatch) (backend.DownloadScope, error) {
+		return backend.DownloadScope{}, backend.ErrIncomplete
+	}
+
+	w.pick(zh.SettingsDownloadScopeSmart(), zh.SettingsDownloadScopeSmartNone(), "快追平")
+	w.until("save failed and reload completed", func() bool {
+		return w.a.inflight.Load() == 0 && w.a.dlPolicy.status == dlPolicyReady && scopeReads >= 1
+	})
+	w.settle()
+
+	if !errors.Is(w.a.dlPolicy.smartSaveErr, backend.ErrIncomplete) || w.a.dlPolicy.err != nil {
+		t.Fatalf("expected smartSaveErr=ErrIncomplete and err=nil after reload, got smartSaveErr=%v err=%v", w.a.dlPolicy.smartSaveErr, w.a.dlPolicy.err)
+	}
+	wantMsg := settingsSaveErrorMessage(zh, backend.ErrIncomplete)
+	assertAlertInSection(t, w, zh.ShelfSmart(), zh.ShelfManual(), wantMsg)
+
+	for _, label := range []string{
+		zh.SettingsPickerAria("周更", zh.SettingsDownloadScopeUnset()),
+		zh.SettingsPickerAria(zh.SettingsDownloadScopeSmart(), zh.SettingsDownloadScopeSmartNone()),
+	} {
+		node, ok := w.tt.AccessNamed(label)
+		if !ok {
+			t.Fatalf("missing picker %q", label)
+		}
+		if node.Disabled {
+			t.Fatalf("picker %q must stay enabled after save failure + reload", label)
+		}
+	}
+
+	w.click(zh.CommonRetry())
+	w.until("retry clears smart save error", func() bool {
+		return w.a.inflight.Load() == 0 && w.a.dlPolicy.status == dlPolicyReady && w.a.dlPolicy.smartSaveErr == nil && !w.tt.HasText(wantMsg)
+	})
+}
+
+func TestDownloadScopeGroupErrorsDoNotOverwriteEachOther(t *testing.T) {
+	w, ic := openDownloadScopeForTest(t)
+	clickRetryInSection := func(section string) {
+		t.Helper()
+		region, ok := w.tt.AccessByRole(ui.RoleRegion, zh.CommonSectionGroup(section))
+		if !ok {
+			t.Fatalf("missing section %q", section)
+		}
+		var found ui.AccessInfo
+		var okFound bool
+		for _, n := range w.tt.AccessAll() {
+			if n.Role == ui.RoleButton && n.Name == zh.CommonRetry() &&
+				n.Bounds.Y >= region.Bounds.Y && n.Bounds.Y+n.Bounds.H <= region.Bounds.Y+region.Bounds.H+1 {
+				found = n
+				okFound = true
+				break
+			}
+		}
+		if !okFound {
+			t.Fatalf("missing retry button in section %q", section)
+		}
+		w.tt.ClickAt(found.Bounds.Center())
+		w.settle()
+	}
+
+	// 1. Manual save fails.
+	ic.setCategoryFn = func(context.Context, int, backend.Inclusion) error {
+		return backend.ErrServerBusy
+	}
+	w.pick("周更", zh.SettingsDownloadScopeUnset(), zh.SettingsDownloadScopeInclude())
+	w.until("manual write failed", func() bool { return w.a.inflight.Load() == 0 && w.a.dlPolicy.status == dlPolicyReady })
+	w.settle()
+
+	manualMsg := settingsSaveErrorMessage(zh, backend.ErrServerBusy)
+	assertAlertInSection(t, w, zh.ShelfManual(), zh.ShelfSmart(), manualMsg)
+
+	// 2. Independent smart shelf save succeeds: manual save error must remain visible.
+	w.pick(zh.SettingsDownloadScopeSmart(), zh.SettingsDownloadScopeSmartNone(), "快追平")
+	w.until("smart write succeeded", func() bool {
+		return w.a.inflight.Load() == 0 && w.a.dlPolicy.status == dlPolicyReady && w.a.dlPolicy.scope.ShelfID == w.shelf("快追平").key.id
+	})
+	w.settle()
+	assertAlertInSection(t, w, zh.ShelfManual(), zh.ShelfSmart(), manualMsg)
+
+	// 3. Smart shelf save fails with a different error: both sections keep their own feedback simultaneously.
+	ic.setScopeFn = func(context.Context, backend.DownloadScopePatch) (backend.DownloadScope, error) {
+		return backend.DownloadScope{}, backend.ErrRejected
+	}
+	w.pick(zh.SettingsDownloadScopeSmart(), "快追平", zh.SettingsDownloadScopeSmartNone())
+	w.until("smart write failed", func() bool { return w.a.inflight.Load() == 0 && w.a.dlPolicy.status == dlPolicyReady })
+	w.settle()
+
+	smartMsg := settingsSaveErrorMessage(zh, backend.ErrRejected)
+	assertAlertInSection(t, w, zh.ShelfManual(), zh.ShelfSmart(), manualMsg)
+	assertAlertInSection(t, w, zh.ShelfSmart(), zh.ShelfManual(), smartMsg)
+
+	// 4. Retrying manual save clears only manual error; smart error remains.
+	clickRetryInSection(zh.ShelfManual())
+	w.until("manual retry cleared manual error", func() bool {
+		return w.a.inflight.Load() == 0 && w.a.dlPolicy.status == dlPolicyReady && w.a.dlPolicy.manualSaveErr == nil
+	})
+	w.settle()
+	if w.tt.HasText(manualMsg) {
+		t.Fatalf("manual save error %q should have cleared", manualMsg)
+	}
+	assertAlertInSection(t, w, zh.ShelfSmart(), zh.ShelfManual(), smartMsg)
+
+	// 5. Reload fails while smart save error is active: retrying load error must NOT clear smart save error.
+	ic.scopeFn = func(context.Context) (backend.DownloadScope, error) {
+		return backend.DownloadScope{}, context.DeadlineExceeded
+	}
+	act(func() { w.a.invalidateDownloadPolicy(backend.Change{Settings: true}) })()
+	w.until("reload failed", func() bool { return w.a.inflight.Load() == 0 && w.a.dlPolicy.status == dlPolicyFailed })
+	w.settle()
+
+	loadMsg := settingsErrorMessage(zh, context.DeadlineExceeded)
+	assertAlertInSection(t, w, zh.ShelfManual(), zh.ShelfSmart(), loadMsg)
+	assertAlertInSection(t, w, zh.ShelfSmart(), zh.ShelfManual(), smartMsg)
+
+	ic.scopeFn = nil
+	clickRetryInSection(zh.ShelfManual())
+	w.until("load retry recovered", func() bool {
+		return w.a.inflight.Load() == 0 && w.a.dlPolicy.status == dlPolicyReady && w.a.dlPolicy.err == nil
+	})
+	w.settle()
+	if w.tt.HasText(loadMsg) {
+		t.Fatalf("load error %q should have cleared", loadMsg)
+	}
+	assertAlertInSection(t, w, zh.ShelfSmart(), zh.ShelfManual(), smartMsg)
+
+	// 6. Retrying smart section finally clears smart save error.
+	clickRetryInSection(zh.ShelfSmart())
+	w.until("smart retry cleared smart error", func() bool {
+		return w.a.inflight.Load() == 0 && w.a.dlPolicy.status == dlPolicyReady && w.a.dlPolicy.smartSaveErr == nil && !w.tt.HasText(smartMsg)
+	})
 }
 
 // The count outlives the session and drives the window: with 3 ahead, chapter

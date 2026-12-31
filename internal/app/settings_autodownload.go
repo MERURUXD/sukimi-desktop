@@ -141,16 +141,12 @@ func (a *app) downloadScopePage() {
 	}
 	ui.DynamicOn(live(func() pageKey {
 		st := a.downloadPolicy()
-		var manualSaveErr error
-		if st.saveErrTarget == dlScopeTargetManual {
-			manualSaveErr = st.saveErr
-		}
 		return pageKey{
 			unsupported: st.status == dlPolicyUnsupported,
 			loaded:      st.scopeLoaded, shelves: a.shelfDefs.loaded,
 			// Servers whose favorites are a shelf list them below. A choice made before that stays visible.
 			favorites: !hasFavoriteShelf() || st.scope.Favorites,
-			loadErr:   st.err, manualSaveErr: manualSaveErr,
+			loadErr:   st.err, manualSaveErr: st.manualSaveErr,
 		}
 	}), func(k pageKey) {
 		if k.unsupported {
@@ -163,19 +159,18 @@ func (a *app) downloadScopePage() {
 		})
 		off := live(func() bool {
 			st := a.downloadPolicy()
-			return st.status == dlPolicySaving || !st.scopeLoaded
+			return st.status == dlPolicySaving || st.status == dlPolicyFailed || !st.scopeLoaded
 		})
-		reread := func() {
-			st := a.downloadPolicy()
-			st.saveErr, st.saveErrTarget = nil, dlScopeTargetNone
+		rereadManual := func() {
+			a.downloadPolicy().clearSaveErr(dlScopeTargetManual)
 			a.loadDownloadPolicy()
 		}
 		settingsBusySectionTip(m.ShelfManual(), staticTip("download-scope", m.SettingsDownloadScopeNote()), manualSaving, func() {
-			switch {
-			case k.manualSaveErr != nil:
-				settingsProblem(settingsSaveErrorMessage(m, k.manualSaveErr), reread)
-			case k.loadErr != nil:
-				settingsProblem(settingsErrorMessage(m, k.loadErr), reread)
+			if k.loadErr != nil {
+				settingsProblem(settingsErrorMessage(m, k.loadErr), a.loadDownloadPolicy)
+			}
+			if k.manualSaveErr != nil {
+				settingsProblem(settingsSaveErrorMessage(m, k.manualSaveErr), rereadManual)
 			}
 			if !k.loaded || !k.shelves {
 				if k.loadErr == nil && k.manualSaveErr == nil {
@@ -186,7 +181,7 @@ func (a *app) downloadScopePage() {
 			if k.favorites {
 				settingSwitchKey("download-scope-favorites", m.LibraryFavorite(), "",
 					live(func() bool { return a.downloadPolicy().scope.Favorites }), off, func(on bool) {
-						a.setDownloadScope(backend.DownloadScopePatch{Favorites: &on})
+						a.setDownloadScope(dlScopeTargetManual, backend.DownloadScopePatch{Favorites: &on})
 					})
 			}
 			ui.DynamicOn(live(func() string { return scopeShelfSignature(a.scopeShelves(m)) }), func(string) {
@@ -245,14 +240,10 @@ func (a *app) scopeSmartRow(m locales.Messages, off func() bool) {
 	ui.DynamicOn(live(func() smartKey {
 		s := a.smartShelves
 		st := a.downloadPolicy()
-		var saveErr error
-		if st.saveErrTarget == dlScopeTargetSmart {
-			saveErr = st.saveErr
-		}
 		if s == nil {
-			return smartKey{saveErr: saveErr}
+			return smartKey{saveErr: st.smartSaveErr}
 		}
-		return smartKey{state: s.state, read: s.rev > 0, rev: s.rev, saveErr: saveErr}
+		return smartKey{state: s.state, read: s.rev > 0, rev: s.rev, saveErr: st.smartSaveErr}
 	}), func(k smartKey) {
 		if k.state == smartShelvesUnsupported {
 			return
@@ -263,12 +254,11 @@ func (a *app) scopeSmartRow(m locales.Messages, off func() bool) {
 		})
 		settingsBusySection(m.ShelfSmart(), "", smartSaving, func() {
 			if k.saveErr != nil {
-				reread := func() {
-					st := a.downloadPolicy()
-					st.saveErr, st.saveErrTarget = nil, dlScopeTargetNone
+				rereadSmart := func() {
+					a.downloadPolicy().clearSaveErr(dlScopeTargetSmart)
 					a.loadDownloadPolicy()
 				}
-				settingsProblem(settingsSaveErrorMessage(m, k.saveErr), reread)
+				settingsProblem(settingsSaveErrorMessage(m, k.saveErr), rereadSmart)
 			}
 			if !k.read {
 				if k.state == smartShelvesFailed {
@@ -296,7 +286,7 @@ func (a *app) scopeSmartRow(m locales.Messages, off func() bool) {
 					if id != 0 && !slices.ContainsFunc(safe, func(s shelves.ShelfView) bool { return s.ID == id }) {
 						return // It changed while the menu was open.
 					}
-					a.setDownloadScope(backend.DownloadScopePatch{ShelfID: &id})
+					a.setDownloadScope(dlScopeTargetSmart, backend.DownloadScopePatch{ShelfID: &id})
 				})
 		})
 	})
