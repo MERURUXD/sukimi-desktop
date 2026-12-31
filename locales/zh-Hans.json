@@ -3014,6 +3014,7 @@
   "settingsMaxSources": "同时请求的来源数",
   "settingsMinutesUnit": "分钟",
   "settingsMissingSources": "缺少 {count, plural, other {# 个来源的扩展}}，相关漫画可以恢复，安装扩展后才能阅读：",
+  "settingsMissingSourcesList": "缺失来源列表，共 {count, plural, other {# 项}}",
   "settingsMissingTrackers": "未登录的追踪网站：{names}",
   "settingsMotion": "动效",
   "settingsMoveCategoryDown": "把「{name}」往下挪",

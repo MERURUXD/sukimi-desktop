@@ -2045,6 +2045,7 @@
   "settingsMaxSources": "Concurrent sources",
   "settingsMinutesUnit": "minutes",
   "settingsMissingSources": "{count, plural, one {# source extension is missing} other {# source extensions are missing}}. These manga can be restored, but you need the extensions to read them:",
+  "settingsMissingSourcesList": "Missing sources list, {count, plural, one {# item} other {# items}}",
   "settingsMissingTrackers": "Tracking sites not signed in: {names}",
   "settingsMotion": "Motion",
   "settingsMoveCategoryDown": "Move “{name}” down",
