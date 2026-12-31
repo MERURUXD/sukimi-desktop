@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/shelves"
 	"github.com/egoist/mygo/ui"
 )
@@ -91,6 +92,11 @@ func TestEmptySmartShelfOffersItsConditions(t *testing.T) {
 	w := libraryShelves(t)
 	smart := w.shelf("快追平")
 	w.shelfMenuEmpty(smart)
+	act(func() {
+		w.a.shelf.query = "雾港"
+		w.a.shelf.filter = shelfFilter{done: triOnly}
+	})()
+	w.tt.Frame()
 	w.click(zh.ShelfMenuEdit("快追平"))
 	w.settle()
 	if e := w.a.shelfEditor; e == nil || e.id != smart.key.id {
@@ -171,8 +177,8 @@ func (w *workShelf) shelfMenuEmpty(b bookshelf) {
 	w.t.Helper()
 	stored, _ := w.a.storedSmartShelf(b.key.id)
 	def := stored.SmartShelfDefinition
-	def.Rules = append(def.Rules[:0:0], def.Rules...)
-	def.Rules[0].Op, def.Rules[0].Number = shelves.OpGte, 5000
+	// Chapter counts can be unknown. The new manual shelf has no members.
+	def.Rules = []backend.SmartShelfRule{{Field: shelves.FieldCategory, Op: shelves.OpIs, Number: w.shelf("短篇").key.id}}
 	act(func() {
 		if err := w.a.updateSmartShelf(b.key.id, stored.Revision, def, nil); err != nil {
 			w.t.Error(err)

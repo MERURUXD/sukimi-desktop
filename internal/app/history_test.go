@@ -70,11 +70,20 @@ func TestHistorySearchEmptyKeepsClearAction(t *testing.T) {
 	h := historyHarness(t, nil)
 	const query = "此处没有这部漫画"
 	h.typeInto(zh.HistorySearch(), query)
-	h.until("No matching titles", func() bool { return h.tt.HasText(zh.HistoryNoMatch(query)) })
+	h.until("No matching titles", func() bool { return h.tt.HasText(zh.CommonNoSearchResults()) })
 	if h.tt.HasText("切回「全部」") {
 		t.Fatalf("Offered to switch to All while All was already selected: %q", h.tt.Texts())
 	}
-	h.click(zh.CommonClearSearch())
+	status, ok := h.tt.AccessByRole(ui.RoleStatus, zh.CommonNoSearchResults())
+	if !ok {
+		t.Fatal("missing empty search status")
+	}
+	if _, ok := tabToAccessContaining(t, h.tt, 32, func(n ui.AccessInfo) bool {
+		return n.Role == ui.RoleButton && n.Name == zh.CommonClearSearch() && n.Bounds.Y >= status.Bounds.Y+status.Bounds.H
+	}); !ok {
+		t.Fatal("cannot reach the clear action below the search status")
+	}
+	h.tt.Key(0, ui.KeyEnter)
 	h.until("history entries restored", func() bool { return h.a.history.query == "" && len(historyShown(h)) == 3 })
 }
 

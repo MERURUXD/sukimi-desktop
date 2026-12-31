@@ -361,12 +361,12 @@ func (a *app) historyView() {
 				})
 			case 3:
 				type footState struct {
-					marks   bookmarkFoot
-					loading bool
-					failed  loadErrKey
-					errNext bool
-					empty   bool
-					query   string
+					marks     bookmarkFoot
+					loading   bool
+					failed    loadErrKey
+					errNext   bool
+					empty     bool
+					searching bool
 				}
 				ui.DynamicOn(live(func() footState {
 					switch {
@@ -377,7 +377,7 @@ func (a *app) historyView() {
 					case h.err != nil && (len(h.rows) == 0 || h.errNext):
 						return footState{failed: loadErrKey{true, h.err(locales.In(c.Locale()))}, errNext: h.errNext}
 					case a.buildHistory(h).shown == 0:
-						return footState{empty: true, query: strings.TrimSpace(h.query)}
+						return footState{empty: true, searching: strings.TrimSpace(h.query) != ""}
 					}
 					return footState{}
 				}), func(k footState) {
@@ -448,15 +448,12 @@ func (a *app) historyFoot(h *history, b historyBuild) {
 				a.loadHistory(h, h.errNext)
 			}))
 		case b.shown == 0:
-			q := strings.TrimSpace(h.query)
-			title := m.HistoryEmpty()
-			if q != "" {
-				title = m.HistoryNoMatch(q)
+			if strings.TrimSpace(h.query) == "" {
+				emptyBlock(m.HistoryEmpty(), "").Style(style.Margin(32, 0, 0, 0))
+				return
 			}
-			emptyBlock(title, "").Style(style.Margin(32, 0, 0, 0))
-			ui.Show(live(func() bool { return strings.TrimSpace(h.query) != "" }), func() {
-				softButton(m.CommonClearSearch()).OnClick(act(func() { h.query = "" }))
-			})
+			emptyBlock(m.CommonNoSearchResults(), "").Style(style.Margin(32, 0, 0, 0), style.SingleLine(true))
+			softButton(m.CommonClearSearch()).OnClick(act(func() { h.query = "" }))
 		}
 	})
 }

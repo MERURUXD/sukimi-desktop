@@ -304,7 +304,7 @@ func (a *app) sourceView(p *sourcePage) {
 						case p.loading:
 							spinner()
 						case len(p.items) == 0 && p.tab == 2:
-							emptyBlock(m.BrowseSourceNoSearchResults(p.searched), "")
+							emptyBlock(m.CommonNoSearchResults(), "").Style(style.SingleLine(true))
 						case len(p.items) == 0:
 							emptyBlock(m.BrowseSourceEmpty(), "")
 						}
