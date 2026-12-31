@@ -45,6 +45,9 @@ var ErrDownloadsMissing = errors.New("the downloaded files are still missing on 
 // ErrDownloadChanged means a confirmation no longer describes the current file.
 var ErrDownloadChanged = errors.New("the completed download changed")
 
+// ErrDownloadUnreadable means the volume is available but this file isn't.
+var ErrDownloadUnreadable = errors.New("cannot read the downloaded file")
+
 // CompletedDownloadRemover only deletes the exact task shown at confirmation.
 // An empty task ID matches a legacy completion, never a new task.
 type CompletedDownloadRemover interface {

@@ -235,6 +235,10 @@ func (s *Session) ChapterPages(ctx context.Context, chapter int) ([]string, erro
 	if err != nil {
 		return nil, err
 	}
+	return pagePaths(pages)
+}
+
+func pagePaths(pages []api.Page) ([]string, error) {
 	slices.SortFunc(pages, func(a, b api.Page) int { return a.Index - b.Index })
 	out := make([]string, len(pages))
 	for i, p := range pages {

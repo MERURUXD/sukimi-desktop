@@ -482,6 +482,7 @@ func (a *app) copyDownloadsToDevice(q *downloads, tasks []backend.DownloadTask, 
 			}
 			m := a.messages()
 			details := map[int]*detail{}
+			receipts := make(map[int]string, len(files))
 			var locs []chapterLoc
 			for _, e := range files {
 				if current, ok := q.collection.fileForTask(e.Chapter, e.TaskID); !ok || current.Manga != e.Manga {
@@ -508,12 +509,13 @@ func (a *app) copyDownloadsToDevice(q *downloads, tasks []backend.DownloadTask, 
 					continue
 				}
 				locs = append(locs, chapterLoc{d, i})
+				receipts[e.Chapter] = e.TaskID
 			}
 			if changed {
 				a.fail(m.DownloadsChanged())
 			}
 			if len(locs) > 0 {
-				a.saveOfflineBatch(locs, record)
+				a.saveOfflineBatch(locs, record, receipts)
 			}
 		}
 	})

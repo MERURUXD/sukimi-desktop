@@ -23,6 +23,17 @@ type DownloadTask struct {
 	TaskID  string
 }
 
+// DownloadPages describes a transfer from a particular server download.
+// On older servers, Confirm rechecks the task before publishing the local file.
+type DownloadPages struct {
+	Paths   []string
+	Confirm func(context.Context) error
+}
+
+type DownloadPageReader interface {
+	CompletedDownloadPages(ctx context.Context, task DownloadTask) (DownloadPages, error)
+}
+
 func ChapterTasks(ids []int) []DownloadTask {
 	tasks := make([]DownloadTask, len(ids))
 	for i, id := range ids {

@@ -131,13 +131,15 @@ func (o *offlineState) clearJobs() {
 }
 
 type offlineJob struct {
-	manga, chapter int
-	batch          int64
-	title, name    string
-	cover          coverSrc
-	snapshot       *offline.Manga // Shared fallback listing for this detail's jobs.
-	waited         bool
-	historyOnly    bool // The file committed, but its completion record still needs writing.
+	manga, chapter  int
+	batch           int64
+	transfer        *backend.DownloadTask // Nil for a fresh download from the source.
+	title, name     string
+	cover           coverSrc
+	cachedCoverOnly bool
+	snapshot        *offline.Manga // Shared fallback listing for this detail's jobs.
+	waited          bool
+	historyOnly     bool // The file committed, but its completion record still needs writing.
 	// Shared by the worker, retries and any queue parked for reconnect.
 	// Clearing history can retire the record after the manifest committed.
 	historyCleared *atomic.Bool
@@ -179,6 +181,12 @@ func offlineErrorText(m locales.Messages, err error) string {
 	var page offlinePageError
 	if errors.As(err, &page) {
 		return m.OfflinePageFailed(page.page, offlineErrorText(m, page.cause))
+	}
+	switch {
+	case errors.Is(err, backend.ErrDownloadsMissing):
+		return m.DownloadsMissingStill()
+	case errors.Is(err, backend.ErrDownloadUnreadable):
+		return m.DownloadsUnavailableFiles(1)
 	}
 	return errorDetail(m, err)
 }
@@ -313,10 +321,10 @@ func (a *app) saveOffline(d *detail, idx []int) {
 
 // saveOfflineLocs queues local copies. A unified selection can span sources; jobs from the same detail share one listing.
 func (a *app) saveOfflineLocs(locs []chapterLoc) {
-	a.saveOfflineBatch(locs, time.Now().UnixNano())
+	a.saveOfflineBatch(locs, time.Now().UnixNano(), nil)
 }
 
-func (a *app) saveOfflineBatch(locs []chapterLoc, batch int64) {
+func (a *app) saveOfflineBatch(locs []chapterLoc, batch int64, receipts map[int]string) {
 	if a.embeddedDownloads() {
 		a.downloadLocs(locs)
 		return
@@ -363,11 +371,15 @@ func (a *app) saveOfflineBatch(locs []chapterLoc, batch int64) {
 		}
 		seen[ch.id] = struct{}{}
 		job := offlineJob{batch: batch, manga: d.m.id, chapter: ch.id, title: d.m.title, name: ch.name}
+		if taskID, ok := receipts[ch.id]; ok {
+			job.transfer = &backend.DownloadTask{Manga: d.m.id, Chapter: ch.id, TaskID: taskID}
+		}
 		if snaps[d] == nil {
-			// Cover art is optional. Do not retry a failed screen request or
-			// wait for the same unavailable site on every chapter in a batch.
+			// A visible thumbnail may still be fetching, or may have failed.
+			// Do not start a second request for optional artwork.
 			if !d.m.coverFailed {
 				job.cover = d.m.coverSrc()
+				job.cachedCoverOnly = d.m.coverPending > 0
 			}
 			snap := offlineManga(d)
 			snaps[d] = &snap
@@ -433,7 +445,8 @@ func (a *app) pumpOffline() {
 			job.historyOnly = err != nil
 		}
 		// The error alone cannot tell an unreachable server from one bad chapter, so ask the server.
-		down := err != nil && !job.historyOnly && !offlineFull(err) && probe(ctx) != nil
+		serverReplied := errors.Is(err, backend.ErrDownloadChanged) || errors.Is(err, backend.ErrDownloadsMissing) || errors.Is(err, backend.ErrDownloadUnreadable)
+		down := err != nil && !job.historyOnly && !offlineFull(err) && !serverReplied && probe(ctx) != nil
 		return func() { a.finishOfflineJob(o, job, err, down) }
 	})
 }
@@ -460,6 +473,10 @@ func (a *app) finishOfflineJob(o *offlineState, job offlineJob, err error, down 
 	case err == nil:
 		o.batchDone++
 		o.noticed = false
+	case errors.Is(err, backend.ErrDownloadChanged):
+		// A retry would still target a retired task. Require a fresh choice.
+		a.fail(a.messages().DownloadsChanged())
+		a.refreshDownloadCollection(a.downloads)
 	case job.historyOnly && errors.Is(err, offline.ErrChapterNotSaved):
 		// The file was removed before the retry. Never download it again.
 	default:
@@ -468,6 +485,9 @@ func (a *app) finishOfflineJob(o *offlineState, job offlineJob, err error, down 
 			log.Printf("Could not record the completed device download: %v", err)
 			a.fail(m.DownloadsHistoryProblem())
 		} else {
+			if errors.Is(err, backend.ErrDownloadsMissing) || errors.Is(err, backend.ErrDownloadUnreadable) {
+				a.refreshDownloadCollection(a.downloads)
+			}
 			a.fail(m.OfflineSaveFailed(job.title, job.name, offlineErrorText(m, err)))
 		}
 		if offlineFull(err) {
@@ -568,26 +588,49 @@ func fetchAndWriteChapterPages(ctx context.Context, s backend.Conn, w *offline.W
 }
 
 // Cleanup after deletion, expiration, or replay can prune a work that has no saved chapters. BeginFromListing registers the writer that protects it.
-// Make room and fetch the page list before creating the writer.
+// A transfer can lose its receipt even after the first page. Let only a
+// successful transfer evict earlier downloads in the final quota check.
 func storeChapter(ctx context.Context, s backend.Conn, disk *diskcache.Cache, st *offline.Store, job offlineJob, limit int64, step func(done, total int)) error {
-	if st.Usage() >= limit {
+	if job.transfer == nil && st.Usage() >= limit {
 		if !st.Trim(limit-1, 0) {
 			return errOfflineFull
 		}
 		// Publish evictions before the potentially slow page list request.
 		step(0, 0)
 	}
-	paths, err := chapterPages(ctx, s, job.chapter)
+	var paths []string
+	var confirm func(context.Context) error
+	var err error
+	if reader, ok := s.(backend.DownloadPageReader); job.transfer != nil && ok {
+		var pages backend.DownloadPages
+		pages, err = reader.CompletedDownloadPages(ctx, *job.transfer)
+		paths, confirm = pages.Paths, pages.Confirm
+	} else if job.transfer != nil && job.transfer.TaskID != "" {
+		return backend.ErrDownloadChanged
+	} else {
+		paths, err = chapterPages(ctx, s, job.chapter)
+	}
 	if err != nil {
 		return err
+	}
+	if len(paths) == 0 {
+		return readerPagesError{cause: errReaderNoPages}
 	}
 	w, err := st.BeginFromListing(job.manga, job.chapter, job.snapshot)
 	if err != nil {
 		return err
 	}
 	if job.cover.path != "" && !st.HasCover(job.manga) {
-		// A cover is optional artwork for the offline shelf; a cover failure does not fail the chapter save.
-		if data, err := readCover(ctx, s, disk, job.cover, func(b []byte) ([]byte, error) { return b, nil }); err == nil {
+		// The on-screen thumbnail may have reached the cache while waiting.
+		// A missing cover must not fail the chapter or start a duplicate fetch.
+		var data []byte
+		switch {
+		case !job.cachedCoverOnly:
+			data, _ = readCover(ctx, s, disk, job.cover, func(b []byte) ([]byte, error) { return b, nil })
+		case job.cover.disk:
+			data, _ = disk.Get(job.cover.path, job.cover.stamp)
+		}
+		if len(data) != 0 {
 			st.SaveCover(job.manga, data)
 		}
 	}
@@ -606,6 +649,12 @@ func storeChapter(ctx context.Context, s backend.Conn, disk *diskcache.Cache, st
 	} else if err := fetchAndWriteChapterPages(ctx, s, w, paths, step); err != nil {
 		w.Abort()
 		return err
+	}
+	if confirm != nil {
+		if err := confirm(ctx); err != nil {
+			w.Abort()
+			return err
+		}
 	}
 	if err := w.Commit(time.Now().Unix()); err != nil {
 		return err
