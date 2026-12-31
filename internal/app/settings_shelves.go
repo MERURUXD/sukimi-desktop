@@ -48,6 +48,8 @@ type shelfManage struct {
 	draft        shelfDraft
 	base         shelfDraft // The shelf when editing began. Only what differs from it is written.
 	newName      string
+	checkNewName bool
+	checkRename  bool
 	busy         bool // Manual shelf write in progress.
 	smartBusy    bool // Smart shelf write in progress.
 	problem      catalogError
@@ -75,7 +77,9 @@ func (s *shelfManage) close() {
 
 func (s *shelfManage) show(key shelfKey, mode shelfRowMode) {
 	s.open, s.mode, s.slide, s.focus = key, mode, false, shelfKey{}
+	s.checkRename = false
 	if key == (shelfKey{}) {
+		s.checkNewName = false
 		s.problem, s.problemSmart, s.at = nil, false, shelfKey{}
 		return
 	}
@@ -189,9 +193,16 @@ func rebaseField[T comparable](draft *T, base, now T) (conflict bool) {
 
 // sameShelfName reports whether another manual shelf has the name, which the server refuses.
 func (a *app) sameShelfName(name string, except shelfKey) bool {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return false
+	}
 	return slices.ContainsFunc(a.shelfDefs.list, func(c backend.CategoryDetail) bool {
 		if c.Name != name {
 			return false
+		}
+		if except == (shelfKey{}) {
+			return true
 		}
 		b, ok := a.bookshelf(except)
 		return !ok || !slices.Contains(b.categories, c.ID)
@@ -236,6 +247,7 @@ func (a *app) saveShelfEdit() {
 	}
 	conflict := draft.rebase(s.base, base)
 	s.draft, s.base = draft, base
+	s.checkRename = false
 	switch {
 	case conflict:
 		// The next save is made knowing of the other change.
@@ -245,7 +257,7 @@ func (a *app) saveShelfEdit() {
 		s.close()
 		return
 	case b.key.kind != shelfSmart && draft.name != base.name && a.sameShelfName(draft.name, b.key):
-		s.fail(b.key, false, locales.Messages.ShelfErrorNameTaken)
+		s.checkRename = true
 		return
 	}
 	done := func(err error) {
@@ -532,11 +544,11 @@ func (a *app) createManagedShelf() {
 	if name == "" || a.shelfManageOff() {
 		return
 	}
-	s.showFor(shelfKey{}, shelfRowPlain, false)
-	if a.sameShelfName(name, shelfKey{}) {
-		s.fail(shelfKey{}, false, locales.Messages.ShelfErrorNameTaken)
+	s.checkNewName = a.sameShelfName(name, shelfKey{})
+	if s.checkNewName {
 		return
 	}
+	s.showFor(shelfKey{}, shelfRowPlain, false)
 	sent := s.newName
 	a.writeShelves(categoryCreate, func(ctx context.Context, c backend.Conn) error {
 		_, err := c.CreateCategory(ctx, name, false)
@@ -656,6 +668,9 @@ func (a *app) shelvesPage() {
 					settingsProblem(text, nil)
 				}
 			})
+			ui.Show(live(func() bool {
+				return s.checkNewName && a.sameShelfName(s.newName, shelfKey{})
+			}), func() { settingsProblem(m.ShelfErrorNameTaken(), nil) })
 			a.shelfRows(false)
 			settingsForm(func() {
 				row, in := kitTextInput(&s.newName, kitInputOpts{Size: sizeSM, Label: m.ShelfNameNew(), Placeholder: m.ShelfNameNew()})
@@ -775,6 +790,9 @@ func (a *app) manageShelfRow(key shelfKey) {
 			switch mode {
 			case shelfRowEdit:
 				a.shelfEditForm(key)
+				ui.Show(live(func() bool {
+					return s.checkRename && a.sameShelfName(s.draft.name, key)
+				}), func() { settingsBare(func() { settingsProblem(m.ShelfErrorNameTaken(), nil) }) })
 			case shelfRowDelete:
 				a.shelfDeleteRow(key)
 			default:
