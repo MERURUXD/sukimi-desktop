@@ -309,7 +309,7 @@ func (a *app) cancelCategoryDeletion() {
 				a.settingsConfirmFocusCancel = ""
 			}
 			if m.find(m.remove.id) != nil {
-				a.settingsConfirmRefocus = key
+				a.armSettingsConfirmRefocus(key)
 			}
 		}
 		m.remove = nil

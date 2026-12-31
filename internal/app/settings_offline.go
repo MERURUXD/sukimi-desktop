@@ -233,7 +233,7 @@ func (a *app) offlineOrphanRows() {
 							AskedAt:         &o.askedAt,
 							OnCancel: func() {
 								a.settingsConfirmFocusCancel = ""
-								a.settingsConfirmRefocus = orphanKey
+								a.armSettingsConfirmRefocus(orphanKey)
 								o.confirm = nil
 							},
 							OnConfirm: func() {

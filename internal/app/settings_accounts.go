@@ -350,7 +350,7 @@ func (a *app) userRow(v *accountsView, u backend.User, reset, remove func()) {
 				OnCancel: func() {
 					if !v.busy {
 						a.settingsConfirmFocusCancel = ""
-						a.settingsConfirmRefocus = key
+						a.armSettingsConfirmRefocus(key)
 						v.deleteFor = 0
 					}
 				},

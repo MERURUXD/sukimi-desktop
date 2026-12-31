@@ -131,7 +131,7 @@ func (a *app) cancelStoreKeyChange() {
 				a.settingsConfirmFocusCancel = ""
 			}
 			if _, signed := a.conn.(backend.SignedStores); signed && e.hasID(e.change.Store) {
-				a.settingsConfirmRefocus = key
+				a.armSettingsConfirmRefocus(key)
 			}
 		}
 		e.change = nil
@@ -198,7 +198,7 @@ func (a *app) cancelExtensionStoreRemoval() {
 				a.settingsConfirmFocusCancel = ""
 			}
 			if e.contains(e.remove.indexURL) {
-				a.settingsConfirmRefocus = key
+				a.armSettingsConfirmRefocus(key)
 			}
 		}
 		e.remove = nil

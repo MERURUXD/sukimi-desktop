@@ -699,7 +699,7 @@ func (a *app) tagRows(m locales.Messages) {
 						FocusCancel:  a.takeSettingsConfirmCancelFocus(key, false),
 						OnCancel: func() {
 							a.settingsConfirmFocusCancel = ""
-							a.settingsConfirmRefocus = key
+							a.armSettingsConfirmRefocus(key)
 							tm.confirm = ""
 						},
 						OnConfirm: func() {

@@ -513,6 +513,100 @@ func TestSettingsFocus_AsyncRefreshAndRecovery(t *testing.T) {
 		}
 	})
 
+	// 2b. While waiting for a temporarily disabled refocus target to become enabled, if the user
+	// actively moves focus via Tab or clicks another control, background refresh re-enabling the
+	// original target must not steal focus back.
+	t.Run("disabledTarget_userTabCancelsDeferredRefocus", func(t *testing.T) {
+		h := libraryUIHarness(t)
+		h.tt.Resize(float32(testerW), float32(1600))
+		openSettingsTab(h, "library")
+		h.until("category list ready", func() bool {
+			return h.a.categoryManager != nil && h.a.categoryManager.state.loaded && !h.a.categoryRowBusy() && h.tt.HasText("完结")
+		})
+		delLabel := zh.SettingsDeleteCategory("完结")
+
+		hoverRow(h, "完结")
+		focusButtonByName(t, h.tt, delLabel)
+		pressKeySettings(h, ui.KeyEnter)
+		h.until("category delete confirm open", func() bool { return h.a.categoryManager.remove != nil })
+		assertFocusedName(t, h.tt, zh.CommonCancel(), "open category delete confirm")
+
+		// Background reload disables the delete button before user cancels via Escape.
+		act(func() { h.a.categoryManager.state.loading = true })()
+		h.tt.Frame()
+		pressEscapeSettings(h)
+		if h.a.categoryManager.remove != nil {
+			t.Fatal("Escape did not dismiss category delete confirm while loading")
+		}
+
+		// User actively presses Tab to move focus to another control while waiting.
+		pressKeySettings(h, ui.KeyTab)
+		movedTo := focusedName(h.tt)
+		if movedTo == "<NONE>" || movedTo == delLabel {
+			t.Fatalf("expected Tab to move focus to another control while target disabled, got %q", movedTo)
+		}
+
+		// Background reload finishes and re-enables the delete button: focus must remain where the user moved it.
+		act(func() { h.a.categoryManager.state.loading = false })()
+		h.tt.Frame()
+		assertFocusedName(t, h.tt, movedTo, "background refresh must not steal focus after user Tabbed")
+		if h.a.settingsConfirmRefocus != "" {
+			t.Fatalf("deferred refocus flag not cleared after user Tabbed: %q", h.a.settingsConfirmRefocus)
+		}
+	})
+
+	t.Run("disabledTarget_userClickCancelsDeferredRefocus", func(t *testing.T) {
+		h := libraryUIHarness(t)
+		h.tt.Resize(float32(testerW), float32(1600))
+		openSettingsTab(h, "library")
+		h.until("category list ready", func() bool {
+			return h.a.categoryManager != nil && h.a.categoryManager.state.loaded && !h.a.categoryRowBusy() && h.tt.HasText("完结")
+		})
+		delLabel := zh.SettingsDeleteCategory("完结")
+
+		hoverRow(h, "完结")
+		focusButtonByName(t, h.tt, delLabel)
+		pressKeySettings(h, ui.KeyEnter)
+		h.until("category delete confirm open", func() bool { return h.a.categoryManager.remove != nil })
+		assertFocusedName(t, h.tt, zh.CommonCancel(), "open category delete confirm")
+
+		// Background reload disables the delete button before user cancels via Escape.
+		act(func() { h.a.categoryManager.state.loading = true })()
+		h.tt.Frame()
+		pressEscapeSettings(h)
+		if h.a.categoryManager.remove != nil {
+			t.Fatal("Escape did not dismiss category delete confirm while loading")
+		}
+
+		// User actively clicks another enabled control on the same tab (e.g., a switch, checkbox, or text field).
+		var other ui.AccessInfo
+		found := false
+		for _, n := range h.tt.AccessAll() {
+			if (n.Role == ui.RoleSwitch || n.Role == ui.RoleCheckBox || n.Role == ui.RoleTextField) && !n.Disabled && !n.Bounds.Empty() {
+				other = n
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatal("no clickable enabled control found on library tab")
+		}
+		h.tt.ClickAt(ui.Point{X: other.Bounds.X + other.Bounds.W/2, Y: other.Bounds.Y + other.Bounds.H/2})
+		h.tt.Frame()
+		clickedName := focusedName(h.tt)
+		if clickedName == "<NONE>" || clickedName == delLabel {
+			t.Fatalf("expected clicking another control (%q) to focus it, got %q", other.Name, clickedName)
+		}
+
+		// Background reload finishes and re-enables the delete button: focus must remain on the clicked control.
+		act(func() { h.a.categoryManager.state.loading = false })()
+		h.tt.Frame()
+		assertFocusedName(t, h.tt, clickedName, "background refresh must not steal focus after user clicked another control")
+		if h.a.settingsConfirmRefocus != "" {
+			t.Fatalf("deferred refocus flag not cleared after user clicked another control: %q", h.a.settingsConfirmRefocus)
+		}
+	})
+
 	// 3. When the trigger target is unmounted on cancel, clear the refocus flag and move focus
 	// to an available mounted Settings control instead of leaving focus at <NONE>.
 	t.Run("unmountedTarget_fallsBackReliably", func(t *testing.T) {

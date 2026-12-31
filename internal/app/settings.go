@@ -165,7 +165,7 @@ func (a *app) openSettingsPage(id string) {
 	a.settingsPageRefocus = false
 	a.settingsPageOpener = settingsPageOpeners[id]
 	a.settingsConfirmFocusCancel = ""
-	a.settingsConfirmRefocus = ""
+	a.clearSettingsConfirmRefocus()
 }
 
 func (a *app) closeSettingsPage() {
@@ -179,7 +179,7 @@ func (a *app) closeSettingsPage() {
 	a.settingsPageFresh = false
 	a.settingsPageRefocus = a.settingsPageOpener != ""
 	a.settingsConfirmFocusCancel = ""
-	a.settingsConfirmRefocus = ""
+	a.clearSettingsConfirmRefocus()
 }
 
 // armSettingsConfirmCancel requests one-shot AutoFocus on the Cancel button for key when its inline confirmation opens.
@@ -187,11 +187,32 @@ func (a *app) armSettingsConfirmCancel(key string) {
 	a.settingsConfirmFocusCancel = key
 }
 
+// armSettingsConfirmRefocus records the trigger button key to focus once after dismissing an inline confirmation.
+func (a *app) armSettingsConfirmRefocus(key string) {
+	a.settingsConfirmRefocus = key
+	a.settingsConfirmRefocusDeferred = false
+}
+
+// clearSettingsConfirmRefocus clears any pending inline confirmation refocus request.
+func (a *app) clearSettingsConfirmRefocus() {
+	a.settingsConfirmRefocus = ""
+	a.settingsConfirmRefocusDeferred = false
+}
+
 // takeSettingsConfirmCancelFocus consumes the one-shot Cancel AutoFocus for key once the Cancel button is enabled.
 func (a *app) takeSettingsConfirmCancelFocus(key string, disabled bool) bool {
 	if !disabled && a.settingsConfirmFocusCancel != "" && a.settingsConfirmFocusCancel == key {
 		a.settingsConfirmFocusCancel = ""
 		return true
+	}
+	return false
+}
+
+func settingsRootFocused() bool {
+	if c := ui.Current(); c != nil {
+		if root := c.Root(); root.Valid() {
+			return ui.Untrack(root.FocusWithin)
+		}
 	}
 	return false
 }
@@ -207,13 +228,18 @@ func (a *app) returnSettingsPageFocus(b ui.Element, key string) ui.Element {
 }
 
 // returnSettingsConfirmFocus gives b keyboard focus once if its inline confirmation was just dismissed.
-// When b is disabled, the pending key is preserved so focus restores once the button becomes enabled.
+// When b is disabled, the pending key is deferred until b becomes enabled unless the user moves focus elsewhere first.
 func (a *app) returnSettingsConfirmFocus(b ui.Element, key string, disabled bool) ui.Element {
 	if a.settingsConfirmRefocus != "" && a.settingsConfirmRefocus == key {
 		if disabled {
+			a.settingsConfirmRefocusDeferred = true
 			return b
 		}
-		a.settingsConfirmRefocus = ""
+		deferred := a.settingsConfirmRefocusDeferred
+		a.clearSettingsConfirmRefocus()
+		if deferred && settingsRootFocused() {
+			return b
+		}
 		b.AutoFocus(ui.FocusOptions{PreventScroll: true})
 	}
 	return b
@@ -236,10 +262,15 @@ func (a *app) focusSettingsFallback(tabID string) {
 }
 
 // finishSettingsConfirmRefocus clears a pending confirm refocus matching prefix if its trigger
-// button was not mounted in the current render and restores focus to a fallback Settings control.
+// button was not mounted in the current render and restores focus to a fallback Settings control
+// unless the user already moved focus elsewhere while waiting.
 func (a *app) finishSettingsConfirmRefocus(prefix, tabID string) {
 	if a.settingsConfirmRefocus != "" && strings.HasPrefix(a.settingsConfirmRefocus, prefix) {
-		a.settingsConfirmRefocus = ""
+		deferred := a.settingsConfirmRefocusDeferred
+		a.clearSettingsConfirmRefocus()
+		if deferred && settingsRootFocused() {
+			return
+		}
 		a.focusSettingsFallback(tabID)
 	}
 }
@@ -294,7 +325,7 @@ func (a *app) dismissSettingsInline(subpage bool) bool {
 			if a.offlineOrphans.confirm != nil {
 				if !a.offlineOrphans.busy && !a.offlineMoving {
 					a.settingsConfirmFocusCancel = ""
-					a.settingsConfirmRefocus = offlineOrphanDeleteKey(*a.offlineOrphans.confirm)
+					a.armSettingsConfirmRefocus(offlineOrphanDeleteKey(*a.offlineOrphans.confirm))
 					a.offlineOrphans.confirm = nil
 				}
 				return true
@@ -314,14 +345,14 @@ func (a *app) dismissSettingsInline(subpage bool) bool {
 		}
 		if a.askOut {
 			a.settingsConfirmFocusCancel = ""
-			a.settingsConfirmRefocus = settingsSignOutKey
+			a.armSettingsConfirmRefocus(settingsSignOutKey)
 			a.askOut = false
 			return true
 		}
 		if v := a.accounts; v != nil && v.deleteFor != 0 {
 			if !v.busy {
 				a.settingsConfirmFocusCancel = ""
-				a.settingsConfirmRefocus = userDeleteKey(v.deleteFor)
+				a.armSettingsConfirmRefocus(userDeleteKey(v.deleteFor))
 				v.deleteFor = 0
 			}
 			return true
@@ -336,7 +367,7 @@ func (a *app) dismissSettingsInline(subpage bool) bool {
 		if t := &a.tagManage; t.editing != "" || t.confirm != "" {
 			if t.confirm != "" {
 				a.settingsConfirmFocusCancel = ""
-				a.settingsConfirmRefocus = tagDeleteKey(t.confirm)
+				a.armSettingsConfirmRefocus(tagDeleteKey(t.confirm))
 			}
 			t.editing, t.text, t.confirm = "", "", ""
 			return true
@@ -370,7 +401,7 @@ func (a *app) dismissSettingsInline(subpage bool) bool {
 		if x := a.layoutIndex; x != nil && x.confirm {
 			if !a.metaWrites.clearing {
 				a.settingsConfirmFocusCancel = ""
-				a.settingsConfirmRefocus = readerMetaClearKey
+				a.armSettingsConfirmRefocus(readerMetaClearKey)
 				x.confirm = false
 			}
 			return true
@@ -400,7 +431,7 @@ func (a *app) categoryRowBusy() bool {
 // clearSettingsPageInline resets non-busy inline state owned by a settings subpage.
 func (a *app) clearSettingsPageInline(page string) {
 	a.settingsConfirmFocusCancel = ""
-	a.settingsConfirmRefocus = ""
+	a.clearSettingsConfirmRefocus()
 	switch page {
 	case pageShelves:
 		if a.shelfRowOpen() && !a.shelfManageBusy() {
@@ -451,7 +482,7 @@ func (a *app) clearSettingsInline() {
 		l.token = ""
 	}
 	a.settingsConfirmFocusCancel = ""
-	a.settingsConfirmRefocus = ""
+	a.clearSettingsConfirmRefocus()
 	if a.section != sectionSettings || a.settingsPage == "" {
 		a.settingsPageFresh = false
 		a.settingsPageRefocus = false
@@ -467,7 +498,7 @@ func (a *app) leaveSettings() {
 	a.settingsPageRefocus = false
 	a.settingsPageOpener = ""
 	a.settingsConfirmFocusCancel = ""
-	a.settingsConfirmRefocus = ""
+	a.clearSettingsConfirmRefocus()
 	a.section = a.settingsBack
 	if a.section == "" || a.section == sectionSettings {
 		a.section = sectionLib
@@ -547,7 +578,7 @@ func (a *app) settingsNav(t *ui.Theme) {
 			a.settingsPageRefocus = false
 			a.settingsPageOpener = ""
 			a.settingsConfirmFocusCancel = ""
-			a.settingsConfirmRefocus = ""
+			a.clearSettingsConfirmRefocus()
 		}))
 		if a.settingsNavEl == nil {
 			a.settingsNavEl = map[string]ui.Element{}
@@ -577,6 +608,14 @@ func (a *app) settingsNav(t *ui.Theme) {
 func (a *app) settingsView() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
+	root := c.Root()
+	ui.Watch(func() bool {
+		return root.Valid() && root.FocusWithin()
+	}, func(in, _ bool) {
+		if in && a.settingsConfirmRefocusDeferred {
+			a.clearSettingsConfirmRefocus()
+		}
+	})
 	var previous settingsRoute
 	ui.DynamicOn(live(func() settingsRoute {
 		tab := a.shownSettingsTab()
@@ -1024,7 +1063,7 @@ func (a *app) serverSettings() {
 							FocusCancel:    a.takeSettingsConfirmCancelFocus(settingsSignOutKey, false),
 							OnCancel: func() {
 								a.settingsConfirmFocusCancel = ""
-								a.settingsConfirmRefocus = settingsSignOutKey
+								a.armSettingsConfirmRefocus(settingsSignOutKey)
 								a.askOut = false
 							},
 							OnConfirm: func() {

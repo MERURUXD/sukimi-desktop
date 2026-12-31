@@ -149,7 +149,7 @@ func (a *app) layoutIndexState() {
 					AskedAt:      &x.askedAt,
 					OnCancel: func() {
 						a.settingsConfirmFocusCancel = ""
-						a.settingsConfirmRefocus = readerMetaClearKey
+						a.armSettingsConfirmRefocus(readerMetaClearKey)
 						x.confirm = false
 					},
 					OnConfirm: func() {
