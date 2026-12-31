@@ -597,7 +597,7 @@ func popLayers(k popLayerKey, view *ui.Signal[popView], src popSource, radius fl
 			}
 		})
 		if k.hasGlyph {
-			ui.Box().IgnoreInput(true).Style(
+			ui.Box().IgnoreInput(true).AccessHidden(true).Style(
 				s.Position(s.Absolute),
 				s.Radius(0),
 				s.Align(s.Center),

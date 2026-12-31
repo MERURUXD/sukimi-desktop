@@ -39,6 +39,7 @@ type kitButtonOpts struct {
 	Weight     int           // Label weight; zero follows the variant.
 	QuietOff   bool          // A disabled Primary drops its solid fill instead of fading it into a gray block.
 	Shrink     bool          // Allow shrinking and visual truncation while retaining the full accessible label. Default width follows the text.
+	Pop        *popSource    // Receives the foreground while the popover hides the button.
 }
 
 func kitButton(text string, opts kitButtonOpts) ui.Element {
@@ -76,8 +77,8 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 		padL, padR, gap = 8, 8, 5
 	}
 
-	b := ui.ButtonBase().Style(style.Height(h), style.Padding(0, padR, 0, padL), style.Gap(gap), style.Radius(r),
-		style.Align(style.Center), style.NoShrink(!opts.Shrink), ui.Animate(&kitColorTransition))
+	row := style.Of(style.Height(h), style.Padding(0, padR, 0, padL), style.Gap(gap), style.Align(style.Center))
+	b := ui.ButtonBase().Style(row, style.Radius(r), style.NoShrink(!opts.Shrink), ui.Animate(&kitColorTransition))
 	switch {
 	case opts.Label != "":
 		b.Label(opts.Label)
@@ -179,7 +180,7 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 	if opts.Icon != nil || opts.TrailIcon != nil {
 		b.OnHover(hovered.Set)
 	}
-	b.Children(func() {
+	content := func(hover func() bool) {
 		if opts.Loading {
 			spinnerColored(fg).Style(style.Width(iconSize), style.Height(iconSize), style.NoShrink(true))
 		} else if opts.Lead != nil {
@@ -189,7 +190,7 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 			if opts.Variant == btnGhost && !opts.On && !off {
 				op = 0.78
 			}
-			animIcon(opts.Icon, iconSize, iconAnimOpts{Hovered: hovered.Get, Color: fg, Opacity: op, Disabled: off})
+			animIcon(opts.Icon, iconSize, iconAnimOpts{Hovered: hover, Color: fg, Opacity: op, Disabled: off || hover == nil})
 		}
 		var label ui.Element
 		switch {
@@ -213,9 +214,15 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 			}
 		}
 		if opts.TrailIcon != nil {
-			animIcon(opts.TrailIcon, 14, iconAnimOpts{Hovered: hovered.Get, Color: fg, Opacity: 0.60, Disabled: off})
+			animIcon(opts.TrailIcon, 14, iconAnimOpts{Hovered: hover, Color: fg, Opacity: 0.60, Disabled: off || hover == nil})
 		}
-	})
+	}
+	b.Children(func() { content(hovered.Get) })
+	if src := opts.Pop; src != nil {
+		src.glyph = func() {
+			ui.Row().Style(row, style.Width(glyphWidth(b))).Children(func() { content(nil) })
+		}
+	}
 	return b
 }
 
@@ -335,7 +342,7 @@ func kitIconButton(label string, icon *ui.SVG, opts kitButtonOpts) ui.Element {
 
 	hovered := ui.NewSignal(false)
 	b.OnHover(hovered.Set)
-	b.Children(func() {
+	content := func(hover func() bool) {
 		if opts.Loading {
 			spinnerColored(fg).Style(style.Width(iconSize), style.Height(iconSize))
 			return
@@ -347,8 +354,12 @@ func kitIconButton(label string, icon *ui.SVG, opts kitButtonOpts) ui.Element {
 				op = 0.28
 			}
 		}
-		animIcon(icon, iconSize, iconAnimOpts{Hovered: hovered.Get, Color: fg, Opacity: op, Disabled: off})
-	})
+		animIcon(icon, iconSize, iconAnimOpts{Hovered: hover, Color: fg, Opacity: op, Disabled: off || hover == nil})
+	}
+	b.Children(func() { content(hovered.Get) })
+	if src := opts.Pop; src != nil {
+		src.glyph = func() { content(nil) }
+	}
 	return b
 }
 

@@ -707,7 +707,9 @@ func (l *labState) opticsMediumAndMorphStage() {
 
 		// Place interactive popover and menu triggers together at the top left to compare adjacent glass elements.
 		ui.Row().Style(style.Position(style.Absolute), style.Left(16), style.Top(16), style.Gap(10), style.Align(style.Center)).Children(func() {
+			popSrc := popSource{glass: true}
 			popBtn := kitButton(m.LabOpticsOpenPopover(), kitButtonOpts{
+				Pop:     &popSrc,
 				Variant: btnGlass,
 				Size:    sizeMD,
 				Icon:    iconFilter,
@@ -717,7 +719,7 @@ func (l *labState) opticsMediumAndMorphStage() {
 				o.medPopOpen = !o.medPopOpen
 				l.logEvent(fmt.Sprintf("Optics Popover → %v", o.medPopOpen))
 			}))
-			popMorph(popBtn, &o.medPopOpen, &o.medPopMotion, popSource{glass: true}, menuR,
+			popMorph(popBtn, &o.medPopOpen, &o.medPopMotion, popSrc, menuR,
 				func() ui.Placement { return ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 8} },
 				func(p ui.Element) {
 					p.Style(style.Width(280)).Label(m.LabOpticsOpenPopover()).AutoFocus()
@@ -734,13 +736,15 @@ func (l *labState) opticsMediumAndMorphStage() {
 					})
 				})
 
+			menuSrc := popSource{glass: true}
 			menuBtn := kitButton(m.LabOpticsOpenFloatMenu(), kitButtonOpts{
+				Pop:       &menuSrc,
 				Variant:   btnGlass,
 				Size:      sizeMD,
 				Icon:      iconMore,
 				TrailIcon: iconChevronsUpDown,
 			})
-			l.host.choiceMenu("optics-med-menu", menuBtn, style.AnchorTopStart, m.LabOpticsOpenFloatMenu(), popSource{glass: true}, []menuChoice{
+			l.host.choiceMenu("optics-med-menu", menuBtn, style.AnchorTopStart, m.LabOpticsOpenFloatMenu(), menuSrc, []menuChoice{
 				{label: m.LibrarySortUpdated(), on: o.medMenuChoice == "updated", do: act(func() { o.medMenuChoice = "updated" })},
 				{label: m.LibrarySortRead(), on: o.medMenuChoice == "read", do: act(func() { o.medMenuChoice = "read" })},
 				{label: m.LabOpticsMenuSortTitle(), on: o.medMenuChoice == "title", gap: true, do: act(func() { o.medMenuChoice = "title" })},
