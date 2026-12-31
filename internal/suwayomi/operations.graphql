@@ -361,6 +361,16 @@ query Extensions {
   }
 }
 
+query SavedChapters($first: Int!, $after: Cursor) {
+  chapters(filter: { isDownloaded: { equalTo: true } }, order: [{ by: ID, byType: DESC }], first: $first, after: $after) {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      id name chapterNumber scanlator sourceOrder pageCount fetchedAt
+      manga { id title thumbnailUrl sourceId }
+    }
+  }
+}
+
 query Downloads {
   downloadStatus {
     state

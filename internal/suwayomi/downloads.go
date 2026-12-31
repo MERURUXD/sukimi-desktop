@@ -41,13 +41,23 @@ func (s *Session) EnqueueDownloads(ctx context.Context, chapters []int) error {
 }
 
 func (s *Session) EnqueueUnread(ctx context.Context, manga []int) (int, error) {
-	r, err := DownloadUnreadIds(ctx, s, manga)
+	return s.EnqueueUnreadTasks(ctx, manga, nil, nil)
+}
+
+func (s *Session) EnqueueUnreadTasks(ctx context.Context, manga []int, skip map[int]bool, accepted backend.DownloadAccepted) (int, error) {
+	c := s.clientAt(s.currentEpoch())
+	r, err := DownloadUnreadIds(ctx, c, manga)
 	if err != nil {
 		return 0, err
 	}
+	if r == nil || r.Chapters.Nodes == nil {
+		return 0, backend.ErrIncomplete
+	}
 	var ids []int
 	for _, n := range r.Chapters.Nodes {
-		ids = append(ids, n.Id)
+		if !skip[n.Id] {
+			ids = append(ids, n.Id)
+		}
 	}
 	if len(ids) == 0 {
 		return 0, nil
@@ -55,7 +65,14 @@ func (s *Session) EnqueueUnread(ctx context.Context, manga []int) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
-	return len(ids), s.EnqueueDownloads(ctx, ids)
+	result, err := EnqueueDownloads(ctx, c, ids)
+	if err = confirmed(err, result != nil && result.EnqueueChapterDownloads != nil); err != nil {
+		return 0, err
+	}
+	if accepted != nil {
+		accepted(backend.ChapterTasks(ids))
+	}
+	return len(ids), nil
 }
 
 func (s *Session) DequeueDownloads(ctx context.Context, chapters []int) error {

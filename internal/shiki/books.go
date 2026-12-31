@@ -137,23 +137,42 @@ func (s *Session) sourceNamesOn(ctx context.Context, c *client.Client, epoch int
 			s.mu.Unlock()
 			return nil, backend.ErrNoToken
 		}
-		cached := s.names
+		cached := s.names.byID
 		s.mu.Unlock()
 		log.Printf("Could not fetch source names; using the previous names: %v", err)
 		return cached, nil
 	}
-	names := make(map[int64]string, len(sources))
+	return s.rememberSourceNames(epoch, sources)
+}
+
+type sourceNames struct {
+	byID    map[int64]string
+	managed string // The server's built-in local comics source, if visible.
+}
+
+func (s *Session) rememberSourceNames(epoch int, sources []api.Source) (map[int64]string, error) {
+	names := sourceNames{byID: make(map[int64]string, len(sources))}
 	for _, src := range sources {
-		names[src.ID] = src.Name
+		names.byID[src.ID] = src.Name
+		if src.Kind == "local" {
+			names.managed = strconv.FormatInt(src.ID, 10)
+		}
 	}
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.epoch != epoch || s.lost {
-		s.mu.Unlock()
 		return nil, backend.ErrNoToken
 	}
 	s.names = names
-	s.mu.Unlock()
-	return names, nil
+	return names.byID, nil
+}
+
+// IsManagedSource consults only the current session's directory. A missing
+// directory is insufficient evidence to disable an ordinary download.
+func (s *Session) IsManagedSource(sourceID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return sourceID != "" && !s.lost && s.names.managed == sourceID
 }
 
 // MangaDetail refreshes an uninitialized title when its source is available, like Mihon opening a browse result that has only a title and cover.
@@ -188,7 +207,7 @@ func detailOf(d api.MangaDetail) backend.MangaDetail {
 	out := backend.MangaDetail{
 		ID: int(mg.ID), Title: mg.Title, Author: mg.Author, Artist: mg.Artist, Description: mg.Description,
 		Genre: mg.Genres, Status: backend.MangaStatus(mg.Status),
-		SourceID: strconv.FormatInt(mg.SourceID, 10), SourceName: d.Source.Name, WebURL: mg.WebURL,
+		SourceID: strconv.FormatInt(mg.SourceID, 10), SourceName: d.Source.Name, Local: d.Source.Kind == "local", WebURL: mg.WebURL,
 		Chapters: make([]backend.Chapter, len(d.Chapters)),
 	}
 	var lastRead int64

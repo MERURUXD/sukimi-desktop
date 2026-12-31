@@ -178,8 +178,8 @@ type Session struct {
 	// saveErr is the pending token-store write failure consumed by Login or Restore.
 	saveErr error
 	admin   bool // The current account's administrator status, tracked with its user ID.
-	// names keeps the last fetched source names as a fallback when the directory is unavailable. Replace the whole map, never mutate it in place.
-	names map[int64]string
+	// Replace the entire source directory when refreshing it or switching sessions.
+	names sourceNames
 
 	capability *apiCapability
 	// downloadCovers caches mangaID -> cover URL for DownloadQueue within the current sign-in epoch,
@@ -233,7 +233,7 @@ func (s *Session) signIn(start func(*client.Client) error) error {
 			cancelReading = s.resetReadingCtxLocked()
 			s.epoch++
 			epoch = s.epoch
-			s.c, s.saveErr, s.names, s.lost = c, nil, nil, false
+			s.c, s.saveErr, s.names, s.lost = c, nil, sourceNames{}, false
 		}
 		s.savedLocked(epoch, se)
 		s.mu.Unlock()
@@ -282,7 +282,7 @@ func (s *Session) fail(epoch int, err error) error {
 	if notify {
 		s.lost = true
 		s.user, s.admin = 0, false
-		s.names = nil
+		s.names = sourceNames{}
 		s.store.Clear()
 	}
 	s.mu.Unlock()
@@ -501,7 +501,7 @@ func (s *Session) SignOut() error {
 	cancelReading := s.resetReadingCtxLocked()
 	s.epoch++
 	s.c, s.user, s.admin, s.lost = s.newClient(s.epoch), 0, false, false
-	s.names = nil
+	s.names = sourceNames{}
 	s.downloadCovers = nil
 	s.downloadCoversEpoch = s.epoch
 	s.downloadCoversGen++

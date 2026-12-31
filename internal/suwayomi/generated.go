@@ -5407,6 +5407,116 @@ func (v *SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeUserChap
 	return v.LastPageRead
 }
 
+// SavedChaptersChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
+type SavedChaptersChaptersChapterNodeList struct {
+	PageInfo SavedChaptersChaptersChapterNodeListPageInfo           `json:"pageInfo"`
+	Nodes    []SavedChaptersChaptersChapterNodeListNodesChapterType `json:"nodes"`
+}
+
+// GetPageInfo returns SavedChaptersChaptersChapterNodeList.PageInfo, and is useful for accessing the field via an interface.
+func (v *SavedChaptersChaptersChapterNodeList) GetPageInfo() SavedChaptersChaptersChapterNodeListPageInfo {
+	return v.PageInfo
+}
+
+// GetNodes returns SavedChaptersChaptersChapterNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *SavedChaptersChaptersChapterNodeList) GetNodes() []SavedChaptersChaptersChapterNodeListNodesChapterType {
+	return v.Nodes
+}
+
+// SavedChaptersChaptersChapterNodeListNodesChapterType includes the requested fields of the GraphQL type ChapterType.
+type SavedChaptersChaptersChapterNodeListNodesChapterType struct {
+	Id            int                                                                `json:"id"`
+	Name          string                                                             `json:"name"`
+	ChapterNumber float64                                                            `json:"chapterNumber"`
+	Scanlator     *string                                                            `json:"scanlator"`
+	SourceOrder   int                                                                `json:"sourceOrder"`
+	PageCount     int                                                                `json:"pageCount"`
+	FetchedAt     string                                                             `json:"fetchedAt"`
+	Manga         SavedChaptersChaptersChapterNodeListNodesChapterTypeMangaMangaType `json:"manga"`
+}
+
+// GetId returns SavedChaptersChaptersChapterNodeListNodesChapterType.Id, and is useful for accessing the field via an interface.
+func (v *SavedChaptersChaptersChapterNodeListNodesChapterType) GetId() int { return v.Id }
+
+// GetName returns SavedChaptersChaptersChapterNodeListNodesChapterType.Name, and is useful for accessing the field via an interface.
+func (v *SavedChaptersChaptersChapterNodeListNodesChapterType) GetName() string { return v.Name }
+
+// GetChapterNumber returns SavedChaptersChaptersChapterNodeListNodesChapterType.ChapterNumber, and is useful for accessing the field via an interface.
+func (v *SavedChaptersChaptersChapterNodeListNodesChapterType) GetChapterNumber() float64 {
+	return v.ChapterNumber
+}
+
+// GetScanlator returns SavedChaptersChaptersChapterNodeListNodesChapterType.Scanlator, and is useful for accessing the field via an interface.
+func (v *SavedChaptersChaptersChapterNodeListNodesChapterType) GetScanlator() *string {
+	return v.Scanlator
+}
+
+// GetSourceOrder returns SavedChaptersChaptersChapterNodeListNodesChapterType.SourceOrder, and is useful for accessing the field via an interface.
+func (v *SavedChaptersChaptersChapterNodeListNodesChapterType) GetSourceOrder() int {
+	return v.SourceOrder
+}
+
+// GetPageCount returns SavedChaptersChaptersChapterNodeListNodesChapterType.PageCount, and is useful for accessing the field via an interface.
+func (v *SavedChaptersChaptersChapterNodeListNodesChapterType) GetPageCount() int { return v.PageCount }
+
+// GetFetchedAt returns SavedChaptersChaptersChapterNodeListNodesChapterType.FetchedAt, and is useful for accessing the field via an interface.
+func (v *SavedChaptersChaptersChapterNodeListNodesChapterType) GetFetchedAt() string {
+	return v.FetchedAt
+}
+
+// GetManga returns SavedChaptersChaptersChapterNodeListNodesChapterType.Manga, and is useful for accessing the field via an interface.
+func (v *SavedChaptersChaptersChapterNodeListNodesChapterType) GetManga() SavedChaptersChaptersChapterNodeListNodesChapterTypeMangaMangaType {
+	return v.Manga
+}
+
+// SavedChaptersChaptersChapterNodeListNodesChapterTypeMangaMangaType includes the requested fields of the GraphQL type MangaType.
+type SavedChaptersChaptersChapterNodeListNodesChapterTypeMangaMangaType struct {
+	Id           int     `json:"id"`
+	Title        string  `json:"title"`
+	ThumbnailUrl *string `json:"thumbnailUrl"`
+	SourceId     string  `json:"sourceId"`
+}
+
+// GetId returns SavedChaptersChaptersChapterNodeListNodesChapterTypeMangaMangaType.Id, and is useful for accessing the field via an interface.
+func (v *SavedChaptersChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetId() int { return v.Id }
+
+// GetTitle returns SavedChaptersChaptersChapterNodeListNodesChapterTypeMangaMangaType.Title, and is useful for accessing the field via an interface.
+func (v *SavedChaptersChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetTitle() string {
+	return v.Title
+}
+
+// GetThumbnailUrl returns SavedChaptersChaptersChapterNodeListNodesChapterTypeMangaMangaType.ThumbnailUrl, and is useful for accessing the field via an interface.
+func (v *SavedChaptersChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetThumbnailUrl() *string {
+	return v.ThumbnailUrl
+}
+
+// GetSourceId returns SavedChaptersChaptersChapterNodeListNodesChapterTypeMangaMangaType.SourceId, and is useful for accessing the field via an interface.
+func (v *SavedChaptersChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetSourceId() string {
+	return v.SourceId
+}
+
+// SavedChaptersChaptersChapterNodeListPageInfo includes the requested fields of the GraphQL type PageInfo.
+type SavedChaptersChaptersChapterNodeListPageInfo struct {
+	// When paginating forwards, are there more items?
+	HasNextPage bool `json:"hasNextPage"`
+	// When paginating forwards, the cursor to continue.
+	EndCursor *string `json:"endCursor"`
+}
+
+// GetHasNextPage returns SavedChaptersChaptersChapterNodeListPageInfo.HasNextPage, and is useful for accessing the field via an interface.
+func (v *SavedChaptersChaptersChapterNodeListPageInfo) GetHasNextPage() bool { return v.HasNextPage }
+
+// GetEndCursor returns SavedChaptersChaptersChapterNodeListPageInfo.EndCursor, and is useful for accessing the field via an interface.
+func (v *SavedChaptersChaptersChapterNodeListPageInfo) GetEndCursor() *string { return v.EndCursor }
+
+// SavedChaptersResponse is returned by SavedChapters on success.
+type SavedChaptersResponse struct {
+	Chapters SavedChaptersChaptersChapterNodeList `json:"chapters"`
+}
+
+// GetChapters returns SavedChaptersResponse.Chapters, and is useful for accessing the field via an interface.
+func (v *SavedChaptersResponse) GetChapters() SavedChaptersChaptersChapterNodeList { return v.Chapters }
+
 // SearchTrackerResponse is returned by SearchTracker on success.
 type SearchTrackerResponse struct {
 	SearchTracker SearchTrackerSearchTrackerSearchTrackerPayload `json:"searchTracker"`
@@ -16149,6 +16259,18 @@ func (v *__SaveProgressInput) GetLastPageRead() int { return v.LastPageRead }
 // GetIsRead returns __SaveProgressInput.IsRead, and is useful for accessing the field via an interface.
 func (v *__SaveProgressInput) GetIsRead() *bool { return v.IsRead }
 
+// __SavedChaptersInput is used internally by genqlient
+type __SavedChaptersInput struct {
+	First int     `json:"first"`
+	After *string `json:"after"`
+}
+
+// GetFirst returns __SavedChaptersInput.First, and is useful for accessing the field via an interface.
+func (v *__SavedChaptersInput) GetFirst() int { return v.First }
+
+// GetAfter returns __SavedChaptersInput.After, and is useful for accessing the field via an interface.
+func (v *__SavedChaptersInput) GetAfter() *string { return v.After }
+
 // __SearchTrackerInput is used internally by genqlient
 type __SearchTrackerInput struct {
 	TrackerId int    `json:"trackerId"`
@@ -19216,6 +19338,60 @@ func SaveProgress(
 	}
 
 	data_ = &SaveProgressResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by SavedChapters.
+const SavedChapters_Operation = `
+query SavedChapters ($first: Int!, $after: Cursor) {
+	chapters(filter: {isDownloaded:{equalTo:true}}, order: [{by:ID,byType:DESC}], first: $first, after: $after) {
+		pageInfo {
+			hasNextPage
+			endCursor
+		}
+		nodes {
+			id
+			name
+			chapterNumber
+			scanlator
+			sourceOrder
+			pageCount
+			fetchedAt
+			manga {
+				id
+				title
+				thumbnailUrl
+				sourceId
+			}
+		}
+	}
+}
+`
+
+func SavedChapters(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	first int,
+	after *string,
+) (data_ *SavedChaptersResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "SavedChapters",
+		Query:  SavedChapters_Operation,
+		Variables: &__SavedChaptersInput{
+			First: first,
+			After: after,
+		},
+	}
+
+	data_ = &SavedChaptersResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

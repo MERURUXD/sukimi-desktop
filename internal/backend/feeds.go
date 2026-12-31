@@ -101,6 +101,8 @@ type Watcher struct {
 type Change struct {
 	// Library invalidates library entries or categories, including default-category settings.
 	Library bool
+	// Downloads invalidates saved-file membership, independently of transfer progress.
+	Downloads bool
 	// Manga lists entries whose details, chapters, read state, history, or tracking changed. AllManga means the affected IDs are unknown.
 	Manga    []int
 	AllManga bool
@@ -115,8 +117,8 @@ type Change struct {
 }
 
 func (c Change) IsZero() bool {
-	return !c.Library && !c.AllManga && len(c.Manga) == 0 && !c.Meta && !c.Settings && !c.Trackers && !c.Sources
+	return !c.Library && !c.Downloads && !c.AllManga && len(c.Manga) == 0 && !c.Meta && !c.Settings && !c.Trackers && !c.Sources
 }
 
 // ChangedAll means any data may have changed.
-var ChangedAll = Change{Library: true, AllManga: true, Meta: true, Settings: true, Trackers: true, Sources: true}
+var ChangedAll = Change{Library: true, Downloads: true, AllManga: true, Meta: true, Settings: true, Trackers: true, Sources: true}

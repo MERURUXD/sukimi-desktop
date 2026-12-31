@@ -100,6 +100,37 @@ func downloadIDs(vars map[string]any) []int {
 }
 
 func (f *Server) serveDownloads(op string, vars map[string]any) (string, bool) {
+	if op == "SavedChapters" {
+		if f.failOps[op] {
+			return "!inventory unavailable", true
+		}
+		var ids []int
+		for mid := 1; mid <= f.Mangas; mid++ {
+			for j := 1; j <= f.count(mid); j++ {
+				if id := ChapterID(mid, j); f.isDownloaded(id) {
+					ids = append(ids, id)
+				}
+			}
+		}
+		for id, ok := range f.downloadedChapters {
+			if ok && (id/1000 > f.Mangas || id%1000 > f.count(id/1000)) {
+				ids = append(ids, id)
+			}
+		}
+		slices.Sort(ids)
+		slices.Reverse(ids)
+		off := 0
+		if v, ok := vars["after"].(string); ok {
+			fmt.Sscanf(v, "saved-%d", &off)
+		}
+		end := min(len(ids), off+int(vars["first"].(float64)))
+		var nodes []string
+		for _, id := range ids[min(off, end):end] {
+			c, m := f.chapter(id), f.manga(id/1000)
+			nodes = append(nodes, fmt.Sprintf(`{"id":%d,"name":%q,"chapterNumber":%g,"sourceOrder":%d,"pageCount":%d,"fetchedAt":"0","manga":{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","sourceId":"%d"}}`, id, c.Name, f.chapterNumber(c), c.Order, f.Pages, id/1000, m.Title, id/1000, m.Source))
+		}
+		return fmt.Sprintf(`{"chapters":{"nodes":[%s],"pageInfo":{"hasNextPage":%t,"endCursor":"saved-%d"}}}`, strings.Join(nodes, ","), end < len(ids), end), true
+	}
 	if op == "DownloadUnreadIds" {
 		var nodes []string
 		for _, id := range downloadIDs(vars) {

@@ -19,11 +19,13 @@ const (
 	shelfPolicyAPILevel    = 23
 	shelfIconsAPILevel     = 24
 	shelfPreviewAPILevel   = 25
+	shelfDeviceAPILevel    = 29
 )
 
 var (
 	_ backend.SmartShelves       = (*Session)(nil)
 	_ backend.SmartShelfPreviews = (*Session)(nil)
+	_ backend.DeviceSmartShelves = (*Session)(nil)
 )
 
 func (s *Session) SmartShelvesSupported(ctx context.Context) (bool, error) {
@@ -33,8 +35,28 @@ func (s *Session) SmartShelvesSupported(ctx context.Context) (bool, error) {
 }
 
 func (s *Session) SmartShelves(ctx context.Context) ([]backend.SmartShelfResult, error) {
-	got, err := callAtAPILevel(ctx, s, smartShelvesAPILevel, func(c *client.Client) ([]api.ShelfResult, error) {
-		return c.Shelves(ctx)
+	return s.SmartShelvesForDevice(ctx, nil)
+}
+
+func (s *Session) SmartShelfDeviceLimit(ctx context.Context) (int, error) {
+	c, epoch := s.conn()
+	level, err := s.apiLevel(ctx, c, epoch)
+	if err != nil || level < shelfDeviceAPILevel {
+		return 0, err
+	}
+	return api.MaxBatch, nil
+}
+
+func (s *Session) SmartShelvesForDevice(ctx context.Context, chapterIDs []int) ([]backend.SmartShelfResult, error) {
+	if len(chapterIDs) > api.MaxBatch {
+		return nil, backend.ErrRejected
+	}
+	level := smartShelvesAPILevel
+	if len(chapterIDs) != 0 {
+		level = shelfDeviceAPILevel
+	}
+	got, err := callAtAPILevel(ctx, s, level, func(c *client.Client) ([]api.ShelfResult, error) {
+		return c.ShelvesForDevice(ctx, ids64(chapterIDs))
 	})
 	if err != nil {
 		return nil, shelfError(err)
@@ -53,8 +75,19 @@ func (s *Session) SmartShelfPreviewSupported(ctx context.Context) (bool, error) 
 }
 
 func (s *Session) PreviewSmartShelf(ctx context.Context, id int64, match string, rules []backend.SmartShelfRule) (backend.SmartShelfPreview, error) {
-	got, err := callAtAPILevel(ctx, s, shelfPreviewAPILevel, func(c *client.Client) (api.ShelfPreview, error) {
-		return c.PreviewShelf(ctx, api.PreviewShelf{ID: id, Match: match, Rules: apiShelfRules(rules)})
+	return s.PreviewSmartShelfForDevice(ctx, id, match, rules, nil)
+}
+
+func (s *Session) PreviewSmartShelfForDevice(ctx context.Context, id int64, match string, rules []backend.SmartShelfRule, chapterIDs []int) (backend.SmartShelfPreview, error) {
+	if len(chapterIDs) > api.MaxBatch {
+		return backend.SmartShelfPreview{}, backend.ErrRejected
+	}
+	level := shelfPreviewAPILevel
+	if len(chapterIDs) != 0 {
+		level = shelfDeviceAPILevel
+	}
+	got, err := callAtAPILevel(ctx, s, level, func(c *client.Client) (api.ShelfPreview, error) {
+		return c.PreviewShelf(ctx, api.PreviewShelf{ID: id, Match: match, Rules: apiShelfRules(rules), DeviceChapterIDs: ids64(chapterIDs)})
 	})
 	if err != nil {
 		return backend.SmartShelfPreview{}, shelfError(err)
@@ -62,9 +95,13 @@ func (s *Session) PreviewSmartShelf(ctx context.Context, id int64, match string,
 	if len(got.Rules) != len(rules) {
 		return backend.SmartShelfPreview{}, backend.ErrIncomplete
 	}
-	out := backend.SmartShelfPreview{Matched: ints(got.Matched), Unknown: ints(got.Unknown), Rules: make([]backend.SmartShelfRulePreview, len(rules))}
+	out := backend.SmartShelfPreview{
+		Matched: ints(got.Matched), Unknown: ints(got.Unknown),
+		UnverifiedDownloads: unverifiedDownloads(got.UnverifiedDownloads),
+		Rules:               make([]backend.SmartShelfRulePreview, len(rules)),
+	}
 	for i, r := range got.Rules {
-		out.Rules[i] = backend.SmartShelfRulePreview{Matched: r.Matched, Without: -1, Missing: r.Missing}
+		out.Rules[i] = backend.SmartShelfRulePreview{Matched: r.Matched, Unknown: r.Unknown, Without: -1, Missing: r.Missing}
 		if r.Without != nil {
 			out.Rules[i].Without = *r.Without
 		}
@@ -283,13 +320,23 @@ func smartShelfOf(s api.Shelf) backend.SmartShelf {
 	}
 }
 
+// Preserve absence on older servers. An explicit [] is a positive
+// statement that the drive caused none of the unknown memberships.
+func unverifiedDownloads(ids []int64) []int {
+	if ids == nil {
+		return nil
+	}
+	return ints(ids)
+}
+
 func smartShelfResultOf(r api.ShelfResult) backend.SmartShelfResult {
 	return backend.SmartShelfResult{
-		SmartShelf: smartShelfOf(r.Shelf),
-		Matched:    ints(r.Matched),
-		Included:   ints(r.Included),
-		Excluded:   ints(r.Excluded),
-		Unknown:    ints(r.Unknown),
+		SmartShelf:          smartShelfOf(r.Shelf),
+		Matched:             ints(r.Matched),
+		Included:            ints(r.Included),
+		Excluded:            ints(r.Excluded),
+		Unknown:             ints(r.Unknown),
+		UnverifiedDownloads: unverifiedDownloads(r.UnverifiedDownloads),
 	}
 }
 

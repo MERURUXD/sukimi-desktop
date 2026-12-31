@@ -388,6 +388,13 @@ func changeOf(ev api.Event) (backend.Change, bool) {
 	switch ev.Type {
 	case api.EventLibrary:
 		ch.Library = true
+	case api.EventDownload:
+		if ev.Download == nil || ev.Download.ChapterID != 0 && ev.Download.State != "done" {
+			return ch, false
+		}
+		ch.Downloads = true
+	case api.EventDownloader:
+		ch.Downloads = true
 	case api.EventManga:
 		if ev.Changed == nil || len(ev.Changed.MangaIDs) == 0 {
 			ch.AllManga = true

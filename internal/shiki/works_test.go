@@ -729,7 +729,7 @@ func TestLibrarySourceNamesFallbackDoesNotCancelSiblings(t *testing.T) {
 				}
 				return
 			}
-			json.NewEncoder(w).Encode([]api.Source{{ID: 101, Name: "缓存图源"}})
+			json.NewEncoder(w).Encode([]api.Source{{ID: 101, Name: "缓存图源"}, {ID: 102, Name: "缓存图源", Kind: "local"}})
 		case "/api/v1/library/works":
 			if failSources.Load() {
 				select {
@@ -759,12 +759,18 @@ func TestLibrarySourceNamesFallbackDoesNotCancelSiblings(t *testing.T) {
 
 	ctx := t.Context()
 	se := sk.NewLocal(handler)
+	if se.IsManagedSource("102") || se.IsManagedSource("") {
+		t.Fatal("assumed a managed source before the first directory response")
+	}
 	// First load populates cached source names.
 	lib, _, err := se.LibraryWithWorks(ctx)
 	if err != nil || len(lib.Manga) != 1 || lib.Manga[0].SourceName != "缓存图源" {
 		t.Fatalf("initial load = %+v, %v", lib, err)
 	}
 
+	if se.IsManagedSource("101") || !se.IsManagedSource("102") {
+		t.Fatal("managed sources must be identified by kind and ID, even with duplicate names")
+	}
 	// Second load fails /api/v1/sources; siblings must not be canceled and cached name must be preserved.
 	failSources.Store(true)
 	lib, _, err = se.LibraryWithWorks(ctx)
@@ -776,6 +782,15 @@ func TestLibrarySourceNamesFallbackDoesNotCancelSiblings(t *testing.T) {
 	}
 	if len(lib.Manga) != 1 || lib.Manga[0].SourceName != "缓存图源" {
 		t.Fatalf("expected cached source name, got %+v", lib.Manga)
+	}
+	if !se.IsManagedSource("102") {
+		t.Fatal("lost managed source on a transient error")
+	}
+	if err := se.SignOut(); err != nil {
+		t.Fatal(err)
+	}
+	if se.IsManagedSource("102") {
+		t.Fatal("managed source carried over to a new session")
 	}
 }
 
