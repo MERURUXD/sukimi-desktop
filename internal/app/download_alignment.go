@@ -26,9 +26,12 @@ func (a *app) downloadAlignmentMembers(id int) []int {
 }
 
 // Even a member with no downloads can disambiguate a repeated number or
-// dispute a match. A missing listing invalidates alignment for this work only.
+// dispute a match. Never align across sources with an incomplete listing.
 func (a *app) downloadSequences(id int, members []int, listings downloadAlignment, files map[int]savedEdition) []workch.Sequence {
 	if len(members) < 2 {
+		return nil
+	}
+	if len(files) < 2 {
 		return nil
 	}
 	titles := map[int]string{}
@@ -41,9 +44,12 @@ func (a *app) downloadSequences(id int, members []int, listings downloadAlignmen
 			titles[e.Manga] = cmp.Or(titles[e.Manga], e.Title)
 		}
 	}
-	if len(titles) < 2 {
-		return nil
-	}
+	// Offline manifests exist only for members with saved pages. With no
+	// server context, a complete local listing can still group its own versions.
+	localOnly := len(titles) == 1 && len(unlisted) == 0 && !slices.ContainsFunc(members, func(m int) bool {
+		_, ok := listings.server[m]
+		return ok
+	})
 	sources := make([]workch.Source, 0, len(members))
 	for _, m := range members {
 		manifest := listings.local[m]
@@ -58,6 +64,9 @@ func (a *app) downloadSequences(id int, members []int, listings downloadAlignmen
 				s.Chapters[i] = workch.Chapter{ID: c.ID, Name: c.Name, Scanlator: c.Scanlator, Missing: c.Missing}
 			}
 		} else {
+			if localOnly && len(manifest.Chapters) == 0 {
+				continue
+			}
 			if info != nil && info.total > len(manifest.Chapters) {
 				return nil
 			}

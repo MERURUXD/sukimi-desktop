@@ -171,10 +171,7 @@ func (a *app) acceptShelfWorks(library backend.WorkLibrary) {
 // The same availability projection applies to a work outside the library,
 // including titles kept only in Read Later.
 func (a *app) projectDownloads(m *manga, members []int) {
-	var device map[int]bool
-	if a.off != nil {
-		device = a.off.savedManga
-	}
+	_, device := a.deviceDownloadOwners(a.downloads)
 	var server map[int]int
 	blocked := a.downloads != nil && a.downloads.serverFilesBlocked()
 	verified := false

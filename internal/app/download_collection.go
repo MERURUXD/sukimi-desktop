@@ -18,6 +18,7 @@ import (
 // can confirm a file, and the last good inventory survives a failed refresh.
 type downloadCollection struct {
 	byChapter               map[int]backend.CompletedDownload
+	owners                  downloadOwners
 	listings                map[int][]backend.Chapter
 	listingRead             *downloadListingRead
 	observed                map[int]downloadBook // Pending or just-departed books for the legacy inventory.
@@ -203,7 +204,7 @@ func (a *app) refreshDownloadCollection(q *downloads) {
 	if collectHints {
 		known = a.knownDownloadBooks(q)
 	}
-	groups := a.downloadGroups()
+	groups, device := a.downloadGroups()
 	through := time.Now().UnixNano()
 	revision := q.revision
 	// A task can finish between the first inventory page and the first
@@ -258,9 +259,10 @@ func (a *app) refreshDownloadCollection(q *downloads) {
 				for _, row := range rows {
 					if !row.Unavailable {
 						counts[row.Manga]++
+						delete(device, row.Chapter)
 					}
 				}
-				requested = groups.needed(counts)
+				requested = groups.needed(counts, device)
 				listings = fetchDownloadListings(ctx, server, requested, slices.Values(rows))
 			}
 		}
@@ -419,6 +421,7 @@ func (a *app) acceptDownloadCollection(q *downloads, rows []backend.CompletedDow
 		previous := a.replayDownloads()
 		c.byChapter, c.counts, c.unavailable = next, counts, unavailable
 		c.version++
+		a.mergeDownloadOwners(q, previous)
 		// Login can start progress replay before this inventory arrives.
 		// Only retry if a pending chapter acquired a different known owner.
 		if st := a.offStore(); st != nil && a.account.Kind == backend.Shiki && st.Owner() == a.account {
@@ -470,7 +473,8 @@ func (c *downloadCollection) removeDeleted(results []backend.Downloaded) {
 		if r.Downloaded {
 			continue
 		}
-		_, found := c.byChapter[r.Chapter]
+		file, found := c.byChapter[r.Chapter]
+		c.owners.deleted(r)
 		if !found && c.unavailable[r.Chapter] == 0 {
 			continue
 		}
@@ -479,8 +483,8 @@ func (c *downloadCollection) removeDeleted(results []backend.Downloaded) {
 			c.version++
 			changed = true
 		}
-		if found && c.counts[r.Manga] > 0 {
-			c.counts[r.Manga]--
+		if found && c.counts[file.Manga] > 0 {
+			c.counts[file.Manga]--
 		}
 		delete(c.byChapter, r.Chapter)
 		delete(c.unavailable, r.Chapter)

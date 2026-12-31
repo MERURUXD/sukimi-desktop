@@ -110,6 +110,18 @@ func (a *app) rebuildDownloadBooks(q *downloads) {
 		}
 	}
 	files := downloadEditions(q.collection.byChapter, local, q.serverFilesBlocked())
+	moved, _ := a.deviceDownloadOwners(q)
+	for id, owner := range moved {
+		e := files[id]
+		if !e.device || e.server {
+			continue
+		}
+		e.Manga, e.Title, e.SourceID, e.Cover = owner.id, cmp.Or(owner.title, e.Title), owner.source, owner.cover
+		if m := a.mangaByID(owner.id); m != nil {
+			e.Title, e.SourceID = cmp.Or(m.title, e.Title), cmp.Or(m.source, e.SourceID)
+		}
+		files[id] = e
+	}
 	var rows []*savedBook
 	if q.tab == downloadRecent {
 		rows = recentDownloadBooks(files, history)

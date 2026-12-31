@@ -275,9 +275,11 @@ func (a *app) deviceDownloadsChanged(st *offline.Store) {
 	}
 	if saved := st.SavedMangaIDs(); !maps.Equal(a.off.savedManga, saved) {
 		a.off.savedManga = saved
-		a.ensureDownloadListings()
 	}
 	a.libraryRev++
+	// A second translation from the same source can require alignment
+	// without changing the set of books with downloads.
+	a.ensureDownloadListings()
 	a.shelfDeviceDownloadsChanged()
 }
 

@@ -11,24 +11,19 @@ import (
 )
 
 // A saved subset cannot reveal duplicate numbers, volumes or conflicts in
-// the rest of a series. Snapshot just the groups for a batched listing.
-type downloadGroup struct {
-	members  []int
-	onDevice bool
-}
+// the rest of a series. Snapshot membership and saved IDs for a batched read.
+type downloadGroups map[int][]int
 
-type downloadGroups map[int]downloadGroup
-
-func (a *app) downloadGroups() downloadGroups {
+func (a *app) downloadGroups() (downloadGroups, map[int]int) {
 	if _, ok := a.conn.(backend.DownloadListings); !ok {
-		return nil
+		return nil, nil
 	}
 	groups := downloadGroups{}
 	add := func(id int, w *backend.Work) {
 		if w == nil || len(w.MangaIDs) < 2 {
 			return
 		}
-		groups[id] = downloadGroup{members: w.MangaIDs, onDevice: a.off != nil && a.off.savedManga[id]}
+		groups[id] = w.MangaIDs
 	}
 	for id, g := range a.marks.personal.groups {
 		add(id, &g.Work)
@@ -38,21 +33,38 @@ func (a *app) downloadGroups() downloadGroups {
 			add(id, &card.work.Work)
 		}
 	}
-	return groups
+	if st := a.offStore(); st != nil && len(groups) != 0 {
+		owners := st.SavedChapterOwners()
+		moved, _ := a.deviceDownloadOwners(a.downloads)
+		for chapter, book := range moved {
+			if owners[chapter] != 0 {
+				owners[chapter] = book.id
+			}
+		}
+		return groups, owners
+	}
+	return groups, nil
 }
 
-func (g downloadGroups) needed(counts map[int]int) map[int]bool {
-	present := func(id int) bool { return g[id].onDevice || counts[id] > 0 }
+// Count distinct chapter IDs across both locations. Two translations can
+// belong to the same member, and an unsaved member can dispute the match.
+func (g downloadGroups) needed(serverCounts, deviceOnly map[int]int) map[int]bool {
+	localCounts := map[int]int{}
+	for _, id := range deviceOnly {
+		if g[id] != nil {
+			localCounts[id]++
+		}
+	}
+	copies := func(id int) int { return serverCounts[id] + localCounts[id] }
 	needed := map[int]bool{}
-	for id, group := range g {
-		if needed[id] || !present(id) {
+	for id, members := range g {
+		if needed[id] || copies(id) == 0 {
 			continue
 		}
-		// A single source of saved files cannot match another source.
-		if !slices.ContainsFunc(group.members, func(other int) bool { return other != id && present(other) }) {
+		if copies(id) < 2 && !slices.ContainsFunc(members, func(other int) bool { return other != id && copies(other) > 0 }) {
 			continue
 		}
-		for _, member := range group.members {
+		for _, member := range members {
 			needed[member] = true
 		}
 	}
@@ -79,7 +91,13 @@ func (a *app) ensureDownloadListings() {
 	if c.loading || c.again || read == nil || read.loading {
 		return
 	}
-	needed := a.downloadGroups().needed(c.counts)
+	groups, device := a.downloadGroups()
+	for chapter := range device {
+		if _, ok := c.byChapter[chapter]; ok {
+			delete(device, chapter)
+		}
+	}
+	needed := groups.needed(c.counts, device)
 	if maps.Equal(needed, read.requested) {
 		return
 	}
