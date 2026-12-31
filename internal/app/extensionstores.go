@@ -122,6 +122,9 @@ func (a *app) refreshExtensionStore(id string) {
 
 func (a *app) cancelStoreKeyChange() {
 	if e := a.extensionStores; e != nil && e.action == extensionStoreIdle {
+		if e.change != nil {
+			a.settingsConfirmRefocus = storeTrustKey(e.change.Store)
+		}
 		e.change = nil
 	}
 }
@@ -179,6 +182,9 @@ func (a *app) requestExtensionStoreRemoval(indexURL string) {
 
 func (a *app) cancelExtensionStoreRemoval() {
 	if e := a.extensionStores; e != nil && e.action == extensionStoreIdle {
+		if e.remove != nil {
+			a.settingsConfirmRefocus = storeRemoveKey(e.remove.indexURL)
+		}
 		e.remove = nil
 		e.actionProblem = false
 	}

@@ -590,9 +590,12 @@ func (a *app) shelfSettings() {
 			return
 		}
 		settingsSection(m.SettingsShelves(), "", func() {
-			settingsLinkLive("manage-shelves", m.SettingsManageShelves(), "",
-				live(func() string { return m.SettingsShelfCount(len(a.bookshelves())) }),
-				func() { a.openSettingsPage(pageShelves) })
+			a.returnSettingsPageFocus(
+				settingsLinkLive("manage-shelves", m.SettingsManageShelves(), "",
+					live(func() string { return m.SettingsShelfCount(len(a.bookshelves())) }),
+					func() { a.openSettingsPage(pageShelves) }),
+				"manage-shelves",
+			)
 		})
 	})
 }

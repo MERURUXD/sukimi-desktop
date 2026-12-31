@@ -81,7 +81,10 @@ func (a *app) aboutSettings() {
 		})
 	})
 	settingsSection("", "", func() {
-		settingsLink("settings-licenses-open", m.SettingsAboutLicensesTitle(), "", "", func() { a.openSettingsPage(pageLicenses) })
+		a.returnSettingsPageFocus(
+			settingsLink("settings-licenses-open", m.SettingsAboutLicensesTitle(), "", "", func() { a.openSettingsPage(pageLicenses) }),
+			"settings-licenses-open",
+		)
 	})
 }
 

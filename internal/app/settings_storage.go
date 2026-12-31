@@ -487,6 +487,7 @@ func (a *app) storageOverview(m locales.Messages) {
 					Lead: func() { storageSwatch(p.page, p.cache, 0) },
 					Name: a.storageRowName(p.page),
 				}, func() { a.openSettingsPage(p.page) })
+				a.returnSettingsPageFocus(row, p.page)
 				a.storageRowRise(a.storagePoint(row, p.page), i, p.page)
 			}
 			if !cache && a.offlineRoot == "" {

@@ -693,8 +693,10 @@ func (a *app) tagRows(m locales.Messages) {
 						Title:        m.LibraryDeleteTagPrompt(name),
 						ConfirmLabel: m.SettingsActionDelete(),
 						ConfirmKey:   "tag-delete-confirm",
-						FocusCancel:  true,
-						OnCancel:     func() { tm.confirm = "" },
+						OnCancel: func() {
+							a.settingsConfirmRefocus = tagDeleteKey(name)
+							tm.confirm = ""
+						},
 						OnConfirm: func() {
 							tm.confirm = ""
 							a.saveTags(marks.ChangedTags(a.managedTagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, name) }))
@@ -727,7 +729,10 @@ func (a *app) tagRows(m locales.Messages) {
 					})
 					settingsRowActions(func() bool { return hovered.Get() || tile.FocusWithin() }, func() {
 						toolButton("rename", m.LibraryRenameTag(name), iconRename, false, func() { tm.editing, tm.text, tm.confirm = name, name, "" })
-						toolButton("delete", m.LibraryDeleteTagEverywhere(name), iconTrash, false, func() { tm.confirm = name })
+						a.returnSettingsConfirmFocus(
+							toolButton("delete", m.LibraryDeleteTagEverywhere(name), iconTrash, false, func() { tm.confirm = name }),
+							tagDeleteKey(name),
+						)
 					})
 				})
 			})

@@ -79,12 +79,15 @@ func (a *app) downloadPolicyRows(m locales.Messages) {
 			step: func(delta int) { a.setDownloadAhead(a.cfg.downloadAhead() + delta) },
 		})
 	})
-	settingsLinkLive("download-scope", m.SettingsDownloadScope(), "", live(func() string {
-		if st := a.dlPolicy; st != nil && st.scopeLoaded {
-			return downloadScopeSummary(m, st.scope)
-		}
-		return ""
-	}), func() { a.openSettingsPage(pageDownloadScope) })
+	a.returnSettingsPageFocus(
+		settingsLinkLive("download-scope", m.SettingsDownloadScope(), "", live(func() string {
+			if st := a.dlPolicy; st != nil && st.scopeLoaded {
+				return downloadScopeSummary(m, st.scope)
+			}
+			return ""
+		}), func() { a.openSettingsPage(pageDownloadScope) }),
+		"download-scope",
+	)
 }
 
 // scopeShelf is a manual shelf the server can include in or exclude from downloads.

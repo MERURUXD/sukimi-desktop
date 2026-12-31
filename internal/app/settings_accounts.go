@@ -341,6 +341,7 @@ func (a *app) userRow(v *accountsView, u backend.User, reset, remove func()) {
 				ConfirmDisabled: v.busy,
 				OnCancel: func() {
 					if !v.busy {
+						a.settingsConfirmRefocus = userDeleteKey(u.ID)
 						v.deleteFor = 0
 					}
 				},
@@ -374,9 +375,12 @@ func (a *app) userRow(v *accountsView, u backend.User, reset, remove func()) {
 						settingsTextButton(m.SettingsResetPassword()).Disabled(off).OnClick(act(func() {
 							v.resetFor, v.deleteFor, v.resetPassword, v.problem = u.ID, 0, "", nil
 						}))
-						toolButton("delete", m.SettingsDeleteUser(u.Name), iconTrash, off, func() {
-							v.deleteFor, v.resetFor, v.resetPassword, v.problem = u.ID, 0, "", nil
-						})
+						a.returnSettingsConfirmFocus(
+							toolButton("delete", m.SettingsDeleteUser(u.Name), iconTrash, off, func() {
+								v.deleteFor, v.resetFor, v.resetPassword, v.problem = u.ID, 0, "", nil
+							}),
+							userDeleteKey(u.ID),
+						)
 					})
 				}
 			}

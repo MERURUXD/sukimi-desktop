@@ -612,7 +612,6 @@ type settingsConfirmOpts struct {
 	ConfirmLabel    string
 	ConfirmKey      string
 	ConfirmVariant  kitButtonVariant // Defaults to btnDanger when zero: glass is never a confirm button.
-	FocusCancel     bool             // Focus Cancel as the row opens, for lists whose rebuild would otherwise drop the keyboard focus.
 	CancelDisabled  bool
 	ConfirmDisabled bool
 	AskedAt         *time.Time // When the confirmation was asked for. Required where a refresh remakes the row; see onConfirmClickSince.
@@ -674,9 +673,9 @@ func settingsConfirmActions(o settingsConfirmOpts) {
 			o.OnConfirm()
 		}
 	})
-	back := settingsQuietButton(cancelLabel).Disabled(o.CancelDisabled).OnClick(cancel)
-	if o.FocusCancel {
-		back.AutoFocus()
+	back := settingsQuietButton(cancelLabel).Key("settings-confirm-cancel").Disabled(o.CancelDisabled).OnClick(cancel)
+	if !o.CancelDisabled {
+		back.AutoFocus(ui.FocusOptions{PreventScroll: true})
 	}
 	btn := kitButton(o.ConfirmLabel, kitButtonOpts{
 		Variant:  variant,

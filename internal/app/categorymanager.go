@@ -302,6 +302,9 @@ func (a *app) requestCategoryDeletion(id int) {
 
 func (a *app) cancelCategoryDeletion() {
 	if m := a.categoryManager; m != nil && m.action == categoryIdle {
+		if m.remove != nil {
+			a.settingsConfirmRefocus = catDeleteKey(m.remove.id)
+		}
 		m.remove = nil
 	}
 }

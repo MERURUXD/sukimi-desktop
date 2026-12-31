@@ -216,6 +216,7 @@ func (a *app) offlineOrphanRows() {
 					facts = append(facts, m.SettingsOfflineOrphanPending(x.Pending))
 				}
 				owner := x.Owner
+				orphanKey := offlineOrphanDeleteKey(owner)
 				settingsTile().Label(title).Children(func() {
 					if o.confirm != nil && *o.confirm == owner {
 						settingsConfirmRow(settingsConfirmOpts{
@@ -227,8 +228,11 @@ func (a *app) offlineOrphanRows() {
 							CancelDisabled:  off,
 							ConfirmDisabled: off,
 							AskedAt:         &o.askedAt,
-							OnCancel:        func() { o.confirm = nil },
-							OnConfirm:       func() { a.discardOfflineOrphan(owner) },
+							OnCancel: func() {
+								a.settingsConfirmRefocus = orphanKey
+								o.confirm = nil
+							},
+							OnConfirm: func() { a.discardOfflineOrphan(owner) },
 						})
 						return
 					}
@@ -238,7 +242,8 @@ func (a *app) offlineOrphanRows() {
 							settingHint(strings.Join(facts, " · "))
 							settingHint(m.SettingsOfflineOrphanHint())
 						})
-						kitButton(m.SettingsDelete(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Ink: kitTokens().Danger}).Disabled(off || o.confirm != nil).OnClick(act(func() { o.confirm, o.askedAt = &owner, c.Now() }))
+						b := kitButton(m.SettingsDelete(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Ink: kitTokens().Danger}).Key(orphanKey).Disabled(off || o.confirm != nil).OnClick(act(func() { o.confirm, o.askedAt = &owner, c.Now() }))
+						a.returnSettingsConfirmFocus(b, orphanKey)
 					})
 				})
 			}

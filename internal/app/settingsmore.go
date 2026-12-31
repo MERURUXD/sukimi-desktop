@@ -27,8 +27,8 @@ func (a *app) categoryTabShown() bool {
 	return a.section == sectionSettings && a.settingsTab == "library" && !a.managesShelves()
 }
 
-func toolButton(key, label string, icon *ui.SVG, off bool, do func()) {
-	kitIconButton(label, icon, kitButtonOpts{
+func toolButton(key, label string, icon *ui.SVG, off bool, do func()) ui.Element {
+	return kitIconButton(label, icon, kitButtonOpts{
 		Variant:  btnGhost,
 		Size:     sizeSM,
 		Disabled: off,
@@ -323,7 +323,10 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 						d.renameID, d.rename, d.renameSent = id, k.name, false
 						m.actionStatus, m.actionProblem = nil, false
 					})
-					toolButton("delete", msgs.SettingsDeleteCategory(k.name), iconTrash, off, func() { a.requestCategoryDeletion(id) })
+					a.returnSettingsConfirmFocus(
+						toolButton("delete", msgs.SettingsDeleteCategory(k.name), iconTrash, off, func() { a.requestCategoryDeletion(id) }),
+						catDeleteKey(id),
+					)
 				})
 				toggle(live(func() bool {
 					if cur := m.find(id); cur != nil {
@@ -564,9 +567,15 @@ func (a *app) storeRow(e *extensionStores, s extensionStore, busy bool) {
 				}
 			})
 			if signed {
-				toolButton("refresh", m.SettingsExtensionStoreRefreshTooltip(name), iconRefresh, busy || e.remove != nil, func() { a.refreshExtensionStore(s.id) })
+				a.returnSettingsConfirmFocus(
+					toolButton("refresh", m.SettingsExtensionStoreRefreshTooltip(name), iconRefresh, busy || e.remove != nil, func() { a.refreshExtensionStore(s.id) }),
+					storeTrustKey(s.id),
+				)
 			}
-			toolButton("remove", m.SettingsRemoveExtensionTooltip(name), iconTrash, busy || e.remove != nil, func() { a.requestExtensionStoreRemoval(s.indexURL) })
+			a.returnSettingsConfirmFocus(
+				toolButton("remove", m.SettingsRemoveExtensionTooltip(name), iconTrash, busy || e.remove != nil, func() { a.requestExtensionStoreRemoval(s.indexURL) }),
+				storeRemoveKey(s.indexURL),
+			)
 		})
 	})
 }
