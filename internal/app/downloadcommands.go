@@ -98,6 +98,18 @@ func (a *app) downloadBusy() bool {
 	return a.downloads != nil && a.downloads.command != nil
 }
 
+func (kind downloadKind) writesHistory() bool {
+	switch kind {
+	case downloadEnqueue, downloadUnread, downloadRetry, downloadRemove:
+		return true
+	}
+	return false
+}
+
+func (a *app) downloadHistoryBusy() bool {
+	return a.downloadBusy() && a.downloads.command.kind.writesHistory()
+}
+
 func (q *downloads) ids(state backend.DownloadState) []int {
 	var ids []int
 	for _, d := range q.queue {
@@ -167,6 +179,10 @@ func (a *app) runDownload(cmd downloadCommand) {
 		if len(cmd.ids) == 0 && len(cmd.works) == 0 && len(cmd.keep) == 0 {
 			return
 		}
+	}
+	if cmd.kind.writesHistory() && a.downloadStoreMoving() {
+		a.fail(a.messages().OfflineMoving())
+		return
 	}
 	if a.downloads == nil {
 		a.downloads = &downloads{}

@@ -12,6 +12,9 @@ import (
 type downloadJournal struct {
 	mu    sync.Mutex
 	store *offline.Store
+
+	// UI thread only. A session change discards the pending reopen callback.
+	moveReopenGen *int
 }
 
 func (j *downloadJournal) bind(st *offline.Store) {
