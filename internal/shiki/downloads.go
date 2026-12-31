@@ -272,7 +272,9 @@ func (s *Session) ForgetMissingDownloads(ctx context.Context) (int, error) {
 }
 
 // DeleteDownloads reports removed copies and omits chapters unknown to the server.
-// If a later batch fails, results from completed batches are still returned.
+// If a later batch fails, results from completed batches are still returned, except
+// when the session is superseded (backend.ErrNoToken), in which case nil is returned
+// so stale session results are not applied.
 func (s *Session) DeleteDownloads(ctx context.Context, chapters []int) ([]backend.Downloaded, error) {
 	var out []backend.Downloaded
 	err := batches(ctx, s, chapters, func(c *client.Client, ids []int64) error {
