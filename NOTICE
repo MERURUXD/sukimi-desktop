@@ -5,6 +5,9 @@ The original code in this repository is licensed under the Apache License,
 Version 2.0 (see LICENSE). Third-party material keeps its own terms:
 
 - Third-party code, fonts, icons and data: resources/third-party-licenses.txt.
+- Website icons in internal/app/siteicons identify their respective services
+  and belong to their respective owners. See internal/app/siteicons/README.md
+  for the original assets and sources.
 - internal/suwayomi/schema.graphql is the API schema of Suwayomi-Server
   (https://github.com/Suwayomi/Suwayomi-Server), Mozilla Public License 2.0.
 - Upscaling models downloaded at run time are not part of this repository and

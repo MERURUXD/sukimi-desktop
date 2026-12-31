@@ -698,6 +698,9 @@ func (a *app) otherTrackersRow(d *detail, v trackView) {
 }
 
 func trackerBadge(name string, size float32) ui.Element {
+	if bmp := trackerIcons()[strings.ToLower(strings.TrimSpace(name))]; bmp != nil {
+		return siteIconTile(bmp, size, size/4)
+	}
 	g := "?"
 	if rs := []rune(name); len(rs) > 0 {
 		g = strings.ToUpper(string(rs[0]))
@@ -705,9 +708,6 @@ func trackerBadge(name string, size float32) ui.Element {
 	hue := float32(0)
 	for _, r := range name {
 		hue = float32(math.Mod(float64(hue*31+float32(r)), 360))
-	}
-	if strings.Contains(strings.ToLower(name), "bangumi") {
-		hue = 330
 	}
 	b := ui.Box().Style(
 		style.Width(size), style.Height(size), style.Radius(size/2),
