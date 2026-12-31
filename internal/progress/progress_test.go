@@ -417,6 +417,28 @@ func TestUnsentMergesInFlightAndPendingPerChapter(t *testing.T) {
 	}
 }
 
+func TestQueuedKeepsDebounceAndLatestVerification(t *testing.T) {
+	r := newRig(t)
+	r.gate = make(chan struct{})
+	r.s.Set(Write{Chapter: 1, Page: 3, Read: true})
+	r.s.Flush()
+	r.s.Set(Write{Chapter: 1, Page: 1})
+	r.s.Flush()
+	r.s.Set(Write{Chapter: 1, Page: 2, Verify: true})
+	r.s.Flush()
+	r.s.Set(Write{Chapter: 2, Page: 5})
+	got := r.s.Queued()
+	r.s.Clear(2)
+	close(r.gate)
+	r.settle(2)
+	if want := (Write{Chapter: 1, Page: 2, Read: true, Verify: true}); len(got) != 1 || got[0] != want {
+		t.Fatalf("queued progress = %+v, want %+v", got, want)
+	}
+	if r.s.Pending() || len(r.done) != 2 || !r.done[1].Verify {
+		t.Fatalf("taking a snapshot flushed a tentative turn or lost verification: %+v", r.done)
+	}
+}
+
 func TestAtTracksLastQueuedPositionPerChapter(t *testing.T) {
 	r := newRig(t)
 	r.gate = make(chan struct{})

@@ -21,6 +21,11 @@ var (
 	ErrCommit  = errors.New("cannot commit Shiki directory")
 )
 
+// IsFull recognizes free-space failures from both file writes and preflight checks.
+func IsFull(err error) bool {
+	return errors.Is(err, ErrNoSpace) || diskFull(err)
+}
+
 func checkPath(path string, source os.FileInfo) error {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || filepath.Dir(path) == path || invalidName(path) {
 		return ErrUnsafe

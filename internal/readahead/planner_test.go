@@ -343,6 +343,24 @@ func TestDiffUnifiedSameLogicalChapter(t *testing.T) {
 	}
 }
 
+func TestWindowSkipSavedPreservesAnchorAndSource(t *testing.T) {
+	u := workch.Unify(1, []workch.Source{
+		{Manga: 1, Title: "T", Chapters: seqChapters(10, 5, 100)},
+		{Manga: 2, Title: "T", Chapters: seqChapters(10, 5, 200)},
+	}, nil)
+	cur := workch.Ref{Manga: 1, Chapter: 110}
+	w := PlanMulti(u, workch.Start(u, cur), cur, 3, nil, nil).Window
+	w.SkipSaved(func(id int) bool { return id == 110 || id == 112 })
+	if w.Anchor != cur.Chapter || w.AnchorRef != cur || !slices.Equal(w.Chapters, []int{111, 113}) ||
+		!slices.Equal(w.Refs, []workch.Ref{{Manga: 1, Chapter: 111}, {Manga: 1, Chapter: 113}}) {
+		t.Fatalf("saved successor broke the window: %+v", w)
+	}
+	w.SkipSaved(func(int) bool { return true })
+	if w.Anchor != cur.Chapter || len(w.Chapters) != 0 || len(w.Refs) != 0 {
+		t.Fatalf("empty window must retain its anchor: %+v", w)
+	}
+}
+
 func TestPlanSingle(t *testing.T) {
 	tests := []struct {
 		name     string

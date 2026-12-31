@@ -15,6 +15,9 @@ const readingFile = "reading.json"
 
 func (s *Store) saveReading(next []backend.ReadingSession) error {
 	if len(next) == 0 {
+		if err := s.CheckLocation(); err != nil {
+			return err
+		}
 		return removeFile(filepath.Join(s.dir, readingFile))
 	}
 	if err := s.own(); err != nil {

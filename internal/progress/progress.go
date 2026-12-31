@@ -30,6 +30,7 @@ type Write struct {
 	Page    int
 	Read    bool
 	At      int64 // Reading time in Unix seconds for a resent write; zero means the time it is saved.
+	Verify  bool  // The reader opened from a device copy without confirming server progress.
 }
 
 // At compares the reader position with the last write that will reach the
@@ -139,15 +140,20 @@ func (s *Syncer) Flush() {
 // syncer: its remaining completions no longer say what was lost.
 func (s *Syncer) Unsent() []Write {
 	s.Flush()
-	var out []Write
-	for _, w := range s.queue {
-		i := slices.IndexFunc(out, func(o Write) bool { return o.Chapter == w.Chapter })
-		if i < 0 {
-			out = append(out, w)
-			continue
+	return s.Queued()
+}
+
+// Queued snapshots writes that can no longer be cancelled, including the
+// in-flight write. It leaves any debounced page turn alone.
+func (s *Syncer) Queued() []Write {
+	// enqueue already coalesced every chapter except the in-flight one.
+	out := slices.Clone(s.queue)
+	for i := 1; i < len(out); i++ {
+		if out[i].Chapter == out[0].Chapter {
+			out[i].Read = out[i].Read || out[0].Read
+			out[0] = out[i]
+			return slices.Delete(out, i, i+1)
 		}
-		w.Read = w.Read || out[i].Read
-		out[i] = w
 	}
 	return out
 }
@@ -177,7 +183,8 @@ func (s *Syncer) enqueue(w Write) {
 	}
 	for i := start; i < len(s.queue); i++ {
 		if q := &s.queue[i]; q.Chapter == w.Chapter {
-			q.Page, q.Read, q.At = w.Page, q.Read || w.Read, w.At
+			w.Read = q.Read || w.Read
+			*q = w
 			return
 		}
 	}

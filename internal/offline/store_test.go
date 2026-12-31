@@ -549,14 +549,22 @@ func TestTrimDeletesEarliestFinishedFirstAndStopsAtUnread(t *testing.T) {
 	s.Record(Progress{Chapter: 72, Read: true, At: 50}, false)
 	s.Record(Progress{Chapter: 71, Read: true, At: 60}, false)
 
+	before := s.DownloadRevision()
 	if !s.Trim(20, 0) || s.Has(72) || !s.Has(71) || !s.Has(73) {
 		t.Fatal("Trimming should first remove chapter 2, the earliest finished chapter")
 	}
+	if s.DownloadRevision() == before {
+		t.Error("quota eviction did not invalidate the cached download list")
+	}
+	before = s.DownloadRevision()
 	if s.Trim(5, 0) {
 		t.Fatal("Trimming should report failure if the limit is still exceeded after removing finished chapters")
 	}
 	if s.Has(71) || !s.Has(73) {
 		t.Fatal("Unfinished chapters should not be removed")
+	}
+	if s.DownloadRevision() == before {
+		t.Error("partial eviction did not invalidate the cached download list")
 	}
 }
 

@@ -6,6 +6,7 @@
 //	owner.json                     account and server address
 //	pending.json                   progress awaiting sync
 //	reading.json                   reading sessions awaiting upload
+//	downloads.json                 manual downloads from this device, kept for a week
 //	m<title id>/manga.json         title manifest, including chapter progress
 //	m<title id>/cover              original cover image
 //	m<title id>/c<chapter id>/0000  saved page images, numbered in order
@@ -67,6 +68,7 @@ type Chapter struct {
 	ID         int    `json:"id"`
 	Order      int    `json:"order"`
 	Name       string `json:"name"`
+	Scanlator  string `json:"scanlator,omitempty"`
 	Uploaded   int64  `json:"uploaded,omitempty"`
 	LastPage   int    `json:"lastPage,omitempty"`
 	Read       bool   `json:"read,omitempty"`
@@ -86,6 +88,7 @@ type Manga struct {
 	Seq      int       `json:"seq"` // Insertion order in the manifest, used to sort the offline shelf.
 	Title    string    `json:"title"`
 	Author   string    `json:"author,omitempty"`
+	SourceID string    `json:"source,omitempty"`
 	LastRead int       `json:"lastRead,omitempty"`
 	Cover    bool      `json:"cover,omitempty"`
 	Chapters []Chapter `json:"chapters"`
@@ -96,6 +99,8 @@ type Progress struct {
 	Page    int   `json:"page"`
 	Read    bool  `json:"read,omitempty"`
 	At      int64 `json:"at"` // Local timestamp in seconds.
+	// A merged chapter can still be stored under its former manga on disk.
+	ServerManga int `json:"serverManga,omitempty"`
 }
 
 type index struct {
@@ -109,10 +114,12 @@ type Store struct {
 	owner          backend.Account
 	addr           string
 	dir            string
+	location       Location
 	owned          bool // owner.json has been recorded in the directory.
 	idx            index
-	saved          map[int]int // Maps chapter ID to manga ID for stored chapters only.
-	chapterToManga map[int]int // Maps every indexed chapter ID to its manga ID.
+	saved          map[int]int   // Maps chapter ID to manga ID for stored chapters only.
+	chapterToManga map[int]int   // A listing may include chapters without any pages here.
+	otherListings  map[int][]int // Only IDs shared by multiple manifests after a merge.
 	// missing counts chapters listed on disk as saved when Open found no directory for them.
 	missing int
 	// unsettled marks chapters left without a copy in place by a failed overwrite. The manifest keeps
@@ -131,7 +138,10 @@ type Store struct {
 	progressed map[int]uint64
 	listed     map[int]uint64
 	// reading holds unreported reading sessions (see reading.go).
-	reading []backend.ReadingSession
+	reading     []backend.ReadingSession
+	downloads   []DownloadActivity
+	downloadErr error
+	downloadRev uint64
 	// broken and setAside record damaged files found by Open (see damage.go).
 	broken   []BrokenManga
 	setAside []string
@@ -209,10 +219,15 @@ const (
 // Subsequent accounts get their own stores. The caller must not keep another
 // Store open on the legacy directory during a claim.
 func Open(root string, owner backend.Account, addr string) (*Store, error) {
+	return Location{Root: root}.Open(owner, addr)
+}
+
+func (loc Location) open(owner backend.Account, addr string) (*Store, error) {
+	root := loc.Root
 	if root == "" || owner.Key() == "" {
 		return nil, ErrNoLocation
 	}
-	s := &Store{owner: owner, addr: strings.TrimRight(addr, "/"), dir: Dir(root, owner)}
+	s := &Store{owner: owner, addr: strings.TrimRight(addr, "/"), dir: Dir(root, owner), location: loc}
 	if err := claim(root, owner); err != nil {
 		return nil, err
 	}
@@ -232,6 +247,7 @@ func Open(root string, owner backend.Account, addr string) (*Store, error) {
 	s.dropMissingChapters()
 	s.reindex()
 	s.sweepOrphanChapters()
+	s.loadDownloadHistory()
 	if _, err := os.Stat(s.dir); err == nil {
 		s.own() // Record ownership for claimed or old directories; retry on the next write if it fails.
 	}
@@ -273,6 +289,9 @@ type ownerRecord struct {
 // own writes the owner record used by Orphans to identify data for another
 // server. Call it with Store.mu held or during Open.
 func (s *Store) own() error {
+	if err := s.CheckLocation(); err != nil {
+		return err
+	}
 	if s.owned {
 		return nil
 	}
@@ -401,12 +420,13 @@ func dirGone(path string) bool {
 func (s *Store) reindex() {
 	s.saved = map[int]int{}
 	s.chapterToManga = map[int]int{}
-	for _, m := range s.idx.Mangas {
+	s.otherListings = nil
+	// Keep the first listing as the fallback, as before. The last available
+	// copy in manifest order still determines the physical directory.
+	for _, m := range slices.Backward(s.idx.Mangas) {
+		s.updateChapterIndex(m.ID, nil, m.Chapters)
 		for _, c := range m.Chapters {
-			if _, exists := s.chapterToManga[c.ID]; !exists {
-				s.chapterToManga[c.ID] = m.ID
-			}
-			if s.available(c) {
+			if s.available(c) && s.saved[c.ID] == 0 {
 				s.saved[c.ID] = m.ID
 			}
 		}
@@ -418,13 +438,38 @@ func (s *Store) updateChapterIndex(mangaID int, oldChapters, newChapters []Chapt
 		s.chapterToManga = make(map[int]int, len(newChapters))
 	}
 	for _, c := range oldChapters {
+		others := s.otherListings[c.ID]
 		if s.chapterToManga[c.ID] == mangaID {
-			delete(s.chapterToManga, c.ID)
+			if len(others) == 0 {
+				delete(s.chapterToManga, c.ID)
+				continue
+			}
+			s.chapterToManga[c.ID] = others[len(others)-1]
+			others = others[:len(others)-1]
+		} else {
+			others = slices.DeleteFunc(others, func(id int) bool { return id == mangaID })
+		}
+		if len(others) == 0 {
+			delete(s.otherListings, c.ID)
+		} else {
+			s.otherListings[c.ID] = others
 		}
 	}
 	for _, c := range newChapters {
+		if prev := s.chapterToManga[c.ID]; prev != 0 && prev != mangaID {
+			if s.otherListings == nil {
+				s.otherListings = make(map[int][]int)
+			}
+			s.otherListings[c.ID] = append(s.otherListings[c.ID], prev)
+		}
 		s.chapterToManga[c.ID] = mangaID
 	}
+}
+
+// A Shiki merge can move a chapter ID to a new listing without moving the
+// device files. Prefer their manifest until the copy is removed.
+func (s *Store) localManga(chapter int) int {
+	return cmp.Or(s.saved[chapter], s.chapterToManga[chapter])
 }
 
 func (s *Store) mangaDir(id int) string { return filepath.Join(s.dir, fmt.Sprintf("m%d", id)) }
@@ -539,7 +584,12 @@ func (s *Store) manga(id int) *Manga {
 }
 
 func (s *Store) chapter(id int) (*Manga, *Chapter) {
-	for _, m := range s.idx.Mangas {
+	return s.chapterIn(s.localManga(id), id)
+}
+
+func (s *Store) chapterIn(manga, id int) (*Manga, *Chapter) {
+	m := s.manga(manga)
+	if m != nil {
 		for i := range m.Chapters {
 			if m.Chapters[i].ID == id {
 				return m, &m.Chapters[i]
@@ -605,6 +655,7 @@ func (s *Store) putMangaAt(in Manga, now int64, at uint64) error {
 		next.Cover = old.Cover
 		// Do not erase offline metadata when a server refresh returns empty fields.
 		next.Title = cmp.Or(next.Title, old.Title)
+		next.SourceID = cmp.Or(next.SourceID, old.SourceID)
 		next.Author = cmp.Or(next.Author, old.Author)
 		var pendingSet map[int]struct{}
 		if len(s.idx.Pending) > 0 {
@@ -685,6 +736,7 @@ func (s *Store) noteListed(manga int, at uint64) {
 		s.listed = map[int]uint64{}
 	}
 	s.listed[manga] = at
+	s.downloadRev++
 }
 
 func (s *Store) noteProgress(chapter int) {
@@ -692,6 +744,7 @@ func (s *Store) noteProgress(chapter int) {
 		s.progressed = map[int]uint64{}
 	}
 	s.progressed[chapter] = s.nextSeq()
+	s.downloadRev++
 }
 
 func further(a, b Chapter) bool {
@@ -702,6 +755,9 @@ func further(a, b Chapter) bool {
 }
 
 func (s *Store) SaveCover(manga int, data []byte) error {
+	if err := s.CheckLocation(); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	m := s.manga(manga)
@@ -725,6 +781,9 @@ func (s *Store) SaveCover(manga int, data []byte) error {
 }
 
 func (s *Store) Cover(manga int) ([]byte, error) {
+	if err := s.CheckLocation(); err != nil {
+		return nil, err
+	}
 	return os.ReadFile(filepath.Join(s.mangaDir(manga), coverFile))
 }
 
@@ -749,13 +808,38 @@ func (s *Store) Has(chapter int) bool {
 	return ok
 }
 
+// SavedChapterIDs snapshots complete chapters only. A manifest can include
+// many unsaved chapters as well as unavailable interrupted replacements.
+func (s *Store) SavedChapterIDs() []int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ids := make([]int, 0, len(s.saved))
+	for id := range s.saved {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+// SavedMangaIDs snapshots membership for library filtering without copying chapter lists.
+func (s *Store) SavedMangaIDs() map[int]bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ids := make(map[int]bool)
+	for _, id := range s.saved {
+		ids[id] = true
+	}
+	return ids
+}
+
 func (s *Store) Pages(chapter int) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.saved[chapter]; !ok {
+	manga, ok := s.saved[chapter]
+	if !ok {
 		return 0
 	}
-	if _, c := s.chapter(chapter); c != nil {
+	if _, c := s.chapterIn(manga, chapter); c != nil {
 		return c.Pages
 	}
 	return 0
@@ -763,6 +847,9 @@ func (s *Store) Pages(chapter int) int {
 
 // n is zero-based.
 func (s *Store) Page(chapter, n int) ([]byte, error) {
+	if err := s.CheckLocation(); err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	manga, ok := s.saved[chapter]
 	s.mu.Unlock()
@@ -812,7 +899,7 @@ func (s *Store) HasCover(manga int) bool {
 func (s *Store) MangaOf(chapter int) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.chapterToManga[chapter]
+	return s.localManga(chapter)
 }
 
 func (s *Store) Usage() int64 {
@@ -858,13 +945,17 @@ func (s *Store) Begin(manga, chapter int) (*Writer, error) {
 // BeginFromListing uses a queued listing only to supply missing chapters.
 // Register the writer under the same lock so cleanup cannot prune the title in between.
 func (s *Store) BeginFromListing(manga, chapter int, listing *Manga) (*Writer, error) {
+	if err := s.CheckLocation(); err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
-	if listing != nil && listing.ID == manga && s.chapterToManga[chapter] == 0 {
+	_, c := s.writeTarget(manga, chapter)
+	if c == nil && listing != nil && listing.ID == manga && s.saved[chapter] == 0 && !s.unsettled[chapter] {
 		in := *listing
 		if current := s.manga(manga); current != nil {
 			in = clone(current)
 			for _, c := range listing.Chapters {
-				if s.chapterToManga[c.ID] == 0 {
+				if c.ID == chapter || s.chapterToManga[c.ID] == 0 {
 					in.Chapters = append(in.Chapters, c)
 				}
 			}
@@ -874,9 +965,9 @@ func (s *Store) BeginFromListing(manga, chapter int, listing *Manga) (*Writer, e
 			s.mu.Unlock()
 			return nil, err
 		}
+		_, c = s.writeTarget(manga, chapter)
 	}
-	m, c := s.chapter(chapter)
-	if c == nil || m.ID != manga {
+	if c == nil {
 		s.mu.Unlock()
 		return nil, ErrChapterNotListed
 	}
@@ -901,6 +992,19 @@ func (s *Store) BeginFromListing(manga, chapter int, listing *Manga) (*Writer, e
 	return w, nil
 }
 
+// A writer's directory and manifest must belong to the same title, even if
+// a different title listed or saved the chapter while pages were in flight.
+func (s *Store) writeTarget(manga, id int) (*Manga, *Chapter) {
+	if owner := s.saved[id]; owner != 0 && owner != manga {
+		return nil, nil
+	}
+	m, c := s.chapterIn(manga, id)
+	if s.unsettled[id] && c != nil && !c.Saved() {
+		return nil, nil
+	}
+	return m, c
+}
+
 func (w *Writer) release() {
 	w.s.mu.Lock()
 	defer w.s.mu.Unlock()
@@ -919,6 +1023,9 @@ func (w *Writer) releaseLocked() {
 }
 
 func (w *Writer) Add(data []byte) error {
+	if err := w.s.CheckLocation(); err != nil {
+		return err
+	}
 	if len(data) == 0 {
 		return ErrEmptyPage
 	}
@@ -943,7 +1050,9 @@ func (w *Writer) abortLocked() {
 
 func (w *Writer) discard() {
 	markTmp(w.tmp, false)
-	os.RemoveAll(w.tmp)
+	if w.s.CheckLocation() == nil {
+		os.RemoveAll(w.tmp)
+	}
 }
 
 // chapterOverwriteTxn records the target metadata and strong content digests of
@@ -1065,6 +1174,10 @@ func (w *Writer) Commit(now int64) error {
 		return ErrNoPages
 	}
 	s := w.s
+	if err := s.CheckLocation(); err != nil {
+		w.Abort()
+		return err
+	}
 	final := s.chapterDir(w.manga, w.chapter)
 	var trash []string
 	defer func() {
@@ -1086,9 +1199,11 @@ func (w *Writer) Commit(now int64) error {
 	fingerprinted := -1
 	overwrite := false
 	resumed := false // The old copy to go back to is beside the chapter, not in place.
+	var m *Manga
+	var c *Chapter
 	s.mu.Lock()
 	for {
-		_, c := s.chapter(w.chapter)
+		m, c = s.writeTarget(w.manga, w.chapter)
 		if c == nil {
 			w.abortLocked()
 			s.mu.Unlock()
@@ -1149,7 +1264,6 @@ func (w *Writer) Commit(now int64) error {
 	}
 	defer s.mu.Unlock()
 
-	m, c := s.chapter(w.chapter)
 	wasSaved := c.Saved()
 	nextManga := clone(m)
 	ci := slices.IndexFunc(nextManga.Chapters, func(ch Chapter) bool { return ch.ID == w.chapter })
@@ -1439,7 +1553,7 @@ func sweepTrash(dir string) {
 		path := filepath.Join(dir, e.Name())
 		if !e.IsDir() {
 			// At the account root, only these metadata files can leave temporary files.
-			if (markedName(e.Name(), pendingFile, tmpMark) || markedName(e.Name(), readingFile, tmpMark) || markedName(e.Name(), ownerFile, tmpMark)) && !liveTmp(path) {
+			if (markedName(e.Name(), pendingFile, tmpMark) || markedName(e.Name(), readingFile, tmpMark) || markedName(e.Name(), downloadFile, tmpMark) || markedName(e.Name(), ownerFile, tmpMark)) && !liveTmp(path) {
 				found = append(found, path)
 			}
 			continue
@@ -1897,6 +2011,9 @@ func (s *Store) sweepOrphanChapters() {
 }
 
 func (s *Store) delete(chapters []int, trash *[]string) error {
+	if err := s.CheckLocation(); err != nil {
+		return err
+	}
 	var first error
 	var changed map[*Manga]bool
 	if len(chapters) > 0 {
@@ -1925,6 +2042,7 @@ func (s *Store) delete(chapters []int, trash *[]string) error {
 				}
 				c.Pages, c.Bytes, c.SavedAt, c.DoneAt = 0, 0, 0, 0
 				delete(s.saved, c.ID)
+				s.downloadRev++
 				delete(s.unsettled, c.ID)
 				if changed == nil {
 					changed = make(map[*Manga]bool)
@@ -1955,11 +2073,7 @@ func (s *Store) delete(chapters []int, trash *[]string) error {
 			return false
 		}
 		delete(changed, m)
-		for _, c := range m.Chapters {
-			if s.chapterToManga[c.ID] == m.ID {
-				delete(s.chapterToManga, c.ID)
-			}
-		}
+		s.updateChapterIndex(m.ID, m.Chapters, nil)
 		return true
 	})
 	for m := range changed {
@@ -1987,6 +2101,9 @@ func (s *Store) record(p Progress, queue bool, trash *[]string) error {
 	if c == nil {
 		return nil
 	}
+	if p.ServerManga <= 0 || p.ServerManga == m.ID {
+		p.ServerManga = 0
+	}
 	i, settled := s.pending(p.Chapter), false
 	if queue || i >= 0 {
 		nextPending := slices.Clone(s.idx.Pending)
@@ -1996,6 +2113,7 @@ func (s *Store) record(p Progress, queue bool, trash *[]string) error {
 		case queue || nextPending[i].Read && !p.Read:
 			q := &nextPending[i]
 			q.Page, q.Read, q.At = p.Page, q.Read || p.Read, p.At
+			q.ServerManga = cmp.Or(p.ServerManga, q.ServerManga)
 		default:
 			nextPending, settled = slices.Delete(nextPending, i, i+1), true
 		}
@@ -2059,7 +2177,7 @@ func (s *Store) markChapters(targets map[int]bool, read bool, now int64, trash *
 	}
 	titles := make(map[int]bool)
 	for id := range targets {
-		titles[s.chapterToManga[id]] = true
+		titles[s.localManga(id)] = true
 	}
 	for _, m := range s.idx.Mangas {
 		if !titles[m.ID] {
@@ -2067,7 +2185,7 @@ func (s *Store) markChapters(targets map[int]bool, read bool, now int64, trash *
 		}
 		var updated Manga
 		for i, c := range m.Chapters {
-			if !targets[c.ID] {
+			if !targets[c.ID] || s.localManga(c.ID) != m.ID {
 				continue
 			}
 			if !read {
@@ -2092,7 +2210,7 @@ func (s *Store) markChapters(targets map[int]bool, read bool, now int64, trash *
 			*m = updated
 		}
 		for _, c := range m.Chapters {
-			if targets[c.ID] {
+			if targets[c.ID] && s.localManga(c.ID) == m.ID {
 				s.noteProgress(c.ID)
 			}
 		}
@@ -2124,7 +2242,7 @@ func (s *Store) PendingByManga() map[int][]Progress {
 	}
 	byManga := make(map[int][]Progress)
 	for _, p := range s.idx.Pending {
-		id := s.chapterToManga[p.Chapter]
+		id := s.localManga(p.Chapter)
 		byManga[id] = append(byManga[id], p)
 	}
 	return byManga
