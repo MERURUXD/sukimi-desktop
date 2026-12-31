@@ -20,9 +20,20 @@ import (
 // pick opens the dropdown of a settings row and takes one of its choices.
 func (h *harness) pick(row, from, to string) {
 	h.t.Helper()
-	h.click(zh.SettingsPickerAria(row, from))
+	label := zh.SettingsPickerAria(row, from)
+	// A reload can leave a disabled picker on screen. A different row can
+	// already show the requested value even if the menu never opened.
+	h.until("enabled "+label, func() bool {
+		n, ok := h.tt.AccessNamed(label)
+		return ok && !n.Disabled
+	})
+	h.click(label)
 	h.settle()
-	h.click(to)
+	item, ok := h.tt.AccessByRole(ui.RoleMenuItemCheckBox, to)
+	if !ok || item.Disabled {
+		h.t.Fatalf("no enabled menu item %q for %q", to, label)
+	}
+	h.tt.ClickAt(item.Bounds.Center())
 	h.settle()
 }
 
@@ -55,6 +66,9 @@ func TestDownloadScopePage(t *testing.T) {
 	unset, include, exclude := zh.SettingsDownloadScopeUnset(), zh.SettingsDownloadScopeInclude(), zh.SettingsDownloadScopeExclude()
 	w.pick("短篇", unset, exclude)
 	saved("the excluded shelf")
+	if !w.hasNamed(zh.SettingsPickerAria("短篇", exclude)) {
+		t.Fatal("the excluded shelf did not retain its selection")
+	}
 	w.pick("周更", unset, include)
 	saved("the included shelf")
 	w.pick(zh.SettingsDownloadScopeUnshelved(), unset, exclude)

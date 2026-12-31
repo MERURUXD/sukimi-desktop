@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -49,6 +50,9 @@ type bookmarkHarness struct {
 	lists     int
 	pageLists int      // Requests for the pages of a chapter.
 	reads     []string // Progress writes that reached the server.
+
+	heldImages     atomic.Int32
+	canceledImages atomic.Int32
 }
 
 const bookmarkTestPages = 24
@@ -172,9 +176,12 @@ func (b *bookmarkHarness) serve(w http.ResponseWriter, r *http.Request, inner ht
 			return
 		}
 		if hold != nil {
+			// Client cancellation may return before the server sees it.
+			b.heldImages.Add(1)
 			select {
 			case <-hold:
 			case <-r.Context().Done():
+				b.canceledImages.Add(1)
 				return
 			}
 		}

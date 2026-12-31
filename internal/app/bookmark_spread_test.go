@@ -1024,13 +1024,11 @@ func TestBookmarkSpreadInFlightAskingProtectedAndDeferredRelease(t *testing.T) {
 type fetchCancelSpy struct {
 	backend.Conn
 	backend.PageBookmarks
-	started   atomic.Int32
 	canceled  atomic.Int32
 	completed atomic.Int32
 }
 
 func (s *fetchCancelSpy) Fetch(ctx context.Context, path string) ([]byte, error) {
-	s.started.Add(1)
 	data, err := s.Conn.Fetch(ctx, path)
 	if errors.Is(err, context.Canceled) {
 		s.canceled.Add(1)
@@ -1091,7 +1089,7 @@ func TestBookmarkZoomCancelSpreadFetch(t *testing.T) {
 		b.click(b.label("雾港灯塔", 4, 7))
 		b.until("spread asking in flight", func() bool {
 			sp := g.spreads[spreadKey]
-			return b.a.history.marks.zoom != nil && sp != nil && sp.asking && sp.cancel != nil && spy.started.Load() >= 2
+			return b.a.history.marks.zoom != nil && sp != nil && sp.asking && sp.cancel != nil && b.heldImages.Load() >= 2
 		})
 
 		// Close zoom while remote neighbor fetches are still blocked on hold.
@@ -1101,7 +1099,7 @@ func TestBookmarkZoomCancelSpreadFetch(t *testing.T) {
 		b.tt.Frame()
 
 		drainErr := b.drainWithin("close zoom cancels inflight", func() bool {
-			return b.a.inflight.Load() == 0 && spy.canceled.Load() >= 2
+			return b.a.inflight.Load() == 0 && spy.canceled.Load() >= 2 && b.canceledImages.Load() >= 2
 		}, 2*time.Second)
 		drainElapsed := time.Since(closeStart)
 
@@ -1149,7 +1147,7 @@ func TestBookmarkZoomCancelSpreadFetch(t *testing.T) {
 		b.click(b.label("雾港灯塔", 4, 7))
 		b.until("spread asking in flight", func() bool {
 			sp := g.spreads[spreadKey]
-			return b.a.history.marks.zoom != nil && sp != nil && sp.asking && sp.cancel != nil && spy.started.Load() >= 2
+			return b.a.history.marks.zoom != nil && sp != nil && sp.asking && sp.cancel != nil && b.heldImages.Load() >= 2
 		})
 
 		// Leave bookmarks directly while zoom is open and spread fetch is in flight.
@@ -1158,7 +1156,7 @@ func TestBookmarkZoomCancelSpreadFetch(t *testing.T) {
 		b.tt.Frame()
 
 		drainErr := b.drainWithin("leave bookmarks cancels inflight", func() bool {
-			return b.a.inflight.Load() == 0 && spy.canceled.Load() >= 2
+			return b.a.inflight.Load() == 0 && spy.canceled.Load() >= 2 && b.canceledImages.Load() >= 2
 		}, 2*time.Second)
 		drainElapsed := time.Since(leaveStart)
 
@@ -1205,7 +1203,7 @@ func TestBookmarkZoomCancelSpreadFetch(t *testing.T) {
 		b.click(b.label("雾港灯塔", 4, 7))
 		b.until("first asking in flight", func() bool {
 			sp := g.spreads[spreadKey]
-			return b.a.history.marks.zoom != nil && sp != nil && sp.asking && sp.cancel != nil && spy.started.Load() >= 2
+			return b.a.history.marks.zoom != nil && sp != nil && sp.asking && sp.cancel != nil && b.heldImages.Load() >= 2
 		})
 
 		// Close zoom and immediately reopen the same bookmark before stale callbacks can interfere.
@@ -1213,7 +1211,7 @@ func TestBookmarkZoomCancelSpreadFetch(t *testing.T) {
 		b.tt.Advance(time.Second)
 		b.tt.Frame()
 		if err := b.drainWithin("first fetch canceled", func() bool {
-			return spy.canceled.Load() >= 2
+			return spy.canceled.Load() >= 2 && b.canceledImages.Load() >= 2
 		}, 2*time.Second); err != nil {
 			t.Fatalf("expected first fetch to cancel on close: %v", err)
 		}

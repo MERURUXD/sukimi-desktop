@@ -476,6 +476,9 @@ func TestStripOnlineAutoNextPastEndRetriesFailedPrefetch(t *testing.T) {
 			h.tt.HasText(zh.ReaderCrossFailed("第 2 话"))
 	})
 
+	// The retry panel increases the scroll range when it replaces the
+	// loading indicator. Start the key press at the end of this layout.
+	h.stripToEnd()
 	h.fake.SetFailOperation("ChapterPages", false)
 	h.tt.Key(0, ui.KeyPageDown)
 	h.until("PageDown retries chapter 2 and lands on page 1", func() bool {
