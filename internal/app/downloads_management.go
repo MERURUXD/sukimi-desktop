@@ -139,23 +139,27 @@ func (a *app) canKeepDownloads() bool {
 }
 
 // If a logical chapter is already retained, no other edition needs to
-// change. Otherwise keep one of the existing files, not a new version.
+// change. Prefer the last edition read in progress, then the first file.
 func (a *app) automaticDownload(versions []chapterLoc) int {
 	if !a.canKeepDownloads() {
 		return 0
 	}
-	id := 0
+	var best *chapter
 	for _, v := range versions {
-		if file, ok := a.downloads.collection.byChapter[v.ch().id]; ok {
+		ch := v.ch()
+		if file, ok := a.downloads.collection.byChapter[ch.id]; ok {
 			if file.Retained {
 				return 0
 			}
-			if id == 0 {
-				id = file.Chapter
+			if best == nil || ch.inProgress() && (!best.inProgress() || ch.lastReadAt > best.lastReadAt) {
+				best = ch
 			}
 		}
 	}
-	return id
+	if best == nil {
+		return 0
+	}
+	return best.id
 }
 
 type downloadSourceLookup struct {
@@ -331,6 +335,9 @@ func (a *app) canDownloadEdition(q *downloads, e savedEdition) bool {
 }
 
 func (a *app) editionActions(q *downloads, e savedEdition, batch int64) []menuItem {
+	if !e.server && !e.device {
+		return nil
+	}
 	m := a.messages()
 	items := []menuItem{
 		{label: m.DetailRead(), icon: iconBookOpen, do: func() { a.readSavedEdition(q, e) }},
@@ -346,10 +353,13 @@ func (a *app) editionActions(q *downloads, e savedEdition, batch int64) []menuIt
 			}
 		}})
 	}
-	if e.server && !e.Retained && a.canKeepDownloads() {
+	// Legacy history can still open a chapter, but cannot identify the
+	// server file to retain or remove. Manage it from the live inventory.
+	manageServer := e.server && (q.tab != downloadRecent || e.TaskID != "")
+	if manageServer && !e.Retained && a.canKeepDownloads() {
 		items = append(items, menuItem{label: m.DownloadsKeep(), icon: iconDownloaded, do: func() { a.runDownload(downloadCommand{kind: downloadEnqueue, keep: []int{e.Chapter}}) }})
 	}
-	if e.device || e.server && a.admin() {
+	if e.device || manageServer && a.admin() {
 		items = append(items, menuItem{separator: true})
 	}
 	if e.device {
@@ -357,7 +367,7 @@ func (a *app) editionActions(q *downloads, e savedEdition, batch int64) []menuIt
 		hint := a.deviceRemovalHint(m, e.server)
 		items = append(items, a.confirmItem(menuItem{label: label, icon: iconTrash, danger: true, do: func() { a.deleteOffline([]int{e.Chapter}) }}, confirm, hint))
 	}
-	if e.server && a.admin() {
+	if manageServer && a.admin() {
 		label, confirm, hint := m.DownloadsServerDelete(), m.DownloadsConfirmDelete(1), m.DownloadsServerImpact()
 		switch {
 		case a.embeddedDownloads() && e.device:

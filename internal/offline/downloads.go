@@ -21,7 +21,7 @@ type DownloadActivity struct {
 	Batch         int64  `json:"batch"` // Unix nanoseconds
 	Chapter       int    `json:"chapter"`
 	TaskID        string `json:"taskId,omitempty"`        // Stable across server chapter merges.
-	DeviceChapter int    `json:"deviceChapter,omitempty"` // A device copy can retain its pre-merge ID.
+	DeviceChapter int    `json:"deviceChapter,omitempty"` // Standalone device file, or the pre-merge copy of a server task.
 	Manga         int    `json:"manga,omitempty"`
 	Title         string `json:"title,omitempty"`
 	Name          string `json:"name,omitempty"`
@@ -230,7 +230,7 @@ func DownloadSuccessors[T any](history []DownloadActivity, files map[int]T, task
 
 func (d DownloadActivity) availableIn(files map[int]backend.CompletedDownload) bool {
 	item, ok := files[d.Chapter]
-	return ok && (d.TaskID == "" || item.TaskID == d.TaskID)
+	return ok && item.TaskID == d.TaskID
 }
 
 // SettleDownloads confirms only the requests made before the inventory read.
@@ -324,6 +324,9 @@ func (s *Store) FinishDeviceDownload(d DownloadActivity) error {
 	if slices.ContainsFunc(s.downloads, func(v DownloadActivity) bool { return v.Batch == d.Batch && v.Chapter == d.Chapter }) {
 		return nil
 	}
+	// A standalone copy proves only a device write. A copy added to an
+	// existing server batch keeps that batch's original receipt above.
+	d.DeviceChapter = d.Chapter
 	d.Completed = time.Now().Unix()
 	return s.saveDownloads(append(slices.Clone(s.downloads), d))
 }

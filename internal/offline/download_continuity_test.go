@@ -66,26 +66,28 @@ func TestDownloadHistoryConfirmedReceiptFollowsSuccessor(t *testing.T) {
 func TestDownloadHistoryDelayedNoticeChecksReceipt(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
+		first     string
 		successor bool
 		want      []int
 	}{
-		{"replaced", false, []int{72}},
-		{"moved", true, []int{81, 72}},
+		{"replaced", "first", false, []int{72}},
+		{"legacy replaced", "", false, []int{72}},
+		{"moved", "first", true, []int{81, 72}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			st := open(t, t.TempDir())
 			batch := time.Now().UnixNano()
-			if err := st.StartDownloads(batch, []backend.DownloadTask{{Chapter: 71, TaskID: "first"}, {Chapter: 72, TaskID: "last"}}); err != nil {
+			if err := st.StartDownloads(batch, []backend.DownloadTask{{Chapter: 71, TaskID: tc.first}, {Chapter: 72, TaskID: "last"}}); err != nil {
 				t.Fatal(err)
 			}
-			files := map[int]backend.CompletedDownload{71: {Chapter: 71, TaskID: "first"}}
+			files := map[int]backend.CompletedDownload{71: {Chapter: 71, TaskID: tc.first}}
 			if done, err := st.SettleDownloads(batch, files, map[int]string{72: "last"}, true); err != nil || len(done) != 0 {
 				t.Fatalf("premature notice = %v, %v", done, err)
 			}
 			files[71] = backend.CompletedDownload{Chapter: 71, TaskID: "other"}
 			files[72] = backend.CompletedDownload{Chapter: 72, TaskID: "last"}
 			if tc.successor {
-				files[81] = backend.CompletedDownload{Chapter: 81, TaskID: "first"}
+				files[81] = backend.CompletedDownload{Chapter: 81, TaskID: tc.first}
 			}
 			done, err := st.SettleDownloads(batch, files, nil, true)
 			if err != nil || len(done) != 1 || !slices.Equal(done[0].Chapters, tc.want) || st.HasPendingDownloads() {

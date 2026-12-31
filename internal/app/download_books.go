@@ -271,9 +271,11 @@ func recentDownloadBooks(files map[int]savedEdition, history []offline.DownloadA
 			if old := files[d.DeviceChapter]; !e.device && old.device {
 				e = old
 			}
-			if e.TaskID != d.TaskID {
-				e.server, e.TaskID = false, ""
-			}
+		}
+		// A standalone device write never identifies a server file. Older
+		// histories without a receipt can only match a receiptless listing.
+		if e.TaskID != d.TaskID || d.TaskID == "" && d.DeviceChapter != 0 {
+			e.server, e.TaskID = false, ""
 		}
 		if !e.device && !e.server {
 			e.CompletedDownload = backend.CompletedDownload{Chapter: d.Chapter, Manga: d.Manga, Title: d.Title, Name: d.Name}
