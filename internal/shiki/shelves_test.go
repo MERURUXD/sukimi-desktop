@@ -940,6 +940,72 @@ func TestPreviewSmartShelf(t *testing.T) {
 	}
 }
 
+func TestDeviceSmartShelfLevelsAndLimits(t *testing.T) {
+	ctx := t.Context()
+	rules := []backend.SmartShelfRule{{Field: "downloaded", Op: "gte", Number: 1}}
+	for _, level := range []int{28, 29} {
+		se := sk.NewLocal(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			enc := json.NewEncoder(w)
+			switch r.URL.Path {
+			case "/api/v1/info":
+				enc.Encode(api.ServerInfo{APILevel: level})
+			case "/api/v1/shelves":
+				if r.Method != http.MethodGet {
+					t.Errorf("ordinary read used %s", r.Method)
+				}
+				enc.Encode([]api.ShelfResult{})
+			case "/api/v1/shelves/preview", "/api/v1/shelves/evaluate":
+				var body api.PreviewShelf
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Error(err)
+				}
+				if level < 29 || r.Method != http.MethodPost || !slices.Equal(body.DeviceChapterIDs, []int64{11, 21}) {
+					t.Errorf("unexpected device request on level %d: %s, %d IDs", level, r.Method, len(body.DeviceChapterIDs))
+				}
+				if r.URL.Path == "/api/v1/shelves/preview" {
+					if body.ID != 7 || body.Match != "all" || len(body.Rules) != 1 {
+						t.Errorf("lost draft or overrides: %+v", body)
+					}
+					enc.Encode(api.ShelfPreview{Matched: []int64{3}, Unknown: []int64{4}, Rules: []api.ShelfRulePreview{{Matched: 1, Unknown: 1}}})
+					return
+				}
+				enc.Encode([]api.ShelfResult{{Shelf: api.Shelf{ID: 7}, Matched: []int64{3}, Unknown: []int64{4}}})
+			default:
+				t.Errorf("unexpected request: %s", r.URL.Path)
+			}
+		}))
+		want := 0
+		if level >= 29 {
+			want = api.MaxBatch
+		}
+		if limit, err := se.SmartShelfDeviceLimit(ctx); err != nil || limit != want {
+			t.Fatalf("level %d limit %d, %v", level, limit, err)
+		}
+		if _, err := se.SmartShelvesForDevice(ctx, nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := se.SmartShelvesForDevice(ctx, make([]int, api.MaxBatch+1)); !errors.Is(err, backend.ErrRejected) {
+			t.Fatalf("oversized evaluation: %v", err)
+		}
+		if _, err := se.PreviewSmartShelfForDevice(ctx, 7, "all", rules, make([]int, api.MaxBatch+1)); !errors.Is(err, backend.ErrRejected) {
+			t.Fatalf("oversized preview: %v", err)
+		}
+		p, pErr := se.PreviewSmartShelfForDevice(ctx, 7, "all", rules, []int{11, 21})
+		got, err := se.SmartShelvesForDevice(ctx, []int{11, 21})
+		if level < 29 {
+			if !errors.Is(pErr, backend.ErrNotSupported) || !errors.Is(err, backend.ErrNotSupported) {
+				t.Fatalf("old server: %v, %v", pErr, err)
+			}
+			continue
+		}
+		if pErr != nil || err != nil || len(got) != 1 || len(p.Rules) != 1 || p.Rules[0].Unknown != 1 ||
+			!slices.Equal(p.Matched, []int{3}) || !slices.Equal(p.Unknown, []int{4}) ||
+			!slices.Equal(got[0].Matched, p.Matched) || !slices.Equal(got[0].Unknown, p.Unknown) {
+			t.Fatalf("preview %+v (%v), stored %+v (%v)", p, pErr, got, err)
+		}
+	}
+}
+
 func TestSmartShelfUnreadAcrossSources(t *testing.T) {
 	b := workBackup()
 	for i, name := range []string{"第1.5话", "Ch.1.5"} {
@@ -971,5 +1037,45 @@ func TestSmartShelfUnreadAcrossSources(t *testing.T) {
 		if err != nil || len(got.Unknown) != 0 || !slices.Equal(got.Matched, tc.want) {
 			t.Fatalf("unread %s %d: got %+v, %v, want %v", tc.op, tc.n, got, err, tc.want)
 		}
+	}
+}
+
+func TestSmartShelfDownloadCheckPresence(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		field string
+		want  []int
+	}{
+		{"older server", "", nil},
+		{"verified files", `,"unverifiedDownloads":[]`, []int{}},
+		{"unavailable drive", `,"unverifiedDownloads":[4]`, []int{4}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			se := sk.NewLocal(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/v1/info":
+					json.NewEncoder(w).Encode(api.ServerInfo{APILevel: 30})
+				case "/api/v1/shelves":
+					w.Write([]byte(`[{"id":7,"unknown":[4,5]` + tc.field + `}]`))
+				case "/api/v1/shelves/preview":
+					w.Write([]byte(`{"rules":[{}],"unknown":[4,5]` + tc.field + `}`))
+				default:
+					t.Errorf("unexpected request: %s", r.URL.Path)
+				}
+			}))
+			result, err := se.SmartShelves(t.Context())
+			if err != nil || len(result) != 1 {
+				t.Fatalf("stored shelf = %+v, %v", result, err)
+			}
+			p, err := se.PreviewSmartShelf(t.Context(), 7, "all", []backend.SmartShelfRule{{Field: "downloaded", Op: "eq"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, got := range [][]int{result[0].UnverifiedDownloads, p.UnverifiedDownloads} {
+				if !slices.Equal(got, tc.want) || (got == nil) != (tc.want == nil) {
+					t.Fatalf("unverified downloads = %#v, want %#v", got, tc.want)
+				}
+			}
+		})
 	}
 }

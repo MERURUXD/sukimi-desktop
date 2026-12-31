@@ -268,7 +268,7 @@ func (a *app) openSmartShelf(b bookshelf, stored backend.SmartShelfResult) {
 	e.baseRules = slices.Clone(stored.Rules)
 	e.setRules(stored.Rules)
 	a.shelfEditor = e
-	if a.smartShelves.previews && len(stored.Rules) > 0 {
+	if a.smartShelves.previews && !a.smartShelves.outdated[stored.ID] && len(stored.Rules) > 0 {
 		a.showShelfPreview(&e.preview, stored.Matched, stored.Unknown) // Known already, so the dialog opens at its size.
 	}
 }
@@ -378,13 +378,20 @@ func (a *app) shelfEditorOff() bool {
 	if e == nil || !e.open || e.busy || s == nil || s.saving || s.state == smartShelvesLoading {
 		return true
 	}
-	_, complete := e.values()
+	rules, complete := e.values()
+	if shelves.HasDownloadDependentRule(rules) {
+		device := a.shelfDevice()
+		if n := device.count(); device.problem(n) != nil || n > 0 && !e.preview.known ||
+			e.preview.known && e.preview.key != a.shelfPreviewKey(e) {
+			return true
+		}
+	}
 	return !complete || len(e.rules) == 0 || strings.TrimSpace(e.draft.name) == "" || !e.dirty()
 }
 
 func (a *app) saveShelfEditor() {
 	e := a.shelfEditor
-	if a.shelfEditorOff() || a.syncShelfEditor() || !e.open {
+	if a.syncShelfEditor() || a.shelfEditorOff() {
 		return
 	}
 	s := a.smartShelves

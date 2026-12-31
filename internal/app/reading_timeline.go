@@ -568,7 +568,7 @@ func (a *app) openTimelineVisitWith(target timeline.Target, from string, lead *r
 	if lead != nil {
 		begun = func(d *detail) { opening = a.enterWithLead(d, lead) }
 	}
-	a.detailForReadingWith(m, target.ChapterID, from, begun, failed, func(d *detail) {
+	a.detailForReadingWith(m, target.ChapterID, from, readingLookup{begun: begun}, failed, func(d *detail) {
 		if gen != a.gen {
 			failed()
 			return

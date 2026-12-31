@@ -183,7 +183,7 @@ func TestShelfReadingDetailEvidence(t *testing.T) {
 	if m.read != 0 {
 		t.Errorf("Undated position created a timestamp: %d", m.read)
 	}
-	if i, action := d.nextToRead(a.offlineHas); i != 1 || action != detailReadActionContinue {
+	if i, action := d.nextToRead(a.chapterFiles()); i != 1 || action != detailReadActionContinue {
 		t.Errorf("Undated position resumed at index %d with action %d", i, action)
 	}
 }

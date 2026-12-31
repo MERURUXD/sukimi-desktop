@@ -39,10 +39,11 @@ func (a *app) connect() {
 		shelf = a.off
 	}
 	a.parkOffline()
-	// During an online reconnect the main view can still start work on
-	// the old connection. Retire that work before adopting any result.
-	finishProbe := func() {
-		if a.conn != nil {
+	// Both the main view and the offline shelf can start work during a
+	// probe. Flush turns to their original store and retire old callbacks
+	// before replacing the session. Failed probes keep the shelf alive.
+	finishProbe := func(leaveShelf bool) {
+		if a.conn != nil || shelf != nil && leaveShelf {
 			a.resetSession()
 		}
 	}
@@ -54,12 +55,12 @@ func (a *app) connect() {
 	switched := a.cfg.Server != addr
 	// Offline fallback is only for the last account at this server address,
 	// and is disabled after sign-out.
-	root, away, last := a.activeOfflineRoot(), !switched && !a.cfg.OfflineLocked, a.cfg.lastAccount()
+	location, away, last := a.offlineLocation(), !switched && !a.cfg.OfflineLocked, a.cfg.lastAccount()
 	cur := a.offStore()
 	dial := a.dial
 	// A failed reconnect from the main screen or the reader leaves a session with nothing loaded. Without a shelf, return to the connection screen, which explains the problem.
 	settleScreen := func() {
-		if a.screen == screenOffline {
+		if a.screen == screenOffline || shelf != nil && a.screen == screenReader {
 			return
 		}
 		if a.screen != screenConnect {
@@ -80,7 +81,7 @@ func (a *app) connect() {
 		}
 		if info.TooOld {
 			return func() {
-				finishProbe()
+				finishProbe(false)
 				a.busy, a.authProblem = false, tooOldProblem(info)
 				a.resumeOfflineCovers(shelf)
 				settleScreen()
@@ -90,10 +91,10 @@ func (a *app) connect() {
 			var local *offline.Store
 			var openErr error
 			if away && shelf == nil {
-				local, openErr = openShelf(root, last, addr)
+				local, openErr = openShelf(location, last, addr)
 			}
 			return func() {
-				finishProbe()
+				finishProbe(false)
 				a.busy, a.authProblem = false, connectProblem(err)
 				a.noteOfflineOpen(openErr)
 				switch {
@@ -111,9 +112,7 @@ func (a *app) connect() {
 		// kind or instance ID (for example, a new Shiki ID) uses a different slot,
 		// even at the same address. Leave the old slot intact for a later return.
 		other := switched || info.Instance != last.Instance
-		store := keys.For(addr, info.Instance)
-		var s backend.Conn
-		s = dial.Open(addr, info, store, func() { a.post(func() { a.expired(s) }) })
+		s := a.openSession(dial, keys, addr, info)
 		err = backend.ErrNoToken
 		if !setup {
 			err = s.Restore(ctx)
@@ -122,13 +121,13 @@ func (a *app) connect() {
 		var local *offline.Store
 		var openErr error
 		if err == nil {
-			acct, local, openErr = openAccount(ctx, s, info.Instance, addr, root, cur)
+			acct, local, openErr = openAccount(ctx, s, info.Instance, addr, location, cur)
 		} else if !setup && !errors.Is(err, backend.ErrNoToken) && away && !other && shelf == nil {
 			// The server answered the probe but cannot serve the session: as unusable as an unreachable one.
-			local, openErr = openShelf(root, last, addr)
+			local, openErr = openShelf(location, last, addr)
 		}
 		return func() {
-			finishProbe()
+			finishProbe(err == nil || setup || errors.Is(err, backend.ErrNoToken))
 			// Do not attach account data on the sign-in screen. useAccount runs
 			// after session restore or successful sign-in.
 			a.busy, a.info, a.conn, a.account = false, info, s, backend.Account{}
@@ -147,7 +146,7 @@ func (a *app) connect() {
 			}
 			switch {
 			case err == nil:
-				a.useAccount(acct, local, root, openErr)
+				a.useAccount(acct, local, location.Root, openErr)
 				a.enterMain(true)
 			case setup:
 				a.screen = screenSetup
@@ -171,10 +170,16 @@ func (a *app) connect() {
 	})
 }
 
+func (a *app) openSession(dial *connect.Dialer, keys backend.Keyring, addr string, info backend.ServerInfo) backend.Conn {
+	var s backend.Conn
+	s = dial.Open(addr, info, keys.For(addr, info.Instance), func() { a.post(func() { a.expired(s) }) })
+	return s
+}
+
 // openAccount resolves the signed-in account in the background and reuses
 // cur only if that account owns it. An unresolved account cannot open
 // account-scoped local data. A store error does not prevent switching accounts.
-func openAccount(ctx context.Context, s backend.Conn, server backend.Instance, addr, root string, cur *offline.Store) (backend.Account, *offline.Store, error) {
+func openAccount(ctx context.Context, s backend.Conn, server backend.Instance, addr string, location offline.Location, cur *offline.Store) (backend.Account, *offline.Store, error) {
 	user, err := s.CurrentUser(ctx)
 	if err != nil {
 		log.Printf("Could not identify the current account; skipping its offline store: %v", err)
@@ -185,8 +190,11 @@ func openAccount(ctx context.Context, s backend.Conn, server backend.Instance, a
 	case !acct.Resolved():
 		return backend.Account{}, nil, nil
 	case cur != nil && cur.Owner() == acct:
+		if err := cur.CheckLocation(); err != nil {
+			return acct, nil, err
+		}
 		return acct, cur, nil
-	case root == "":
+	case location.Root == "":
 		return acct, nil, nil
 	case offline.WouldClaim(cur, acct):
 		// Claiming the legacy directory would rename it under the open shelf.
@@ -194,16 +202,16 @@ func openAccount(ctx context.Context, s backend.Conn, server backend.Instance, a
 		log.Printf("The offline shelf is using the local store; deferring ownership transfer")
 		return acct, nil, nil
 	}
-	st, err := openOffline(root, acct, addr)
+	st, err := openOffline(location, acct, addr)
 	return acct, st, err
 }
 
 // openShelf opens offline copies for the last account used at this server address.
-func openShelf(root string, last backend.Account, addr string) (*offline.Store, error) {
-	if root == "" || !last.Resolved() {
+func openShelf(location offline.Location, last backend.Account, addr string) (*offline.Store, error) {
+	if location.Root == "" || !last.Resolved() {
 		return nil, nil
 	}
-	return openOffline(root, last, addr)
+	return openOffline(location, last, addr)
 }
 
 // noteOfflineOpen reports an opening failure once and keeps the cause under Settings › Offline Reading.
@@ -233,7 +241,7 @@ func (a *app) noteOfflineDamage(st *offline.Store) {
 }
 
 // useAccount installs the session account and its offline store, and records
-// the account for offline fallback. If the storage root changed during auth,
+// the account for offline fallback. If the storage location changed during auth,
 // drop the old store handle without deleting files. Reopen once migration permits it.
 func (a *app) useAccount(acct backend.Account, st *offline.Store, root string, openErr error) {
 	a.account = acct
@@ -370,8 +378,34 @@ func (e signedIn) Error() string { return e.err.Error() }
 // signIn runs sign-in or setup, installs the account and enters the main screen on success, or formats the failure via problem.
 func (a *app) signIn(do func(context.Context, backend.Conn) error, problem func(error) catalogError) {
 	a.busy, a.authProblem, a.authNotice = true, nil, nil
-	s, ctx, server, addr, root, cur := a.conn, a.sessionCtx, a.info.Instance, a.cfg.Server, a.activeOfflineRoot(), a.offStore()
+	s, ctx, info, addr := a.conn, a.sessionCtx, a.info, a.cfg.Server
+	dial, keys, location, cur := a.dial, a.keys, a.offlineLocation(), a.offStore()
+	checkInstance := a.screen == screenLogin && info.Instance.Kind == backend.Shiki && addr != connect.LocalAddr
+	if checkInstance {
+		// Expiry keeps the old store for reuse. Leave it detached until both
+		// the instance and the signed-in user have been confirmed.
+		a.account = backend.Account{}
+		a.setOfflineState(nil)
+	}
 	a.later(func() func() {
+		if checkInstance {
+			// Login returns a user ID scoped to the instance. A replacement at
+			// the same address also needs its own token slot before Login runs.
+			fresh, err := dial.Probe(ctx, addr)
+			switch {
+			case fresh.TooOld:
+				return func() { a.busy, a.authProblem = false, tooOldProblem(fresh) }
+			case errors.Is(err, backend.ErrSetupRequired):
+				return a.connect
+			case err != nil:
+				return func() { a.busy, a.authProblem = false, connectProblem(err) }
+			case fresh.Instance.Kind != backend.Shiki || fresh.Auth != backend.AuthLogin:
+				return a.connect
+			case fresh.Instance != info.Instance:
+				s = a.openSession(dial, keys, addr, fresh)
+			}
+			info = fresh
+		}
 		err := do(ctx, s)
 		var warn signedIn
 		if errors.As(err, &warn) {
@@ -381,25 +415,28 @@ func (a *app) signIn(do func(context.Context, backend.Conn) error, problem func(
 		var local *offline.Store
 		var openErr error
 		if err == nil {
-			acct, local, openErr = openAccount(ctx, s, server, addr, root, cur)
+			acct, local, openErr = openAccount(ctx, s, info.Instance, addr, location, cur)
 		}
 		return func() {
-			a.busy = false
-			switch {
-			case err == nil:
+			changed := info.Instance != a.info.Instance
+			a.busy, a.info, a.conn = false, info, s
+			if changed || err == nil {
 				a.dropSnaps()
-				if !acct.Resolved() && a.cfg.lastAccount().Resolved() {
-					// A fresh sign-in may belong to a different user; forget the remembered user until identity lookup succeeds.
-					a.rememberAccount(backend.Account{Instance: server})
+				if !acct.Resolved() && (changed || a.cfg.lastAccount().Resolved()) {
+					// Forget the old offline fallback even if the replacement
+					// rejected the login or the new user could not be identified.
+					a.rememberAccount(backend.Account{Instance: info.Instance})
 				}
-				a.useAccount(acct, local, root, openErr)
-				a.enterMain(false)
-				if warn.err != nil {
-					m := a.messages()
-					a.fail(m.AuthTokenNotSaved(errorDetail(m, warn.err)))
-				}
-			default:
+			}
+			if err != nil {
 				a.authProblem = problem(err)
+				return
+			}
+			a.useAccount(acct, local, location.Root, openErr)
+			a.enterMain(false)
+			if warn.err != nil {
+				m := a.messages()
+				a.fail(m.AuthTokenNotSaved(errorDetail(m, warn.err)))
 			}
 		}
 	})

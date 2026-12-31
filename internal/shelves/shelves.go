@@ -281,6 +281,7 @@ func CloneResult(r backend.SmartShelfResult) backend.SmartShelfResult {
 	r.SmartShelf = CloneShelf(r.SmartShelf)
 	r.Matched = slices.Clone(r.Matched)
 	r.Unknown = slices.Clone(r.Unknown)
+	r.UnverifiedDownloads = slices.Clone(r.UnverifiedDownloads)
 	r.Included = slices.Clone(r.Included)
 	r.Excluded = slices.Clone(r.Excluded)
 	return r

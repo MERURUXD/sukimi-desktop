@@ -119,6 +119,8 @@ func (a *app) shelfCardsOf(books []*manga, key shelfKey) []*manga {
 			}
 			if card := cards[m.id]; card != nil {
 				m = card
+			} else {
+				a.projectDownloads(m, a.downloadAlignmentMembers(m.id))
 			}
 			listed[m.id] = true
 			out = append(out, m)
@@ -164,9 +166,10 @@ func (a *app) pinFirst(list []*manga) []*manga {
 
 // tab is a shelf the user can switch the library to.
 type tab struct {
-	shelf bookshelf // The zero shelf stands for the whole library.
-	def   bool      // Works without a category.
-	count int
+	shelf   bookshelf // The zero shelf stands for the whole library.
+	def     bool      // Works without a category.
+	count   int
+	partial bool // Device-dependent membership could not be verified.
 }
 
 // name is the shelf's name, and the library's for the whole of it.
@@ -187,8 +190,23 @@ func (t tab) icon() string {
 	return t.shelf.icon
 }
 
+func (a *app) shelfDownloadProblem(key shelfKey) error {
+	if s := a.smartShelves; key.kind == shelfSmart && s != nil {
+		if s.deviceUnavailable(key.id) {
+			return s.deviceErr
+		}
+		if len(s.volumeUnknown[key.id]) > 0 {
+			return catalogError(locales.Messages.ShelfDownloadsUnverified)
+		}
+	}
+	return nil
+}
+
 // label is the shelf's name with its count.
 func (t tab) label(m locales.Messages) string {
+	if t.partial {
+		return joinNonEmpty(" · ", t.name(m), m.ShelfConfirmedCount(t.count))
+	}
 	switch {
 	case t.def:
 		return m.LibraryCategoryTab(t.count, m.LibraryDefaultCategory())
@@ -210,11 +228,12 @@ func (a *app) tabs() []tab {
 	def, filed, hides := a.defaultShelf(), false, a.hidesNSFW()
 	for _, b := range a.viewShelves() {
 		n := len(a.shelfCardsOf(books, b.key))
-		if (n == 0 || b.system && hides) && a.shelf.key != b.key {
+		partial := a.shelfDownloadProblem(b.key) != nil
+		if (n == 0 && !partial || b.system && hides) && a.shelf.key != b.key {
 			continue
 		}
 		filed = filed || b.key.kind == shelfCategory
-		out = append(out, tab{shelf: b, count: n})
+		out = append(out, tab{shelf: b, count: n, partial: partial})
 	}
 	// Without other categories this would repeat the first tab.
 	filed = filed && slices.ContainsFunc(a.categories, func(c category) bool { return c.isDefault })

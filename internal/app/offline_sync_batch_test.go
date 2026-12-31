@@ -263,7 +263,7 @@ func TestOfflineSyncRetainsProgressUntilManifestRecovery(t *testing.T) {
 		2: {Chapters: []backend.Chapter{{ID: 2001, Pages: 4, Read: true}}},
 	}}
 	syncOnce := func(st *offline.Store) {
-		runOfflineSync(context.Background(), st, conn, func(p offline.Progress, w progress.Write) (int, bool) {
+		runOfflineSync(context.Background(), st, conn, downloadCollection{}, func(p offline.Progress, w progress.Write) (int, bool) {
 			u, err := conn.SaveProgress(context.Background(), backend.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: p.At})
 			if err != nil {
 				t.Fatal(err)
@@ -308,7 +308,7 @@ func TestOfflineSyncEquivalence(t *testing.T) {
 			t.Fatal("unexpected send on empty queue")
 			return 0, false
 		})
-		finOpt := runOfflineSync(context.Background(), stOpt, connOpt, func(p offline.Progress, w progress.Write) (int, bool) {
+		finOpt := runOfflineSync(context.Background(), stOpt, connOpt, downloadCollection{}, func(p offline.Progress, w progress.Write) (int, bool) {
 			t.Fatal("unexpected send on empty queue")
 			return 0, false
 		})
@@ -357,7 +357,7 @@ func TestOfflineSyncEquivalence(t *testing.T) {
 			_ = stBase.Settle(p)
 			return u.Manga, w.Read
 		})
-		finOpt := runOfflineSync(context.Background(), stOpt, connOpt, func(p offline.Progress, w progress.Write) (int, bool) {
+		finOpt := runOfflineSync(context.Background(), stOpt, connOpt, downloadCollection{}, func(p offline.Progress, w progress.Write) (int, bool) {
 			u, err := connOpt.SaveProgress(context.Background(), backend.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: p.At})
 			if err != nil {
 				return 0, false
@@ -525,7 +525,7 @@ func TestOfflineSyncEquivalence(t *testing.T) {
 			_ = stBase.Settle(p)
 			return u.Manga, w.Read
 		})
-		finOpt := runOfflineSync(context.Background(), stOpt, connOpt, func(p offline.Progress, w progress.Write) (int, bool) {
+		finOpt := runOfflineSync(context.Background(), stOpt, connOpt, downloadCollection{}, func(p offline.Progress, w progress.Write) (int, bool) {
 			if !stOpt.Queued(p) {
 				return 0, false
 			}
@@ -632,7 +632,7 @@ func TestOfflineSyncBoundedConcurrencyAndCancel(t *testing.T) {
 			releasedOnce.Do(func() { close(release) })
 		}()
 
-		runOfflineSync(context.Background(), st, conn, func(p offline.Progress, w progress.Write) (int, bool) {
+		runOfflineSync(context.Background(), st, conn, downloadCollection{}, func(p offline.Progress, w progress.Write) (int, bool) {
 			return 0, false
 		})
 		releasedOnce.Do(func() { close(release) })
@@ -678,7 +678,7 @@ func TestOfflineSyncBoundedConcurrencyAndCancel(t *testing.T) {
 			},
 		}
 
-		runOfflineSync(ctx, st, conn, func(p offline.Progress, w progress.Write) (int, bool) {
+		runOfflineSync(ctx, st, conn, downloadCollection{}, func(p offline.Progress, w progress.Write) (int, bool) {
 			t.Error("send must not run after context cancellation")
 			return 0, false
 		})
@@ -1260,7 +1260,7 @@ func TestOfflineSyncSettleManyErrorLogged(t *testing.T) {
 			1: {Chapters: []backend.Chapter{{ID: 1001, Pages: 5, Read: true, LastPage: 5}}},
 		},
 	}
-	runOfflineSync(context.Background(), st, conn, func(p offline.Progress, w progress.Write) (int, bool) {
+	runOfflineSync(context.Background(), st, conn, downloadCollection{}, func(p offline.Progress, w progress.Write) (int, bool) {
 		return 0, false
 	})
 
@@ -1324,7 +1324,7 @@ func TestOfflineSyncStreamingNotBlockedBySlowDetail(t *testing.T) {
 
 		done := make(chan []int, 1)
 		go func() {
-			done <- runOfflineSync(context.Background(), st, conn, func(p offline.Progress, w progress.Write) (int, bool) {
+			done <- runOfflineSync(context.Background(), st, conn, downloadCollection{}, func(p offline.Progress, w progress.Write) (int, bool) {
 				u, err := conn.SaveProgress(context.Background(), backend.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: p.At})
 				if err != nil {
 					return 0, false
@@ -1383,7 +1383,7 @@ func TestOfflineSyncStreamingNotBlockedBySlowDetail(t *testing.T) {
 
 		done := make(chan []int, 1)
 		go func() {
-			done <- runOfflineSync(ctx, st, conn, func(p offline.Progress, w progress.Write) (int, bool) {
+			done <- runOfflineSync(ctx, st, conn, downloadCollection{}, func(p offline.Progress, w progress.Write) (int, bool) {
 				u, err := conn.SaveProgress(ctx, backend.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: p.At})
 				if err != nil {
 					return 0, false
@@ -1532,7 +1532,7 @@ func BenchmarkOfflineSync(b *testing.B) {
 					}
 					b.StartTimer()
 				}
-				runOfflineSync(ctx, st, conn, func(p offline.Progress, w progress.Write) (int, bool) {
+				runOfflineSync(ctx, st, conn, downloadCollection{}, func(p offline.Progress, w progress.Write) (int, bool) {
 					u, err := conn.SaveProgress(ctx, backend.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: p.At})
 					if err != nil {
 						return 0, false

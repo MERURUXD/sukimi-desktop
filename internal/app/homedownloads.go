@@ -84,7 +84,7 @@ func (a *app) downloadsBlock(p *homePage, w float32) (homeBlock, bool) {
 		},
 		sig: func() string {
 			var g homeSig
-			g.add(fit, cols, q, q.running)
+			g.add(fit, cols, q, q.running, q.full, q.missing)
 			for _, d := range shown {
 				g.add(d, a.strayFrom(a.mangaRef(d.manga, d.title, d.cover), d.source))
 			}
@@ -121,6 +121,9 @@ func homeDownloadState(m locales.Messages, q *downloads, d download) (string, fl
 		return m.HomeDownloadJustFinished(), 1
 	case backend.DownloadFailed:
 		return m.HomeDownloadFailed(), 0
+	}
+	if q.pausedState(d.state) {
+		return m.HomeDownloadPaused(), 0
 	}
 	return m.HomeDownloadQueued(), 0
 }

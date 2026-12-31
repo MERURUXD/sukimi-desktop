@@ -56,7 +56,7 @@ func TestDownloadedVersionOpensFromRow(t *testing.T) {
 		tc.a.id, tc.b.id = 1, 2
 		a.chapters, b.chapters = []chapter{tc.a}, []chapter{tc.b}
 		v := &chapterView{primary: 1, recent: 1}
-		got := v.rep([]chapterLoc{{a, 0}, {b, 0}}, func(id int) bool { return id == tc.local })
+		got := v.rep([]chapterLoc{{a, 0}, {b, 0}}, func(c *chapter) bool { return c.downloaded || c.id == tc.local })
 		if got.ch().id != tc.want {
 			t.Errorf("%s: opens source %d; want %d", tc.name, got.ch().id, tc.want)
 		}

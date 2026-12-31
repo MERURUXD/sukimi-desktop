@@ -102,3 +102,45 @@ func TestDownloadsTouchBarQueue(t *testing.T) {
 		}
 	}
 }
+
+func TestDownloadsTouchBarTargetsVisibleQueue(t *testing.T) {
+	q := &downloads{loaded: true, listCols: 1, running: true}
+	q.collection.byChapter = map[int]backend.CompletedDownload{8: {Chapter: 8, Manga: 3}}
+	a := &app{downloads: q}
+	a.shell.locale = func() string { return "zh-Hans" }
+	bar := func() *browseBar {
+		b := &browseBar{}
+		a.downloadsTouchBar(b)
+		return b
+	}
+	for _, queue := range [][]download{nil, {{chapter: 8, manga: 3, state: backend.DownloadFinished}}} {
+		q.queue = queue
+		b := bar()
+		if c := b.controls[0]; c.Enabled || c.Label != zh.DownloadsQueueEmpty() {
+			t.Fatalf("an empty queue with a readable file showed %+v", c)
+		}
+		p := &browseBar{}
+		b.panels[barControlIndex(t, b, zh.DownloadsMore())](p)
+		for _, c := range p.controls {
+			if c.Label == zh.DownloadsGroupFinished()+" · 1" {
+				t.Fatal("Touch Bar offered a jump to a hidden queue section")
+			}
+		}
+	}
+	q.queue = append(q.queue, download{manga: 5, chapter: 11, state: backend.DownloadDownloading})
+	for _, tab := range []downloadTab{downloadRecent, downloadOffline} {
+		q.tab = tab
+		row := -1
+		q.list.jump = func(i int, _ style.Alignment) {
+			if q.tab != downloadAll {
+				t.Error("scroll targeted a tab without the queue")
+			}
+			row = i
+		}
+		b := bar()
+		b.actions[0](0)
+		if q.tab != downloadAll || row != 2 {
+			t.Errorf("queue target: tab %d row %d", q.tab, row)
+		}
+	}
+}

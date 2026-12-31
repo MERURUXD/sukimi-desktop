@@ -3,7 +3,9 @@ package app
 import (
 	"context"
 	"errors"
+	"log"
 	"slices"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -31,7 +33,11 @@ type downloadCommand struct {
 	kind downloadKind
 	ids  []int
 	// works holds one representative manga ID per multi-source work; workUnreadChapters picks the unified chapter versions.
-	works []int
+	works        []int
+	owners       map[int]int           // Chapter to manga for legacy inventory recovery.
+	keep         []int                 // Promote existing automatic files without recording a new completion.
+	confirmed    *backend.DownloadTask // Snapshot from the administrator's menu, including an empty legacy receipt.
+	finishedBook int64                 // Suwayomi queue group. Recheck its membership before confirming or retrying.
 }
 
 // downloadConn includes chapter reads to select versions of multi-source works before enqueueing.
@@ -71,6 +77,9 @@ func (cmd downloadCommand) progress(m locales.Messages) string {
 }
 
 func (cmd downloadCommand) success(m locales.Messages) string {
+	if len(cmd.keep) > 0 && len(cmd.ids) == 0 {
+		return m.DownloadsKept()
+	}
 	return [...]string{
 		m.DownloadsCommandEnqueueSuccess(),
 		m.DownloadsCommandUnreadSuccess(),
@@ -87,6 +96,18 @@ func (cmd downloadCommand) success(m locales.Messages) string {
 
 func (a *app) downloadBusy() bool {
 	return a.downloads != nil && a.downloads.command != nil
+}
+
+func (kind downloadKind) writesHistory() bool {
+	switch kind {
+	case downloadEnqueue, downloadUnread, downloadRetry, downloadRemove:
+		return true
+	}
+	return false
+}
+
+func (a *app) downloadHistoryBusy() bool {
+	return a.downloadBusy() && a.downloads.command.kind.writesHistory()
 }
 
 func (q *downloads) ids(state backend.DownloadState) []int {
@@ -109,17 +130,36 @@ func (a *app) downloadChapters(d *detail, idx []int) {
 
 // downloadLocs queues selected chapters not already downloaded, possibly across several sources in the unified view.
 func (a *app) downloadLocs(locs []chapterLoc) {
+	a.downloadSelection(locs, nil)
+}
+
+func (a *app) downloadSelection(locs []chapterLoc, keep []int) {
 	var ids []int
+	owners := make(map[int]int, len(locs))
 	for _, l := range locs {
-		if ch := l.ch(); !ch.downloaded && !slices.Contains(ids, ch.id) {
-			ids = append(ids, ch.id)
+		ch := l.ch()
+		if _, seen := owners[ch.id]; seen || ch.downloaded || a.embeddedDownloads() && a.offlineHas(ch.id) {
+			continue
+		}
+		ids = append(ids, ch.id)
+		owners[ch.id] = 0
+		if m := l.d.m; m != nil {
+			owners[ch.id] = m.id
 		}
 	}
-	if len(ids) == 0 {
+	if len(ids) == 0 && len(keep) == 0 {
 		a.downloadNotice(locales.Messages.DownloadsSelectedAlreadyDownloaded)
 		return
 	}
-	a.runDownload(downloadCommand{kind: downloadEnqueue, ids: ids})
+	if a.downloads == nil {
+		a.downloads = &downloads{}
+	}
+	for _, l := range locs {
+		if m := l.d.m; m != nil {
+			a.downloads.collection.observe(downloadBook{m.id, m.title, m.path, m.source})
+		}
+	}
+	a.runDownload(downloadCommand{kind: downloadEnqueue, ids: ids, keep: keep, owners: owners})
 }
 
 func (a *app) downloadNotice(msg actionMessage) {
@@ -136,20 +176,113 @@ func (a *app) runDownload(cmd downloadCommand) {
 	switch cmd.kind {
 	case downloadStart, downloadStop, downloadRecheck, downloadForget:
 	default:
-		if len(cmd.ids) == 0 && len(cmd.works) == 0 {
+		if len(cmd.ids) == 0 && len(cmd.works) == 0 && len(cmd.keep) == 0 {
 			return
 		}
+	}
+	if cmd.kind.writesHistory() && a.downloadStoreMoving() {
+		a.fail(a.messages().OfflineMoving())
+		return
 	}
 	if a.downloads == nil {
 		a.downloads = &downloads{}
 	}
 	q := a.downloads
-	cmd.ids = slices.Clone(cmd.ids)
+	if cmd.finishedBook != 0 && !slices.Equal(a.finishedBookTasks(q)[cmd.finishedBook], cmd.ids) {
+		a.fail(a.messages().DownloadsChanged())
+		return
+	}
+	if cmd.kind == downloadRetry && cmd.owners == nil {
+		cmd.owners = make(map[int]int, len(cmd.ids))
+		for _, d := range q.queue {
+			cmd.owners[d.chapter] = d.manga
+		}
+	}
+	if cmd.kind == downloadUnread {
+		cmd.owners = make(map[int]int)
+		for _, id := range slices.Concat(cmd.ids, cmd.works) {
+			a.observeDownloadBook(q, id)
+			if card := a.shelfWorks[id]; card != nil && card.work != nil {
+				for _, other := range card.work.MangaIDs {
+					a.observeDownloadBook(q, other)
+				}
+			}
+		}
+	}
+	cmd.ids, cmd.keep = slices.Clone(cmd.ids), slices.Clone(cmd.keep)
 	q.command, q.failed, q.actionErr, q.notice = &cmd, nil, nil, nil
+	if cmd.kind == downloadUnread || cmd.kind == downloadEnqueue && len(cmd.ids) != 0 {
+		if open := a.checkLegacyDownloads(); open != nil {
+			open.command = func() {
+				if a.downloads != q || q.command != &cmd {
+					return
+				}
+				if a.account != open.owner || a.activeOfflineRoot() != open.root || a.migrationActive() || !a.embeddedDownloads() {
+					q.command = nil
+					a.fail(a.messages().DownloadsChanged())
+					return
+				}
+				a.submitDownload(q, cmd)
+			}
+			return
+		}
+	}
+	a.submitDownload(q, cmd)
+}
+
+func (a *app) submitDownload(q *downloads, cmd downloadCommand) {
+	if cmd.kind == downloadEnqueue && a.embeddedDownloads() {
+		cmd.ids = slices.DeleteFunc(cmd.ids, a.offlineHas)
+		if len(cmd.ids) == 0 && len(cmd.keep) == 0 {
+			q.command = nil
+			q.notice = locales.Messages.DownloadsSelectedAlreadyDownloaded
+			// A queue timer or inventory response may have arrived during the check.
+			if q.collection.again {
+				a.refreshDownloadCollection(q)
+			}
+			if !q.polling {
+				a.loadDownloads()
+			}
+			return
+		}
+	}
 	revision := q.invalidateQueue()
 	s, ctx := a.conn, a.sessionCtx
+	st, embedded := a.offStore(), a.embeddedDownloads()
+	batch := time.Now().UnixNano()
 	a.later(func() func() {
-		deleted, count, err := executeDownload(ctx, s, cmd)
+		var skip map[int]bool
+		if cmd.kind == downloadUnread && embedded && st != nil {
+			skip = map[int]bool{}
+			for _, id := range st.SavedChapterIDs() {
+				skip[id] = true
+			}
+		}
+		// Record each accepted chunk before starting any later request.
+		// A quit or failed work lookup must not discard earlier submissions.
+		historyFailed := false
+		write := func(fn func() error) {
+			if e := a.downloadJournal.write(ctx, st, fn); e != nil {
+				historyFailed = true
+				log.Printf("Could not update download requests: %v", e)
+			}
+		}
+		result, err := executeDownload(ctx, s, cmd, skip, func(tasks []backend.DownloadTask) {
+			if st == nil && len(tasks) > 0 {
+				historyFailed = true
+				return
+			}
+			cmd.assignDownloadBooks(tasks)
+			write(func() error {
+				if cmd.kind == downloadRetry {
+					return st.RestartDownloads(batch, tasks)
+				}
+				return st.StartDownloads(batch, tasks)
+			})
+		})
+		if err == nil && cmd.kind == downloadRemove {
+			write(func() error { return st.CancelDownloads(batch, cmd.ids) })
+		}
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -157,8 +290,16 @@ func (a *app) runDownload(cmd downloadCommand) {
 		r, refreshErr := s.DownloadQueue(ctx)
 		return func() {
 			q.command = nil
+			q.collection.removeDeleted(result.deleted)
+			a.savedDownloads(result.deleted)
+			switch cmd.kind {
+			case downloadEnqueue, downloadUnread, downloadDelete, downloadForget, downloadRecheck, downloadRetry, downloadRemove:
+				q.collection.again = true
+			}
 			a.finishQueueRefresh(q, revision, r, refreshErr)
-			a.savedDownloads(deleted)
+			if refreshErr != nil && q.collection.again {
+				a.refreshDownloadCollection(q)
+			}
 			// A newly queued chapter may finish before the next poll, and deleted chapters need their flags cleared. Refetch Updates.
 			if err == nil && (cmd.kind == downloadEnqueue || cmd.kind == downloadDelete) {
 				a.updatesDownloadsChanged()
@@ -172,48 +313,120 @@ func (a *app) runDownload(cmd downloadCommand) {
 				q.notice = locales.Messages.DownloadsMissingStill // The page keeps the problem and its button.
 			} else if err != nil {
 				q.actionErr, q.failed = detailOf(err), &cmd
-			} else if cmd.kind == downloadUnread && count == 0 {
+			} else if cmd.kind == downloadUnread && result.count == 0 {
 				q.notice = locales.Messages.DownloadsNoUnreadChapters
+			} else if cmd.kind == downloadEnqueue && result.count > 0 {
+				q.notice = locales.Messages.DownloadsCommandEnqueueSuccess
+			} else if (cmd.kind == downloadEnqueue || cmd.kind == downloadRetry) && result.count == 0 && len(cmd.ids) > 0 {
+				q.notice = locales.Messages.DownloadsNotQueued
 			} else {
 				q.notice = cmd.success
+			}
+			// A failed local write does not undo accepted server work.
+			// Keep its result visible and never retry the command for this error.
+			if historyFailed && st == a.offStore() {
+				if q.notice != nil {
+					notice := q.notice
+					q.notice = func(m locales.Messages) string {
+						return joinNonEmpty(" · ", notice.text(m), m.DownloadsHistoryProblem())
+					}
+				} else {
+					a.fail(a.messages().DownloadsHistoryProblem())
+				}
 			}
 		}
 	})
 }
 
-func executeDownload(ctx context.Context, s downloadConn, cmd downloadCommand) ([]backend.Downloaded, int, error) {
+func (cmd downloadCommand) assignDownloadBooks(tasks []backend.DownloadTask) {
+	for i := range tasks {
+		if tasks[i].TaskID == "" && tasks[i].Manga == 0 {
+			tasks[i].Manga = cmd.owners[tasks[i].Chapter]
+		}
+	}
+}
+
+type downloadResult struct {
+	deleted []backend.Downloaded
+	count   int
+}
+
+// Only an actual new receipt can turn a "keep" request into a download.
+// Older servers cannot say whether they merely promoted an existing file.
+func submitDownloads(ctx context.Context, s downloadConn, ids, keep []int, retry bool, accepted backend.DownloadAccepted) (int, error) {
+	all := slices.Concat(ids, keep)
+	if c, ok := s.(backend.DownloadReceipts); ok {
+		if len(keep) == 0 {
+			return c.QueueDownloads(ctx, all, retry, accepted)
+		}
+		promoted := make(map[int]bool, len(keep))
+		for _, id := range keep {
+			promoted[id] = true
+		}
+		n := 0
+		_, err := c.QueueDownloads(ctx, all, retry, func(tasks []backend.DownloadTask) {
+			tasks = slices.DeleteFunc(tasks, func(t backend.DownloadTask) bool { return t.TaskID == "" && promoted[t.Chapter] })
+			n += len(tasks)
+			if accepted != nil && len(tasks) != 0 {
+				accepted(tasks)
+			}
+		})
+		return n, err
+	}
+	var err error
+	if r, ok := s.(backend.DownloadRetrier); retry && ok {
+		err = r.RetryDownloads(ctx, ids)
+	} else {
+		if retry {
+			if err := s.DequeueDownloads(ctx, ids); err != nil {
+				return 0, err
+			}
+			if err := ctx.Err(); err != nil {
+				return 0, err
+			}
+		}
+		err = s.EnqueueDownloads(ctx, all)
+	}
+	if err != nil {
+		return 0, err
+	}
+	if accepted != nil && len(ids) > 0 {
+		accepted(backend.ChapterTasks(ids))
+	}
+	return len(ids), nil
+}
+
+func executeDownload(ctx context.Context, s downloadConn, cmd downloadCommand, skip map[int]bool, accepted backend.DownloadAccepted) (downloadResult, error) {
 	ids := cmd.ids
+	var result downloadResult
 	var err error
 	switch cmd.kind {
 	case downloadUnread:
-		n := 0
 		if len(ids) > 0 {
-			if n, err = s.EnqueueUnread(ctx, ids); err != nil {
-				return nil, n, downloadResultError(err)
+			if c, ok := s.(backend.UnreadDownloadTasks); ok {
+				result.count, err = c.EnqueueUnreadTasks(ctx, ids, skip, accepted)
+			} else {
+				result.count, err = s.EnqueueUnread(ctx, ids)
+			}
+			if err != nil {
+				return result, downloadResultError(err)
 			}
 		}
 		if len(cmd.works) > 0 {
-			chapters, err := workUnreadChapters(ctx, s, cmd.works)
+			chapters, err := workUnreadChapters(ctx, s, cmd.works, skip, cmd.owners)
 			if err == nil && len(chapters) > 0 {
-				err = s.EnqueueDownloads(ctx, chapters)
+				var queued int
+				queued, err = submitDownloads(ctx, s, chapters, nil, false, accepted)
+				result.count += queued
 			}
 			if err != nil {
-				return nil, n, downloadResultError(err)
+				return result, downloadResultError(err)
 			}
-			n += len(chapters)
 		}
-		return nil, n, nil
-	case downloadEnqueue:
-		err = s.EnqueueDownloads(ctx, ids)
-	case downloadRetry:
-		if r, ok := s.(backend.DownloadRetrier); ok {
-			err = r.RetryDownloads(ctx, ids)
-		} else if err = s.DequeueDownloads(ctx, ids); err == nil {
-			if err := ctx.Err(); err != nil {
-				return nil, 0, err
-			}
-			err = s.EnqueueDownloads(ctx, ids)
-		}
+		return result, nil
+	case downloadEnqueue, downloadRetry:
+		result.count, err = submitDownloads(ctx, s, ids, cmd.keep, cmd.kind == downloadRetry, accepted)
+		return result, downloadResultError(err)
 	case downloadRemove:
 		err = s.DequeueDownloads(ctx, ids)
 	case downloadTop:
@@ -226,21 +439,43 @@ func executeDownload(ctx context.Context, s downloadConn, cmd downloadCommand) (
 	case downloadForget:
 		c, ok := s.(backend.MissingDownloads)
 		if !ok {
-			return nil, 0, catalogError(locales.Messages.DownloadsOperationUnsupported)
+			return result, catalogError(locales.Messages.DownloadsOperationUnsupported)
 		}
 		n, err := c.ForgetMissingDownloads(ctx)
-		return nil, n, downloadResultError(err)
+		return downloadResult{count: n}, downloadResultError(err)
 	case downloadStart, downloadRecheck:
 		err = s.SetDownloading(ctx, true)
 	case downloadStop:
 		err = s.SetDownloading(ctx, false)
 	case downloadDelete:
+		if cmd.confirmed != nil {
+			c, ok := s.(backend.CompletedDownloadRemover)
+			if !ok {
+				return result, catalogError(locales.Messages.DownloadsDeleteRequiresUpdate)
+			}
+			file, err := c.DeleteCompletedDownload(ctx, *cmd.confirmed)
+			switch {
+			case errors.Is(err, backend.ErrNotSupported):
+				return result, catalogError(locales.Messages.DownloadsDeleteRequiresUpdate)
+			case errors.Is(err, backend.ErrDownloadChanged):
+				return result, catalogError(locales.Messages.DownloadsChanged)
+			case err != nil:
+				return result, downloadResultError(err)
+			}
+			return downloadResult{deleted: []backend.Downloaded{file}, count: 1}, nil
+		}
+		// Finished queue items can still come from Suwayomi. Never let an
+		// action built for those items delete a Shiki chapter unconditionally.
+		if _, ok := s.(backend.CompletedDownloadRemover); ok {
+			return result, catalogError(locales.Messages.DownloadsChanged)
+		}
 		r, err := s.DeleteDownloads(ctx, ids)
-		return r, len(ids), downloadResultError(err)
+		return downloadResult{deleted: r, count: len(ids)}, downloadResultError(err)
 	default:
 		err = catalogError(locales.Messages.DownloadsOperationUnsupported)
 	}
-	return nil, len(ids), downloadResultError(err)
+	result.count = len(ids)
+	return result, downloadResultError(err)
 }
 
 func downloadResultError(err error) error {
@@ -269,8 +504,8 @@ func (a *app) downloadFeedback() {
 		if q.failed != nil {
 			action = q.failed.label(m)
 			failed, gen := *q.failed, a.gen
-			// Forgetting records needs a new confirmation on the page each time.
-			if failed.kind != downloadForget {
+			// Reopen the current file list before confirming a deletion again.
+			if failed.kind != downloadForget && failed.confirmed == nil {
 				t.Action, t.OnAction = m.DownloadsRetryAction(), func() {
 					if a.gen == gen && a.downloads == q {
 						a.runDownload(failed)

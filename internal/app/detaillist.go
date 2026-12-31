@@ -229,7 +229,7 @@ func (a *app) sourceLines(d, src *detail, v *chapterView) {
 		v.count(st)
 	}
 	v.all = [][]chapterLine{all}
-	if i, action := src.nextToRead(a.offlineHas); i >= 0 && action != detailReadActionRestart {
+	if i, action := src.nextToRead(a.chapterFiles()); i >= 0 && action != detailReadActionRestart {
 		v.next = src.chapters[i].id
 	}
 	for k := range all {
@@ -248,7 +248,7 @@ func (v *chapterView) count(st lineState) {
 	if !st.read {
 		v.counts[1]++
 	}
-	if st.downloaded {
+	if st.saved() {
 		v.counts[2]++
 	}
 	if st.bookmarked {
@@ -257,7 +257,7 @@ func (v *chapterView) count(st lineState) {
 }
 
 func (d *detail) shownBy(st lineState) bool {
-	return !(d.filter == 1 && st.read || d.filter == 2 && !st.downloaded || d.filter == 3 && !st.bookmarked)
+	return !(d.filter == 1 && st.read || d.filter == 2 && !st.saved() || d.filter == 3 && !st.bookmarked)
 }
 
 // unify updates the shared cache and returns loaded details plus the IDs of missing and failed members.
@@ -450,16 +450,19 @@ type lineState struct {
 	uploaded, lastReadAt                  int64
 }
 
+// Keep storage locations separate for management. A chapter counts once wherever it is saved.
+func (s lineState) saved() bool { return s.downloaded || s.offline }
+
 func (s lineState) inProgress() bool { return !s.read && s.lastPage > 0 }
 
 func (a *app) lineState(v *chapterView, l *chapterLine) lineState {
-	rep := v.rep(a.openable(l.versions), a.offlineHas)
+	rep := v.rep(a.openable(l.versions), a.chapterFiles().saved)
 	r := rep.ch()
 	st := lineState{rep: rep, missing: r.missing, uploaded: r.uploaded, pages: r.pages}
 	for _, loc := range l.versions {
 		ch := loc.ch()
 		st.read = st.read || ch.read
-		st.downloaded = st.downloaded || ch.downloaded
+		st.downloaded = st.downloaded || ch.downloaded && a.serverFileAvailable(ch.id)
 		st.bookmarked = st.bookmarked || ch.bookmarked
 		st.lastReadAt = max(st.lastReadAt, ch.lastReadAt)
 		if a.off != nil {
@@ -478,7 +481,7 @@ func (a *app) lineState(v *chapterView, l *chapterLine) lineState {
 func (a *app) openable(vs []chapterLoc) []chapterLoc {
 	replaced := func(l chapterLoc) bool {
 		c := l.ch()
-		return c.missing && !c.downloaded && !(a.off != nil && a.offlineHas(c.id)) &&
+		return c.missing && !a.chapterFiles().saved(c) &&
 			slices.ContainsFunc(vs, func(o chapterLoc) bool { return o.d.m.id == l.d.m.id && !o.ch().missing })
 	}
 	if len(vs) == 1 || !slices.ContainsFunc(vs, replaced) {
@@ -488,16 +491,18 @@ func (a *app) openable(vs []chapterLoc) []chapterLoc {
 }
 
 // preferredVersions returns the versions to read whatever their source, or none if no version is stored. Once one is stored on the
-// server or this device, take the most recently read in-progress version to keep its page, otherwise every stored version.
-func preferredVersions(vs []chapterLoc, local func(id int) bool) []chapterLoc {
+// server or this device, prefer a resumable version to keep its page. An
+// unavailable withdrawn upload cannot be resumed until its file returns.
+func preferredVersions(vs []chapterLoc, saved func(*chapter) bool) []chapterLoc {
 	var kept []chapterLoc
 	started := -1
 	for i, l := range vs {
 		c := l.ch()
-		if c.downloaded || local != nil && local(c.id) {
+		stored := saved(c)
+		if stored {
 			kept = append(kept, l)
 		}
-		if c.inProgress() && (started < 0 || c.lastReadAt > vs[started].ch().lastReadAt) {
+		if c.inProgress() && (!c.missing || stored) && (started < 0 || c.lastReadAt > vs[started].ch().lastReadAt) {
 			started = i
 		}
 	}
@@ -508,20 +513,20 @@ func preferredVersions(vs []chapterLoc, local func(id int) bool) []chapterLoc {
 }
 
 // Prefer the most recently read in-progress version, then stored versions. Among those left, take a version from the most recently read member, then the preferred member, then the first version.
-func (v *chapterView) rep(vs []chapterLoc, local func(id int) bool) chapterLoc {
+func (v *chapterView) rep(vs []chapterLoc, saved func(*chapter) bool) chapterLoc {
 	if len(vs) == 1 {
 		return vs[0]
 	}
 	best := -1
 	for i, l := range vs {
-		if c := l.ch(); c.inProgress() && (best < 0 || c.lastReadAt > vs[best].ch().lastReadAt) {
+		if c := l.ch(); c.inProgress() && (!c.missing || saved(c)) && (best < 0 || c.lastReadAt > vs[best].ch().lastReadAt) {
 			best = i
 		}
 	}
 	if best >= 0 {
 		return vs[best]
 	}
-	if kept := preferredVersions(vs, local); len(kept) > 0 {
+	if kept := preferredVersions(vs, saved); len(kept) > 0 {
 		vs = kept
 	}
 	for _, m := range []int{v.recent, v.primary} {

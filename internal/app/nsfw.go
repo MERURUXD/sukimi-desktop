@@ -149,7 +149,7 @@ func (a *app) nsfwCoverState(m *manga) nsfwCoverState {
 	if a.coverHidden(m) {
 		return nsfwCoverBlur
 	}
-	if a.blurPending() {
+	if a.blurPending() || a.pendingDownloadOn(a.shelfDisplay().blur, m.id) {
 		return nsfwCoverPending
 	}
 	return nsfwCoverClear

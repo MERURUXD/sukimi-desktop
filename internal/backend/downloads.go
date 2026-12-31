@@ -17,6 +17,7 @@ const (
 
 // Download is a chapter in the server queue. Progress ranges from 0 to 1.
 type Download struct {
+	TaskID         string // Opaque server task, independent of the chapter ID.
 	Chapter, Manga int
 	Title, Cover   string // Manga title and cover.
 	SourceID       string
@@ -40,6 +41,18 @@ type DownloadQueue struct {
 
 // ErrDownloadsMissing means the queue cannot resume because the server still finds none of its downloaded files.
 var ErrDownloadsMissing = errors.New("the downloaded files are still missing on the server")
+
+// ErrDownloadChanged means a confirmation no longer describes the current file.
+var ErrDownloadChanged = errors.New("the completed download changed")
+
+// ErrDownloadUnreadable means the volume is available but this file isn't.
+var ErrDownloadUnreadable = errors.New("cannot read the downloaded file")
+
+// CompletedDownloadRemover only deletes the exact task shown at confirmation.
+// An empty task ID matches a legacy completion, never a new task.
+type CompletedDownloadRemover interface {
+	DeleteCompletedDownload(context.Context, DownloadTask) (Downloaded, error)
+}
 
 // MissingDownloads confirms that the files of a queue with FilesMissing are gone. The server then forgets the downloads whose
 // files it cannot find, which cannot be undone, and returns how many. Only admins may do this.

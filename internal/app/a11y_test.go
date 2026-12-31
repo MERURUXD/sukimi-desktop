@@ -269,6 +269,10 @@ func TestA11yDownloadsGroupAndRows(t *testing.T) {
 		{Manga: 3, Chapter: apitest.ChapterID(3, 1), State: "ERROR", Tries: 2},
 		{Manga: 4, Chapter: apitest.ChapterID(4, 1), State: "FINISHED"},
 	})
+	// A server may still show a finished task while its inventory is loading.
+	release := h.fake.Hold("SavedChapters")
+	defer release()
+	h.fake.SetDownloaded(apitest.ChapterID(4, 2), false)
 	h.connect()
 	h.until("library", func() bool { return len(h.a.mangas) == 4 })
 	h.click(zh.NavDownloads())
@@ -402,6 +406,51 @@ func TestA11yDownloadsGroupAndRows(t *testing.T) {
 			t.Errorf("download row %q missing focusable RoleListItem", want)
 		}
 	}
+
+	// Once verified, the chapter moves out of the queue. It remains accessible
+	// via a single disclosure and its own focusable chapter item.
+	release()
+	h.tt.Resize(1100, 1340)
+	title := "虚构作品 4"
+	book := joinNonEmpty(" · ", title, zh.DownloadsChapterCount(1), zh.DownloadsNeedsServer())
+	h.until("completed book in downloads", func() bool {
+		_, ok := findFocusableAccess(h.tt, ui.RoleDisclosure, book)
+		return ok
+	})
+	finished := downloadRowLabel(apitest.Download{Manga: 4, Chapter: apitest.ChapterID(4, 1), State: "FINISHED"})
+	if _, ok := h.tt.AccessNamed(finished); ok {
+		t.Fatalf("completed chapter is still announced in the queue: %q", finished)
+	}
+	if err := h.tt.Focus(book); err != nil {
+		t.Fatal(err)
+	}
+	h.tt.Key(0, ui.KeyEnter)
+	saved := zh.DownloadsItemAccessible(title, "第 1 话", zh.DownloadsNeedsServer())
+	h.until("focusable saved chapter", func() bool {
+		_, ok := findFocusableAccess(h.tt, ui.RoleListItem, saved)
+		return ok
+	})
+	assertEveryListItemInList(t, h.tt, "saved downloads")
+	assertNoUnnamedFocusableGroups(t, h.tt, "saved downloads")
+	count := 0
+	for _, item := range h.tt.AccessAll() {
+		if item.Focusable && item.Name == saved {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("saved chapter has %d focus targets, want 1", count)
+	}
+	if err := h.tt.Focus(saved); err != nil {
+		t.Fatal(err)
+	}
+	h.tt.Key(ui.Shift, ui.KeyF10)
+	h.until("saved chapter actions", func() bool { return h.a.menu != nil && h.tt.HasText(zh.CommonViewDetails()) })
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("return to saved chapter", func() bool {
+		item, ok := findFocusableAccess(h.tt, ui.RoleListItem, saved)
+		return h.a.menu == nil && ok && item.Focused
+	})
 }
 
 func TestA11yDetailChapterAndVersionRows(t *testing.T) {

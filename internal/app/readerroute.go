@@ -17,8 +17,8 @@ type route struct {
 	path workch.Path
 	// dupes holds chapter IDs skipped as duplicate content; do not save reading progress for them.
 	dupes map[int]bool
-	// local reports chapters with a copy on this device; nil when there is no local store to ask.
-	local func(chapter int) bool
+	// Recheck availability as the reader advances, including after a disk reconnects.
+	files func() chapterFiles
 }
 
 func ref(s step) workch.Ref { return workch.Ref{Manga: s.d.m.id, Chapter: s.id} }
@@ -48,7 +48,11 @@ func (rt *route) prefer(vs []workch.Ref) []workch.Ref {
 		}
 	}
 	var out []workch.Ref
-	for _, l := range preferredVersions(locs, rt.local) {
+	var files chapterFiles
+	if rt.files != nil {
+		files = rt.files()
+	}
+	for _, l := range preferredVersions(locs, files.saved) {
 		out = append(out, workch.Ref{Manga: l.d.m.id, Chapter: l.ch().id})
 	}
 	return out
@@ -249,7 +253,7 @@ func (a *app) startRoute() {
 	if r == nil || r.rt != nil || r.home == nil || !r.home.work.multi() || len(r.pages) == 0 {
 		return
 	}
-	r.rt = &route{home: r.home, dupes: map[int]bool{}, local: a.offlineHas}
+	r.rt = &route{home: r.home, dupes: map[int]bool{}, files: a.chapterFiles}
 	r.rt.path = workch.Start(r.rt.unified(), ref(r.here()))
 	// Discard unread chapters prefetched in single-source order; the route may fill a gap from another source.
 	// fetchChapter discards in-flight append results, including failures, that no longer match the next chapter.

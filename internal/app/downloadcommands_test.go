@@ -334,11 +334,16 @@ func TestDownloadPollingResumesAfterReturning(t *testing.T) {
 	h.until("polling continues after leaving Downloads", func() bool { return h.fake.Requests("Downloads") > before })
 	h.fake.SetQueue([]apitest.Download{})
 	h.click(zh.NavDownloads())
-	h.until("empty queue fetched again", func() bool { return h.tt.HasText(zh.DownloadsEmptyTitle()) })
+	h.until("empty queue with saved chapters", func() bool {
+		return len(h.a.downloads.queue) == 0 && !h.tt.HasText(zh.DownloadsQueueEmpty()) && len(h.a.downloads.books.rows) > 0 &&
+			h.hasNamed(zh.DownloadsMore()) && !h.hasNamed(zh.DownloadsPauseAll()) && !h.hasNamed(zh.DownloadsResumeAll()) && !h.tt.HasText(zh.DownloadsEmptyTitle())
+	})
 }
 
 func TestDownloadDeleteFailureAndDetailCounts(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
+	// Exercise the queue-only fallback independently of the permanent listing.
+	h.fake.SetFailOperation("SavedChapters", true)
 	h.fake.SetQueue([]apitest.Download{{Manga: 1, Chapter: 1002, State: "FINISHED"}, {Manga: 3, Chapter: 3001, State: "QUEUED"}})
 	h.connect()
 	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
@@ -396,7 +401,7 @@ func TestDownloadCancelledCommandDoesNotWrite(t *testing.T) {
 	h := downloadHarness(t)
 	ctx, cancel := context.WithCancel(h.a.sessionCtx)
 	cancel()
-	_, _, err := executeDownload(ctx, h.a.gql(), downloadCommand{kind: downloadRetry, ids: []int{1002}})
+	_, err := executeDownload(ctx, h.a.gql(), downloadCommand{kind: downloadRetry, ids: []int{1002}}, nil, nil)
 	if err == nil || h.fake.Requests("DequeueDownloads") != 0 || h.fake.Requests("EnqueueDownloads") != 0 {
 		t.Fatal("Canceled session still wrote to the queue")
 	}

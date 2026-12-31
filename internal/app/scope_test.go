@@ -342,7 +342,7 @@ func saveOfflineChapter(t *testing.T, st *offline.Store, manga int, title string
 	if err := w.Add(marginPNG(t, 60, 90, image.Rect(5, 5, 55, 85))); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.Commit(1); err != nil {
+	if err := w.Commit(time.Now().Unix()); err != nil {
 		t.Fatal(err)
 	}
 }

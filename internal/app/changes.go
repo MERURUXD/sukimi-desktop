@@ -27,6 +27,7 @@ type pendingChanges struct {
 func (a *app) changed(ch backend.Change) {
 	p := &a.changes
 	p.Library = p.Library || ch.Library
+	p.Downloads = p.Downloads || ch.Downloads
 	p.AllManga = p.AllManga || ch.AllManga
 	p.Meta = p.Meta || ch.Meta
 	if ch.Meta {
@@ -83,6 +84,9 @@ func (a *app) applyChanges() {
 	a.changes.readerMeta = false
 	ch := a.changes.Change
 	a.changes.Change, a.changes.policy = backend.Change{}, backend.Change{}
+	if ch.Downloads {
+		a.refreshDownloadCollection(a.downloads)
+	}
 	manga := ch.AllManga || len(ch.Manga) > 0
 	if manga {
 		changed := func(id int) bool { return ch.AllManga || slices.Contains(ch.Manga, id) }
@@ -105,7 +109,16 @@ func (a *app) applyChanges() {
 		}
 	}
 	if ch.Library || manga || ch.Meta {
-		a.smartShelvesChanged()
+		// ChangedAll follows a stream reconnect. It may have coalesced with
+		// individual manga events while the reader was open.
+		catchUp := ch.AllManga && ch.Library && ch.Downloads && ch.Meta && ch.Settings && ch.Trackers && ch.Sources
+		if ch.Downloads && !catchUp {
+			a.invalidateShelfDownloads(shelfServerChange)
+		}
+		a.refreshSmartShelves(catchUp)
+	} else if ch.Downloads && a.downloads == nil {
+		// There is no inventory to report the changed chapters yet.
+		a.shelfDownloadsChanged(shelfServerChange)
 	}
 	if ch.Meta {
 		a.loadLibraryMarks(false)
@@ -159,6 +172,9 @@ func (a *app) applyChanges() {
 		}
 	}
 	if ch.Sources {
+		if q := a.downloads; q != nil {
+			q.sourceRev++
+		}
 		a.invalidateLocalRoots()
 	}
 }

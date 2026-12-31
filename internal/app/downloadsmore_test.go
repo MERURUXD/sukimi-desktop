@@ -64,6 +64,31 @@ func TestDownloadsMoreMorphs(t *testing.T) {
 	h.until("library", func() bool { return h.a.section == sectionLib })
 }
 
+func TestDownloadsMoreSurvivesIdleQueue(t *testing.T) {
+	h := loneActionDownloads(t)
+	h.tt.Resize(860, 720)
+	h.settle()
+	before := h.rect(zh.DownloadsMore())
+	h.click(zh.DownloadsMore())
+	h.tt.Advance(time.Second)
+	menu := h.a.menus["dlmore"]
+	if menu == nil || !menu.open {
+		t.Fatal("queue menu not open")
+	}
+	h.fake.SetQueue([]apitest.Download{})
+	h.a.loadDownloads()
+	h.until("queue removed", func() bool { return h.a.downloads.loaded && len(h.a.downloads.queue) == 0 && !h.a.downloads.loading })
+	h.settle()
+	if h.a.menus["dlmore"] != menu || !menu.open || h.hasNamed(zh.DownloadsPauseAll()) || h.hasNamed(zh.DownloadsResumeAll()) {
+		t.Fatalf("losing the queue should leave the current menu in place: %v", h.tt.Texts())
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Advance(time.Second)
+	if after := h.rect(zh.DownloadsMore()); after != before || !h.tt.Focused(zh.DownloadsMore()) {
+		t.Fatalf("lost the original button after refresh: %v -> %v", before, after)
+	}
+}
+
 func TestDownloadsIslandMoreMorphs(t *testing.T) {
 	h := downloadHarness(t)
 	h.tt.Resize(1280, 420)
@@ -183,7 +208,11 @@ func TestDownloadsToggleNeedsPendingChapters(t *testing.T) {
 				label = zh.DownloadsResumeAll()
 			}
 			n, ok := h.tt.AccessByRole(ui.RoleButton, label)
-			if !ok || n.Disabled != tc.off {
+			if len(tc.queue) == 0 {
+				if ok || !h.hasNamed(zh.DownloadsMore()) {
+					t.Fatalf("only the overflow menu should remain when idle, found toggle=%v", ok)
+				}
+			} else if !ok || n.Disabled != tc.off {
 				t.Fatalf("toggle found %v, disabled %v, want disabled %v", ok, n.Disabled, tc.off)
 			}
 			b := &browseBar{}
@@ -191,7 +220,7 @@ func TestDownloadsToggleNeedsPendingChapters(t *testing.T) {
 			if on := b.controls[barControlIndex(t, b, label)].Enabled; on == tc.off {
 				t.Errorf("Touch Bar toggle enabled = %v", on)
 			}
-			if tc.off {
+			if tc.off && ok {
 				h.tt.ClickAt(n.Bounds.Center())
 				h.settle()
 				if h.a.downloadBusy() || h.fake.Requests("StopDownloader")+h.fake.Requests("StartDownloader") != 0 {

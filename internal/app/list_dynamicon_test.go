@@ -189,6 +189,8 @@ func TestHistoryBrowseDownloadsRefreshPaths(t *testing.T) {
 	t.Run("downloads_queue_pause_theme", func(t *testing.T) {
 		h := newHarness(t, "NONE", nil, "")
 		h.fake.Mangas = 3
+		h.fake.SetDownloaded(2001, false)
+		h.fake.SetDownloaded(2002, false)
 		h.connect()
 		h.until("library", func() bool { return len(h.a.mangas) == 3 })
 		h.click(zh.NavDownloads())
@@ -203,10 +205,11 @@ func TestHistoryBrowseDownloadsRefreshPaths(t *testing.T) {
 			t.Fatalf("toolbar did not switch to Resume all; texts: %q", h.tt.Texts())
 		}
 
-		// Clearing queue updates status text and empty state.
+		// Clearing the queue removes its controls and leaves a single empty state.
 		h.fake.SetQueue([]apitest.Download{})
 		h.until("empty queue", func() bool {
-			return len(h.a.downloads.queue) == 0 && h.tt.HasText(zh.DownloadsQueueEmpty()) && h.tt.HasText(zh.DownloadsEmptyTitle())
+			return len(h.a.downloads.queue) == 0 && !h.tt.HasText(zh.DownloadsQueueEmpty()) &&
+				!h.hasNamed(zh.DownloadsResumeAll()) && h.hasNamed(zh.DownloadsMore()) && h.tt.HasText(zh.DownloadsEmptyTitle())
 		})
 
 		// Theme switch.

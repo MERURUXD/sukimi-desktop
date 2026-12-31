@@ -879,6 +879,14 @@ func (a *app) scheduleReadAhead() {
 }
 
 func (a *app) planReadAhead(r *reader, cur step, count int) readahead.Plan {
+	plan := readerReadAhead(r, cur, count)
+	if a.embeddedDownloads() {
+		plan.Window.SkipSaved(a.offlineHas)
+	}
+	return plan
+}
+
+func readerReadAhead(r *reader, cur step, count int) readahead.Plan {
 	if r.rt != nil {
 		u := r.rt.unified()
 		// Work on a value copy of r.rt.path; PlanMulti never mutates the live path.
@@ -900,6 +908,20 @@ func (a *app) planReadAhead(r *reader, cur step, count int) readahead.Plan {
 }
 
 func (a *app) dispatchReadAhead(r *reader, cur step, seq uint64) {
+	if st := a.dlPolicy; st != nil && st.readAhead.seq == seq && st.readAhead.count > 0 && a.reader == r && r != nil && r.cur == cur {
+		if open := a.checkLegacyDownloads(); open != nil {
+			open.ahead = func() {
+				if a.account == open.owner && a.activeOfflineRoot() == open.root && a.dlPolicy == st {
+					a.dispatchCheckedReadAhead(r, cur, seq)
+				}
+			}
+			return
+		}
+	}
+	a.dispatchCheckedReadAhead(r, cur, seq)
+}
+
+func (a *app) dispatchCheckedReadAhead(r *reader, cur step, seq uint64) {
 	st := a.dlPolicy
 	if st == nil || seq != st.readAhead.seq {
 		return

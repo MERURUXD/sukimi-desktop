@@ -428,10 +428,15 @@ func (a *app) sideShelfRow(c *ui.Context, t *ui.Theme, sel *ui.Signal[string], r
 					g.Style(style.Opacity(func() float32 { return 1 - a.railInk() }))
 				}
 			},
-			more: live(func() string { return m.LibraryResultCount(cur().count) }),
-			cut:  shapeText(label, style.FontSize(fontBody), 0).Width > sideShelfNameW,
+			more: live(func() string {
+				if tb := cur(); tb.partial {
+					return m.ShelfConfirmedCount(tb.count)
+				}
+				return m.LibraryResultCount(cur().count)
+			}),
+			cut: shapeText(label, style.FontSize(fontBody), 0).Width > sideShelfNameW,
 			body: func() {
-				ui.Text(live(func() string { return strconv.Itoa(cur().count) })).Style(
+				ui.Text(live(func() string { return cur().badge() })).Style(
 					style.FontSize(fontSmall), style.TextColor(kitTokens().InkSecondary), style.FontFeatures("tnum"), style.NoShrink(true), style.Opacity(a.sideInk))
 				if plain {
 					a.railInitial(t, label)
@@ -489,7 +494,7 @@ func (a *app) shelfChoices(m locales.Messages) []menuChoice {
 	}
 	out := make([]menuChoice, 0, len(tabs)+3)
 	for _, tb := range tabs {
-		c := menuChoice{label: tb.name(m), hint: strconv.Itoa(tb.count), icon: shelfSVG(tb.icon(), false), checkable: true, on: tb.shelf.key == a.shelf.key, do: func() {
+		c := menuChoice{label: tb.name(m), hint: tb.badge(), icon: shelfSVG(tb.icon(), false), checkable: true, on: tb.shelf.key == a.shelf.key, do: func() {
 			if a.shelf.key != tb.shelf.key {
 				a.selectShelf(tb.shelf.key)
 			}
@@ -564,11 +569,21 @@ func (a *app) libraryTitle() {
 	})
 }
 
+func (t tab) badge() string {
+	if t.partial {
+		return "—"
+	}
+	return strconv.Itoa(t.count)
+}
+
 // libraryHead is the library's title row. Below window buttons at the top right, the tools take a second row.
 func (a *app) libraryHead() {
 	m := locales.In(ui.Current().Locale())
 	a.shelfBar.run = shelfTop - edge
 	count := live(func() string {
+		if a.shelfDownloadProblem(a.shelf.key) != nil {
+			return m.ShelfConfirmedCount(len(a.visible))
+		}
 		if a.shelf.query != "" {
 			return m.LibrarySearchResultsCount(len(a.visible))
 		}

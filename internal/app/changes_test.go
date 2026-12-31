@@ -43,18 +43,28 @@ func TestShikiFollowsChangesFromOtherDevice(t *testing.T) {
 	read := func(ch int) { t.Helper(); markRead(t, admin, ch, true) }
 	read(chapters[0])
 	h.until("detail view updates", func() bool { return h.tt.HasText(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead())) })
-	h.until("library unread count to update", func() bool { return h.a.detail.m.unread == 2 })
+	// The detail can update the shared count before the library request has
+	// even reached the server. Finish that first change before editing again.
+	h.until("first library and detail refresh complete", func() bool {
+		return !h.a.busy && !h.a.detail.refreshing && !h.a.changes.armed &&
+			h.a.libraryListed == h.a.libraryQuery && h.a.detail.m.unread == 2
+	})
+	query := h.a.libraryQuery
 
 	h.settle()
 	h.read(zh.DetailReadWithChapter(zh.CommonContinueReading(), "第 2 话"))
 	h.until("page loaded", func() bool { return h.a.screen == screenReader && h.tt.HasText("1 / 3") })
 	read(chapters[2])
 	h.until("another change to arrive and be queued", func() bool { return len(h.a.changes.Manga) > 0 && !h.a.changes.armed })
-	if h.tt.HasText(zh.DetailChapterRowProgress("第 3 话", zh.DetailRead())) || h.a.detail.m.unread != 2 {
+	i := h.a.detail.indexOf(chapters[2])
+	if h.a.libraryQuery != query || i < 0 || h.a.detail.chapters[i].read || h.a.detail.m.unread != 2 {
 		t.Fatal("data should not reload while the reader is open")
 	}
 	act(h.a.leaveReader)()
-	h.until("reload after leaving the reader", func() bool { return h.a.detail.m.unread == 1 })
+	h.until("reload after leaving the reader", func() bool {
+		i := h.a.detail.indexOf(chapters[2])
+		return h.a.libraryListed > query && i >= 0 && h.a.detail.chapters[i].read && h.a.detail.m.unread == 1
+	})
 
 	// Switching tabs retains details in Library without reloading them on return. A change still requires a refresh.
 	d := h.a.detail

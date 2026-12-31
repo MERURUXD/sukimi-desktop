@@ -98,6 +98,46 @@ func TestMissingDownloadsRecheck(t *testing.T) {
 	}
 }
 
+func TestMissingDownloadsHoldAndResumeStatus(t *testing.T) {
+	h, c := missingFilesHarness(t, false)
+	q := h.a.downloads
+	paused := zh.DownloadsPausedRemaining(5) + " · " + zh.DownloadsStatusFailed(1)
+	active := zh.DownloadsStatusDownloading(1) + " · " + zh.DownloadsStatusQueued(4) + " · " + zh.DownloadsStatusFailed(1)
+	check := func(held bool) {
+		t.Helper()
+		want, stale := paused, active
+		group := zh.DownloadsGroupAccessible("虚构作品 2", 2)
+		if held {
+			group = joinNonEmpty(" · ", group, zh.DownloadsStatusPaused())
+		} else {
+			want, stale = active, paused
+		}
+		if !h.tt.HasText(want) || h.tt.HasText(stale) {
+			t.Errorf("held=%v: expected %q, stale %q visible=%v", held, want, stale, h.tt.HasText(stale))
+		}
+		if _, ok := h.tt.AccessByRole(ui.RoleDisclosure, group); !ok {
+			t.Errorf("held=%v: missing group name %q", held, group)
+		}
+		for _, d := range q.queue {
+			if d.state != backend.DownloadDownloading && d.state != backend.DownloadQueued {
+				continue
+			}
+			got, _ := homeDownloadState(zh, q, d)
+			if (got == zh.HomeDownloadPaused()) != held {
+				t.Errorf("held=%v: home chapter %d status %q", held, d.chapter, got)
+			}
+		}
+	}
+	check(true)
+	c.mu.Lock()
+	c.mounted = true
+	c.mu.Unlock()
+	h.click(zh.DownloadsMissingRecheck())
+	waitDownload(h, zh.DownloadsMissingRecheckSuccess())
+	h.settle()
+	check(false)
+}
+
 func TestMissingDownloadsForgetNeedsConfirmation(t *testing.T) {
 	h, c := missingFilesHarness(t, false)
 	h.click(zh.DownloadsMissingForget())

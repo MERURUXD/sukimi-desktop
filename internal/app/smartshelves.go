@@ -45,12 +45,25 @@ type smartShelvesState struct {
 	again  bool  // Reload once the active mutation finishes.
 	err    error // Latest load error.
 
-	supportKnown bool
-	supported    bool
-	previews     bool // The server can evaluate conditions before they are saved.
+	supportKnown      bool
+	supported         bool
+	previews          bool // The server can evaluate conditions before they are saved.
+	deviceLimit       int
+	deviceErr         error
+	deviceBooks       []int                  // Current library cards while the device evaluation is unavailable.
+	deviceFiles       map[int]int            // Chapter to manga, including the owner of a subsequently deleted file.
+	devicePending     map[int]bool           // Manga whose local chapters changed since the last evaluation.
+	downloadPrimary   map[int64]int          // Work to primary at the time of the download evaluation.
+	downloadOverrides map[int64]map[int]bool // Saved overrides, indexed only for download shelves.
+	deviceStale       bool                   // The cached evaluation predates a local download change.
+	serverStale       bool                   // A server download changed since the last successful evaluation.
+	legacyVolume      map[int64][]int        // Only older servers omit the reason for an unknown membership.
+	volumeUnknown     map[int64]map[int]bool // Unverified downloads intersected with the current unknown works.
 
 	// readSeq discards out-of-order reads. A write moves it too, as it makes reads in flight outdated.
-	readSeq uint64
+	readSeq        uint64
+	verifiedDuring uint64 // Shelf read during which a full inventory started and finished.
+	storeRev       uint64 // A store swap invalidates device drafts independently of saved shelf reads.
 
 	// workDuration resolves a primary manga ID to an estimated remaining reading
 	// duration. Defaults to unknown until reading-speed estimation (#374) is wired.
@@ -72,7 +85,7 @@ func (s *smartShelvesState) rebuildViews() {
 	if fn == nil {
 		fn = shelves.UnknownWorkDuration
 	}
-	s.setViews(shelves.BuildViews(s.raw, fn))
+	s.setViews(shelves.BuildViews(s.viewResults(), fn))
 	if len(s.raw) == 0 {
 		s.state = smartShelvesEmpty
 	} else {
@@ -91,7 +104,7 @@ func (a *app) setSmartShelfDurationFunc(fn shelves.WorkDurationFunc) {
 	s.workDuration = fn
 	if s.state == smartShelvesReady || s.state == smartShelvesEmpty || len(s.raw) > 0 {
 		prev := s.state
-		s.setViews(shelves.BuildViews(s.raw, s.workDuration))
+		s.setViews(shelves.BuildViews(s.viewResults(), s.workDuration))
 		if prev == smartShelvesReady || prev == smartShelvesEmpty {
 			if len(s.raw) == 0 {
 				s.state = smartShelvesEmpty
@@ -104,29 +117,34 @@ func (a *app) setSmartShelfDurationFunc(fn shelves.WorkDurationFunc) {
 
 func (s *smartShelvesState) setViews(views []shelves.ShelfView, byID map[int64]shelves.ShelfView) {
 	s.views, s.byID = views, byID
+	s.indexDownloadOverrides()
+	s.indexVolumeUnknown()
 	s.rev++
 }
 
-// smartShelvesChanged handles Library, Manga, AllManga, and Meta change events
-// from applyChanges. It does not trigger background traffic while unloaded,
-// unsupported, or failed (avoiding retry loops on failing servers).
 func (a *app) smartShelvesChanged() {
+	a.refreshSmartShelves(false)
+}
+
+// A reconnect can follow a server upgrade. Retry a failed read once on
+// catch-up, never on routine change events from a failing server.
+func (a *app) refreshSmartShelves(catchUp bool) {
 	s := a.smartShelves
 	if s == nil || s.state == smartShelvesUnsupported {
 		return
 	}
 	s.stale = true
-	if s.state == smartShelvesUnloaded || s.state == smartShelvesFailed {
+	if s.state == smartShelvesUnloaded || s.state == smartShelvesFailed && !catchUp {
+		s.readSeq++ // A device change still invalidates the open draft.
 		return
 	}
-	if s.saving {
-		s.again = true
-		return
+	if catchUp {
+		s.supportKnown = false
 	}
 	a.loadSmartShelves()
 }
 
-// loadSmartShelves checks server capability (once per session) and loads
+// loadSmartShelves checks server capability (once per connection) and loads
 // evaluated smart shelves. Out-of-order and stale-session responses are ignored.
 func (a *app) loadSmartShelves() {
 	if a.conn == nil {
@@ -154,9 +172,11 @@ func (a *app) loadSmartShelves() {
 	ctx := a.sessionCtx
 	readSeq := s.readSeq
 	checkSupport := !s.supportKnown
+	device := a.shelfDevice()
+	checkLegacyVolume := a.shelfVolumeUncertain()
+	previews := s.previews
 
 	a.later(func() func() {
-		previews := false
 		if checkSupport {
 			supported, err := server.SmartShelvesSupported(ctx)
 			if err != nil {
@@ -168,9 +188,7 @@ func (a *app) loadSmartShelves() {
 						a.markSmartShelvesUnsupported(s)
 						return
 					}
-					s.state = smartShelvesFailed
-					s.err = err
-					a.remindersChanged()
+					a.smartShelvesLoadFailed(s, err)
 				}
 			}
 			if !supported {
@@ -182,10 +200,21 @@ func (a *app) loadSmartShelves() {
 				}
 			}
 		}
-		if p, ok := server.(backend.SmartShelfPreviews); ok && checkSupport {
+		p, _ := server.(backend.SmartShelfPreviews)
+		if p != nil && checkSupport {
 			previews, _ = p.SmartShelfPreviewSupported(ctx)
 		}
-		got, err := server.SmartShelves(ctx)
+		if checkSupport && device.server != nil {
+			device.limit, _ = device.server.SmartShelfDeviceLimit(ctx)
+		}
+		got, missingVolume, err := device.readWithVolume(ctx, server, 0)
+		var legacyVolume map[int64][]int
+		if err == nil && checkLegacyVolume && device.limit > 0 {
+			if !previews {
+				p = nil
+			}
+			legacyVolume = legacyShelfVolume(ctx, p, device, got)
+		}
 		return func() {
 			if a.smartShelves != s || readSeq != s.readSeq {
 				return
@@ -194,24 +223,41 @@ func (a *app) loadSmartShelves() {
 				s.supportKnown = true
 				s.supported = true
 				s.previews = previews
+				s.deviceLimit = device.limit
 			}
-			if err != nil {
+			if err != nil && got == nil {
 				if errors.Is(err, backend.ErrNotSupported) {
 					a.markSmartShelvesUnsupported(s)
 					return
 				}
-				s.state = smartShelvesFailed
-				s.err = err
 				s.made = madeShelf{} // Turning to it much later would come out of nowhere.
-				a.remindersChanged()
+				a.smartShelvesLoadFailed(s, err)
 				return
 			}
+			// The directory may have moved during this read, including the
+			// first read before we know which shelves depend on the device.
+			current := a.shelfDevice()
+			if (current.store != device.store || current.unavailable != device.unavailable) && needsShelfDevice(got, 0) {
+				if !current.unavailable {
+					a.loadSmartShelves()
+					return
+				}
+				err = current.problem(0)
+			}
 			copied := make([]backend.SmartShelfResult, len(got))
+			s.deviceErr, s.outdated, s.deviceStale = err, nil, false
+			s.serverStale, s.legacyVolume = false, legacyVolume
 			for i, r := range got {
 				copied[i] = shelves.CloneResult(r)
 			}
 			shelves.SortResults(copied)
-			s.raw, s.outdated = copied, nil
+			s.raw = copied
+			s.deviceFiles = device.files
+			if err == nil {
+				s.devicePending = nil
+			}
+			a.indexDownloadPrimaries()
+			a.updateDeviceBooks()
 			s.err = nil
 			s.stale = false
 			s.rebuildViews()
@@ -219,13 +265,35 @@ func (a *app) loadSmartShelves() {
 			a.shelfStoreReloaded(shelfStoreSmart, "")
 			a.remindersChanged()
 			a.showMadeShelf()
+			if missingVolume {
+				if s.verifiedDuring == readSeq {
+					// A late report cannot undo newer file verification. Recheck
+					// membership while keeping the affected works private.
+					a.shelfDownloadsChanged(shelfVolumeRestored)
+				} else {
+					a.holdShelfDownloads(readSeq)
+				}
+			} else if checkLegacyVolume && !a.shelfVolumeUncertain() {
+				a.shelfVolumeKnown() // First queue poll finished during this read.
+			}
 		}
 	})
+}
+
+func (a *app) smartShelvesLoadFailed(s *smartShelvesState, err error) {
+	s.state, s.err = smartShelvesFailed, err
+	a.unconfirmStaleDeviceShelves()
+	a.remindersChanged()
 }
 
 func (a *app) markSmartShelvesUnsupported(s *smartShelvesState) {
 	s.supportKnown = true
 	s.supported = false
+	s.previews, s.deviceLimit, s.deviceErr = false, 0, nil
+	s.deviceBooks = nil
+	s.deviceFiles, s.devicePending, s.downloadPrimary = nil, nil, nil
+	s.deviceStale = false
+	s.serverStale, s.legacyVolume = false, nil
 	s.state = smartShelvesUnsupported
 	s.raw, s.outdated = nil, nil
 	s.setViews(nil, nil)
@@ -263,7 +331,7 @@ func (a *app) createSmartShelf(def backend.SmartShelfDefinition, done func(backe
 	if err != nil {
 		return err
 	}
-	if err := shelves.ValidateDefinition(def); err != nil {
+	if err := a.validateSmartShelf(def); err != nil {
 		return err
 	}
 	req := shelves.CloneDefinition(def)
@@ -294,7 +362,7 @@ func (a *app) updateSmartShelf(id, revision int64, def backend.SmartShelfDefinit
 	if id <= 0 || revision <= 0 {
 		return backend.ErrRejected
 	}
-	if err := shelves.ValidateDefinition(def); err != nil {
+	if err := a.validateSmartShelf(def); err != nil {
 		return err
 	}
 	req := shelves.CloneDefinition(def)
@@ -512,15 +580,8 @@ func (a *app) smartShelfMembership(shelfID int64) (shelves.Membership, bool) {
 // mangaSmartShelfStatus resolves mangaID through its work card primary ID and
 // returns its tri-state membership in shelfID.
 func (a *app) mangaSmartShelfStatus(shelfID int64, mangaID int) shelves.TriState {
-	// Called for every work in the library, so do not clone the membership.
-	if a.smartShelves == nil {
-		return shelves.MatchUnknown
-	}
-	v, ok := a.smartShelves.byID[shelfID]
-	if !ok {
-		return shelves.MatchUnknown
-	}
-	return v.Membership.Status(a.smartShelfPrimaryID(mangaID))
+	status, _ := a.smartShelfDecision(shelfID, mangaID)
+	return status
 }
 
 // autoDownloadSafeShelves returns smart shelves eligible for

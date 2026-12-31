@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"slices"
 	"time"
+	"weak"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
@@ -27,9 +28,11 @@ var offlineRecheck = 15 * time.Second
 
 // parkedOffline holds the queue of a session that is reconnecting until the same account is back.
 type parkedOffline struct {
-	owner   backend.Account
-	jobs    []offlineJob
-	noticed bool
+	owner        backend.Account
+	jobs, failed []offlineJob
+	batchDone    int
+	full         bool
+	noticed      bool
 }
 
 // connectionCut reports a request that got no complete response. Local file errors also look like network errors, so rule them out first.
@@ -42,6 +45,9 @@ func connectionCut(err error) bool {
 	}
 	return errors.As(err, &ue) || errors.As(err, &ne) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
 }
+
+// Embedded Shiki already stores its downloads here. Existing device files remain readable.
+func (a *app) embeddedDownloads() bool { return a.server == connect.LocalAddr }
 
 // offlineProbe returns a check for whether the server is reachable. Embedded Shiki has no connection to lose,
 // and probing it could start it again after it was stopped.
@@ -72,15 +78,29 @@ func (a *app) noteOfflinePaused(o *offlineState) {
 	a.fail(a.messages().OfflineSavePaused(len(o.jobs)))
 }
 
-// setOfflineState replaces a.off, stopping any armed recheck timer on the
-// outgoing state so replaced sessions do not leave timers or stores pinned.
+// setOfflineState retires outstanding lookups and the recheck timer
+// so replaced sessions do not leave timers or stores pinned.
 // Skipping when a.off == next preserves an existing offline shelf state.
 func (a *app) setOfflineState(next *offlineState) {
-	if old := a.off; old != nil && old != next && old.recheck != nil {
-		old.recheck.Stop()
-		old.recheck = nil
+	previous := a.offStore()
+	if old := a.off; old != nil && old != next {
+		old.stopCopyLookups()
+		if old.recheck != nil {
+			old.recheck.Stop()
+			old.recheck = nil
+		}
+	}
+	if a.off != next {
+		a.libraryRev++
+		if next != nil && next.store != nil {
+			next.savedManga = next.store.SavedMangaIDs()
+		}
 	}
 	a.off = next
+	a.downloadJournal.bind(a.offStore())
+	if previous != a.offStore() && a.conn != nil && a.account.Resolved() {
+		a.shelfDeviceStoreChanged()
+	}
 }
 
 func (a *app) recheckOffline(o *offlineState) {
@@ -88,8 +108,15 @@ func (a *app) recheckOffline(o *offlineState) {
 		o.recheck.Stop()
 		o.recheck = nil
 	}
+	// Only the active session should keep the store alive. A stopped
+	// timer or an already posted callback may outlive that session.
+	state := weak.Make(o)
 	o.recheck = time.AfterFunc(offlineRecheck, func() {
-		a.post(func() { a.probeOffline(o) })
+		a.post(func() {
+			if current := state.Value(); current != nil {
+				a.probeOffline(current)
+			}
+		})
 	})
 }
 
@@ -130,8 +157,8 @@ func (a *app) resumeOffline() {
 
 // parkOffline sets the queue aside before a reconnect resets the session.
 func (a *app) parkOffline() {
-	if o := a.off; o != nil && a.conn != nil && len(o.jobs) > 0 {
-		a.offlineParked = parkedOffline{owner: a.account, jobs: o.jobs, noticed: o.noticed}
+	if o := a.off; o != nil && a.conn != nil && len(o.jobs)+len(o.failed) > 0 {
+		a.offlineParked = parkedOffline{owner: a.account, jobs: o.jobs, failed: o.failed, batchDone: o.batchDone, full: o.full, noticed: o.noticed}
 	}
 }
 
@@ -139,7 +166,7 @@ func (a *app) parkOffline() {
 // While the store is detached for a folder move, the queue stays parked until the store is reopened.
 func (a *app) unparkOffline() {
 	p := a.offlineParked
-	if len(p.jobs) == 0 || a.conn == nil {
+	if len(p.jobs)+len(p.failed) == 0 || a.conn == nil {
 		return
 	}
 	if p.owner != a.account {
@@ -155,6 +182,8 @@ func (a *app) unparkOffline() {
 		jobs[i].waited = true
 	}
 	a.off.noticed = p.noticed
+	a.off.failed, a.off.full, a.off.batchDone = p.failed, p.full, p.batchDone
 	a.off.enqueue(jobs)
+	a.off.dropClearedRecords()
 	a.pumpOffline()
 }

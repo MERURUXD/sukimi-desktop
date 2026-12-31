@@ -13,6 +13,7 @@ import (
 )
 
 type download struct {
+	taskID         string
 	chapter, manga int
 	title, cover   string
 	source         string // Source ID also supplies source-wide NSFW status for titles outside the library.
@@ -24,28 +25,34 @@ type download struct {
 }
 
 type downloads struct {
-	queue     []download
-	running   bool
-	full      bool // The server has hit its download storage cap; queued chapters will not start.
-	missing   bool // The server finds none of its downloaded files and holds the queue.
-	forgetAsk bool // The user is asked to confirm that they are gone.
-	loaded    bool
-	loading   bool
-	polling   bool
-	slow      bool
-	pollID    int
-	err       catalogError
-	list      legacyListState
-	listCols  int
-	bar       pageBar
-	opening   int
-	revision  int
-	command   *downloadCommand
-	failed    *downloadCommand
-	actionErr catalogError
-	notice    actionMessage
-	toastKey  string                      // Replace the current command toast only when its displayed state changes.
-	open      map[dlCell]*ui.Signal[bool] // Expansion state per work cell.
+	collection downloadCollection
+	books      downloadBooks
+	tab        downloadTab
+	queue      []download
+	running    bool
+	full       bool // The server has hit its download storage cap; queued chapters will not start.
+	missing    bool // The server finds none of its downloaded files and holds the queue.
+	forgetAsk  bool // The user is asked to confirm that they are gone.
+	loaded     bool
+	loading    bool
+	polling    bool
+	slow       bool
+	pollID     int
+	err        catalogError
+	list       legacyListState
+	listCols   int
+	bar        pageBar
+	opening    int
+	revision   int
+	command    *downloadCommand
+	failed     *downloadCommand
+	actionErr  catalogError
+	notice     actionMessage
+	toastKey   string                      // Replace the current command toast only when its displayed state changes.
+	open       map[dlCell]*ui.Signal[bool] // Expansion state per work cell.
+
+	sourceLookup *downloadSourceLookup
+	sourceRev    int
 
 	// Cache Home's hide decision per manga. Polls replace the queue, but only library data, NSFW flags, or the hide setting can change this decision.
 	homeHide    map[int]bool
@@ -95,8 +102,22 @@ func dlLookOf(section backend.DownloadState) dlLook {
 	return dlLook{76, 44, 66}
 }
 
+type downloadRowKind uint8
+
+const (
+	dlPageHeader downloadRowKind = iota
+	dlQueueSection
+	dlQueueCells
+	dlPageFooter
+	dlCollectionHeader
+	dlBook
+	dlChapter
+)
+
 type downloadListRow struct {
-	kind  uint8 // 0=page header, 1=section header, 2=cell row, 3=page footer.
+	kind  downloadRowKind
+	book  *savedBook
+	index int
 	state backend.DownloadState
 	count int
 	cols  int
@@ -105,17 +126,23 @@ type downloadListRow struct {
 
 // downloadRowKey separates row kinds. A section header uses its state; a cell row uses its first cell.
 type downloadRowKey struct {
-	kind  uint8
-	state backend.DownloadState
-	cell  dlCell
+	kind    downloadRowKind
+	state   backend.DownloadState
+	cell    dlCell
+	book    int64
+	chapter int
 }
 
 func (r downloadListRow) key() downloadRowKey {
 	switch r.kind {
-	case 1:
-		return downloadRowKey{kind: 1, state: r.state}
-	case 2:
-		return downloadRowKey{kind: 2, cell: r.cells[0]}
+	case dlQueueSection:
+		return downloadRowKey{kind: r.kind, state: r.state}
+	case dlQueueCells:
+		return downloadRowKey{kind: r.kind, cell: r.cells[0]}
+	case dlBook:
+		return downloadRowKey{kind: r.kind, book: r.book.id}
+	case dlChapter:
+		return downloadRowKey{kind: r.kind, book: r.book.id, chapter: r.book.chapters[r.index].preferred().Chapter}
 	}
 	return downloadRowKey{kind: r.kind}
 }
@@ -235,13 +262,28 @@ func (a *app) scheduleDownloads(q *downloads) {
 }
 
 func (a *app) applyDownloads(q *downloads, r backend.DownloadQueue) {
+	reconnected := q.err != nil
+	first := !q.loaded
 	q.err, q.loaded = nil, true
-	q.running, q.full, q.missing = r.Running, r.Full, r.FilesMissing
+	wasMissing := q.missing
+	q.running, q.full, q.missing = r.Running && !r.FilesMissing, r.Full, r.FilesMissing
+	if wasMissing != q.missing {
+		if !q.missing {
+			q.collection.checkVolume = true
+			q.revision++ // Discard an inventory that started before recovery.
+		} else {
+			a.shelfDownloadsChanged(shelfServerChange)
+		}
+		a.libraryRev++
+	} else if first && !q.serverFilesBlocked() {
+		a.shelfVolumeKnown()
+	}
 	q.forgetAsk = q.forgetAsk && q.missing
 	was := map[int]bool{}
 	for _, d := range q.queue {
 		if d.state != backend.DownloadFinished {
 			was[d.chapter] = true
+			q.collection.observe(downloadBook{d.manga, d.title, d.cover, d.source})
 		}
 	}
 	q.queue = nil
@@ -250,7 +292,7 @@ func (a *app) applyDownloads(q *downloads, r backend.DownloadQueue) {
 			delete(was, n.Chapter)
 		}
 		q.queue = append(q.queue, download{
-			chapter: n.Chapter, manga: n.Manga, title: n.Title, cover: n.Cover, source: n.SourceID,
+			taskID: n.TaskID, chapter: n.Chapter, manga: n.Manga, title: n.Title, cover: n.Cover, source: n.SourceID,
 			name: n.Name, pages: n.Pages, progress: n.Progress, state: n.State, tries: n.Tries,
 		})
 	}
@@ -259,6 +301,28 @@ func (a *app) applyDownloads(q *downloads, r backend.DownloadQueue) {
 	if len(was) > 0 {
 		a.updatesDownloadsChanged()
 	}
+	// Opening Downloads during sign-in can consume the scheduled inventory
+	// before the first queue arrives. Recheck outstanding receipts once,
+	// coalescing with any scan still in flight.
+	if first && !q.collection.again {
+		st := a.offStore()
+		q.collection.again = st != nil && st.HasPendingDownloads()
+	}
+	if len(was) > 0 || wasMissing != q.missing || q.collection.again ||
+		reconnected ||
+		((a.section == sectionDownload || q.collection.err != nil) && !q.collection.loading && time.Since(q.collection.checked) >= downloadsIdlePoll) {
+		a.refreshDownloadCollection(q)
+	}
+}
+
+// Some servers leave finished tasks in their queue. Once the file is in
+// the collection, keep the raw queue for commands but show the chapter once.
+func (q *downloads) inQueueList(d download) bool {
+	if d.state != backend.DownloadFinished {
+		return true
+	}
+	_, saved := q.collection.byChapter[d.chapter]
+	return !saved && !q.serverFilesBlocked() && q.collection.unavailable[d.chapter] == 0
 }
 
 func (q *downloads) counts() map[backend.DownloadState]int {
@@ -269,11 +333,26 @@ func (q *downloads) counts() map[backend.DownloadState]int {
 	return n
 }
 
+// Count only sections the user can navigate to. Commands still address the
+// raw queue, including finished tasks also present in the inventory.
+func (q *downloads) listedCounts() map[backend.DownloadState]int {
+	n := map[backend.DownloadState]int{}
+	for _, d := range q.queue {
+		if q.inQueueList(d) {
+			n[d.state]++
+		}
+	}
+	return n
+}
+
 // cells preserves queue order within each section: the first occurrence of a manga determines its position.
 func (q *downloads) cells() [len(downloadSections)][]dlCell {
 	var out [len(downloadSections)][]dlCell
 	seen := map[dlCell]bool{}
 	for _, d := range q.queue {
+		if !q.inQueueList(d) {
+			continue
+		}
 		k := dlCell{section: downloadSectionOf(d.state), manga: d.manga}
 		if k.section == backend.DownloadFailed {
 			k.chapter = d.chapter
@@ -288,22 +367,35 @@ func (q *downloads) cells() [len(downloadSections)][]dlCell {
 	return out
 }
 
-// chapters returns a cell's chapters in queue order.
-func (q *downloads) chapters(k dlCell) []int {
-	var out []int
-	for _, d := range q.queue {
-		if downloadSectionOf(d.state) == k.section && d.manga == k.manga && (k.chapter == 0 || d.chapter == k.chapter) {
-			out = append(out, d.chapter)
+type queueGroup struct {
+	ids     []int
+	current *download
+}
+
+// Find the active item while grouping, once per visible cell. Looking up
+// each waiting chapter in the queue again makes a paused series quadratic.
+func (q *downloads) group(k dlCell) queueGroup {
+	var g queueGroup
+	for i := range q.queue {
+		d := &q.queue[i]
+		if d.manga != k.manga || downloadSectionOf(d.state) != k.section || (k.chapter != 0 && d.chapter != k.chapter) || !q.inQueueList(*d) {
+			continue
+		}
+		g.ids = append(g.ids, d.chapter)
+		if g.current == nil || g.current.state != backend.DownloadDownloading && d.state == backend.DownloadDownloading {
+			g.current = d
 		}
 	}
-	return out
+	return g
 }
+
+func (q *downloads) chapters(k dlCell) []int { return q.group(k).ids }
 
 // listRows lays out section cells in cols columns, with section headers and page bookends.
 func (q *downloads) listRows(cols int) []downloadListRow {
 	cells := q.cells()
-	n := q.counts()
-	out := []downloadListRow{{kind: 0}}
+	n := q.listedCounts()
+	out := []downloadListRow{{kind: dlPageHeader}}
 	for i, s := range downloadSections {
 		cs := cells[i]
 		if len(cs) == 0 {
@@ -313,14 +405,14 @@ func (q *downloads) listRows(cols int) []downloadListRow {
 		if s == backend.DownloadQueued {
 			count += n[backend.DownloadDownloading]
 		}
-		out = append(out, downloadListRow{kind: 1, state: s, count: count, cols: cols})
+		out = append(out, downloadListRow{kind: dlQueueSection, state: s, count: count, cols: cols})
 		for j := 0; j < len(cs); j += cols {
-			r := downloadListRow{kind: 2, state: s, cols: cols}
+			r := downloadListRow{kind: dlQueueCells, state: s, cols: cols}
 			copy(r.cells[:], cs[j:min(j+cols, len(cs))])
 			out = append(out, r)
 		}
 	}
-	return append(out, downloadListRow{kind: 3})
+	return append(out, downloadListRow{kind: dlPageFooter})
 }
 
 func (q *downloads) openOf(k dlCell) *ui.Signal[bool] {
@@ -374,6 +466,9 @@ func (q *downloads) canToggle() bool {
 
 func (a *app) downloadsView() {
 	q := a.openDownloads()
+	if !q.collection.loading {
+		a.refreshDownloadCollection(q)
+	}
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	scroll := q.list.state()
@@ -389,15 +484,20 @@ func (a *app) downloadsView() {
 		epoch.Get()
 		q.listCols = cols.Get()
 		deal.deal(q.listCols)
-		return q.listRows(q.listCols)
+		return a.downloadPageRows(q)
 	}, slices.Equal)
+	a.watchDownloadSources(q, rowsMemo.Get)
 
 	box.Children(func() {
-		list := ui.List(rowsMemo.Get, downloadListRow.key, func(r downloadListRow, _ ui.ListRow) {
+		list := ui.List(rowsMemo.Get, downloadListRow.key, func(r downloadListRow, slot ui.ListRow) {
+			// Each item exposes its own name and actions. Announcing the
+			// layout slot too would add a second focus target for the chapter.
+			slot.Element().Role(ui.RoleNone)
 			switch r.kind {
-			case 0:
+			case dlPageHeader:
 				ui.Column().Style(style.Padding(a.pagePad(shelfTop, shelfRight, 0, 0)), style.Gap(14)).Children(func() {
 					pageTitle(m.DownloadsTitle(), "")
+					a.downloadToolbar(q, m)
 					ui.DynamicOn(live(func() loadErrKey {
 						if q.err == nil || !q.loaded || q.loading {
 							return loadErrKey{}
@@ -418,17 +518,31 @@ func (a *app) downloadsView() {
 							a.missingFilesNotice(q, k)
 						}
 					})
-					// The status text and toolbar buttons bind what they show; remaking the bar on
-					// every touch would rebuild the glass button each time.
-					q.bar.inFlow(&q.list, "downloads-ctrl", func() { a.downloadsStatus(q) }, func() { a.downloadsTools(q) })
+					a.downloadDeviceStatus(q, m)
+					a.downloadCollectionNotice(q, m)
 				})
-			case 3:
+			case dlCollectionHeader:
+				a.downloadBooksHead(q, m)
+			case dlBook:
+				a.savedBookRow(q, r.book, r.count > 1, m)
+			case dlChapter:
+				a.savedChapterRow(q, r.book, r.index, m)
+			case dlPageFooter:
 				type footState struct {
-					kind   uint8 // 0=none, 1=spinner, 2=empty, 3=failed
+					kind   uint8 // 0=none, 1=spinner, 2=message, 3=queue failure, 4=storage failure
 					failed loadErrKey
 				}
 				ui.Column().Style(style.Padding(a.pagePad(32, shelfRight, 64, 0)), style.Align(style.Center), style.Gap(8)).Children(func() {
 					ui.DynamicOn(live(func() footState {
+						if problem := a.downloadStorageProblem(m, q.tab); problem.text != "" {
+							if problem.failed {
+								return footState{kind: 4, failed: problem}
+							}
+							return footState{kind: 2, failed: problem}
+						}
+						if q.tab != downloadAll && a.offStore() == nil {
+							return footState{kind: 1}
+						}
 						switch {
 						case !q.loaded && q.loading:
 							return footState{kind: 1}
@@ -436,8 +550,12 @@ func (a *app) downloadsView() {
 							return footState{kind: 3, failed: loadErrKey{true, q.err(locales.In(c.Locale()))}}
 						case !q.loaded:
 							return footState{kind: 1}
-						case len(q.queue) == 0:
-							return footState{kind: 2}
+						case len(q.books.rows) > 0:
+							return footState{}
+						case (q.collection.byChapter == nil || q.collection.awaitingVolume()) && q.collection.loading:
+							return footState{kind: 1}
+						case q.collection.err == nil && !q.missing && (!slices.ContainsFunc(q.queue, q.inQueueList) || q.tab != downloadAll):
+							return footState{kind: 2, failed: loadErrKey{text: downloadEmptyTitle(m, q.tab)}}
 						}
 						return footState{}
 					}), func(s footState) {
@@ -445,15 +563,17 @@ func (a *app) downloadsView() {
 						case 1:
 							spinner()
 						case 2:
-							emptyBlock(m.DownloadsEmptyTitle(), "").Style(style.Margin(88, 0, 0, 0))
+							emptyBlock(s.failed.text, "").Style(style.Margin(64, 0, 0, 0))
 						case 3:
 							failBlockCentered(locales.In(c.Locale()).DownloadsQueueLoadFailed(s.failed.text), act(a.loadDownloads))
+						case 4:
+							failBlockCentered(s.failed.text, act(a.retryDownloadStorage))
 						}
 					})
 				})
-			case 1:
+			case dlQueueSection:
 				cells.addDealt(a, deal, dlCell{section: r.state}, a.downloadSectionHead(q, r))
-			default:
+			case dlQueueCells:
 				// Align cell tops so expanding one work leaves its neighbors alone. Pad the last row to keep equal column widths.
 				a.pageRow(rowW, feedGapX, 2, func() {
 					for _, k := range r.cells[:r.cols] {
@@ -567,7 +687,10 @@ func (a *app) downloadCell(q *downloads, k dlCell) {
 }
 
 func (a *app) downloadGroupView(q *downloads, k dlCell) {
-	ids := ui.NewMemoFunc(live(func() []int { return q.chapters(k) }), slices.Equal)
+	g := ui.NewMemoFunc(live(func() queueGroup { return q.group(k) }), func(a, b queueGroup) bool {
+		return a.current == b.current && slices.Equal(a.ids, b.ids)
+	})
+	ids := ui.NewMemoFunc(func() []int { return g.Get().ids }, slices.Equal)
 	first := ui.Untrack(ids.Get)
 	if len(first) == 0 {
 		return
@@ -585,25 +708,15 @@ func (a *app) downloadGroupView(q *downloads, k dlCell) {
 	hov := ui.NewSignal(false)
 	menuOpen := a.rowMenuOpen(key)
 	items := func() []menuItem { return a.downloadGroupItems(q, k, ref, ids.Get()) }
-	// Show the active chapter if present; otherwise use the first chapter in this cell.
-	cur := func() *download {
-		var top *download
-		for _, id := range ids.Get() {
-			d := q.byChapter(id)
-			if d == nil {
-				continue
-			}
-			if d.state == backend.DownloadDownloading {
-				return d
-			}
-			if top == nil {
-				top = d
-			}
-		}
-		return top
-	}
+	cur := func() *download { return g.Get().current }
 	var moreBtn ui.Element
-	_, parts := accessibleCollapsibleHead(open, func() string { return m.DownloadsGroupAccessible(title, count()) }, collapsibleHeadSpec{
+	_, parts := accessibleCollapsibleHead(open, live(func() string {
+		label := m.DownloadsGroupAccessible(title, count())
+		if q.pausedState(k.section) {
+			return joinNonEmpty(" · ", label, m.DownloadsStatusPaused())
+		}
+		return label
+	}), collapsibleHeadSpec{
 		rowStyle: func(row ui.Element) {
 			row.OnHover(hov.Set)
 			row.Style(
@@ -777,6 +890,12 @@ func downloadStateLabel(m locales.Messages, state backend.DownloadState) string 
 	return ""
 }
 
+// A paused downloader may requeue its active chapter. A missing volume
+// holds the whole queue, even if the old storage limit is also reported.
+func (q *downloads) pausedState(state backend.DownloadState) bool {
+	return !q.running && (!q.full || q.missing) && downloadSectionOf(state) == backend.DownloadQueued
+}
+
 func (q *downloads) note(d *download, m locales.Messages) string {
 	pages := func(k int) string {
 		if d.pages == 0 {
@@ -802,6 +921,9 @@ func (q *downloads) note(d *download, m locales.Messages) string {
 		}
 		return s
 	}
+	if q.pausedState(d.state) {
+		return m.DownloadsStatusPaused()
+	}
 	return m.DownloadsQueuedNote()
 }
 
@@ -816,14 +938,23 @@ func (a *app) downloadRowView(q *downloads, chapter int, look dlLook, sub bool) 
 	m := locales.In(c.Locale())
 	ref := a.strayFrom(a.mangaRef(d.manga, d.title, d.cover), d.source)
 	key := "dl" + strconv.Itoa(chapter)
-	state := downloadStateLabel(m, d.state)
 	hov := ui.NewSignal(false)
 	menuOpen := ui.NewMemo(a.rowMenuOpen(key))
 	h := look.h
 	if sub {
 		h = dlSubH
 	}
-	row := accessibleListItem(m.DownloadsItemAccessible(d.title, d.name, state)).Key(key)
+	row := accessibleListItem(live(func() string {
+		current := q.byChapter(chapter)
+		if current == nil {
+			return ""
+		}
+		state := downloadStateLabel(m, current.state)
+		if q.pausedState(current.state) {
+			state = m.DownloadsStatusPaused()
+		}
+		return m.DownloadsItemAccessible(current.title, current.name, state)
+	})).Key(key)
 	row.Style(
 		style.Height(h), style.Padding(0, 8), style.Gap(14), style.Radius(rowR), style.Align(style.Center),
 		style.Background(func() style.Color {
@@ -955,11 +1086,12 @@ func (a *app) downloadRowView(q *downloads, chapter int, look dlLook, sub bool) 
 }
 
 func (a *app) readDownload(q *downloads, d *download) {
-	if q.opening != 0 {
-		return
-	}
-	q.opening = d.chapter
-	a.readChapterByID(a.strayFrom(a.mangaRef(d.manga, d.title, d.cover), d.source), d.chapter, entryKey(entryDownload, d.chapter), func() { q.opening = 0 })
+	// A finished queue item can appear before its inventory row. Open it
+	// through the same path, including any local copy and pending page turns.
+	a.readSavedEdition(q, savedEdition{
+		CompletedDownload: backend.CompletedDownload{Manga: d.manga, Chapter: d.chapter, Title: d.title, Cover: d.cover, SourceID: d.source},
+		server:            true, device: a.offlineHas(d.chapter),
+	})
 }
 
 func (a *app) downloadsBar() {
@@ -984,7 +1116,7 @@ func (a *app) downloadsIsland(q *downloads) {
 		})))
 		ui.Text(m.DownloadsTitle()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 	})
-	a.downloadsToggleButton(q, barBtn)
+	ui.Show(live(q.showQueueControls), func() { a.downloadsToggleButton(q, barBtn) })
 	const key = "dlmore-island"
 	hov := ui.NewSignal(false)
 	var moreHov bool
@@ -1026,14 +1158,16 @@ func (a *app) downloadsStatus(q *downloads) {
 			}
 			n := q.counts()
 			var parts []string
-			if k := n[backend.DownloadDownloading]; k > 0 {
-				if q.running {
-					parts = append(parts, m.DownloadsStatusDownloading(k))
-				} else {
-					parts = append(parts, m.DownloadsStatusPaused())
-				}
+			waiting := n[backend.DownloadQueued]
+			if k := n[backend.DownloadDownloading]; q.pausedState(backend.DownloadQueued) && waiting+k > 0 {
+				parts = append(parts, m.DownloadsPausedRemaining(waiting+k))
+				waiting = 0
+			} else if !q.running {
+				waiting += k
+			} else if k > 0 {
+				parts = append(parts, m.DownloadsStatusDownloading(k))
 			}
-			if k := n[backend.DownloadQueued]; k > 0 {
+			if k := waiting; k > 0 {
 				parts = append(parts, m.DownloadsStatusQueued(k))
 				if q.full && !q.missing {
 					parts = append(parts, m.DownloadsStatusFull())
@@ -1098,11 +1232,36 @@ func (a *app) downloadsMoreItems(q *downloads, m locales.Messages) []menuItem {
 	return items
 }
 
-func (a *app) downloadsTools(q *downloads) {
+// The transfer controls describe the queue, never the readable collection.
+func (q *downloads) showQueueControls() bool {
+	return q.loaded && (q.missing || slices.ContainsFunc(q.queue, func(d download) bool {
+		return d.state != backend.DownloadFinished
+	}))
+}
+
+func (a *app) downloadToolbar(q *downloads, m locales.Messages) {
+	ctrl := ui.Column().Key("downloads-ctrl").Style(style.Gap(10))
+	q.bar.dock(&q.list, ctrl)
+	ctrl.Children(func() {
+		// Keep the menu anchor and focus stable when a poll completes the last task.
+		ui.Row().Style(style.MinHeight(ctrlH), style.Align(style.Center), style.Gap(8)).Children(func() {
+			onPage(func() {
+				a.downloadFilters(q, m)
+				a.downloadsMoreButton(q)
+			})
+		})
+		ui.Show(live(q.showQueueControls), func() {
+			ui.Row().Style(style.Height(ctrlH), style.Gap(stickyGap), style.Align(style.Center)).Children(func() {
+				barSides(func() { a.downloadsStatus(q) }, func() { a.downloadsToggleButton(q, ctrlH) })
+			})
+		})
+	})
+}
+
+func (a *app) downloadsMoreButton(q *downloads) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
-	a.downloadsToggleButton(q, ctrlH)
 	var hov bool
 	moreHov := ui.NewSignal(false)
 	more := glassButton(ui.ButtonBase().Key("downloads-more").Label(m.DownloadsMore()).Tooltip(m.DownloadsMore()).Style(

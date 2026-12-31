@@ -14,9 +14,9 @@ import (
 // Shelf options decide what covers and Home show. A work is hidden or blurred
 // when any of its shelves asks for it. Until the works on a shelf that blurs
 // covers have been read, every cover is blurred, and what leaves the app waits
-// (see shelfUnread). Home does not wait to hide the works of ordinary shelves,
-// and a work whose conditions the server cannot evaluate counts as not on the
-// shelf. NSFW has its own checks, which hide and blur until the marks are known.
+// (see shelfUnread). Ordinary unknowns do not trigger display options. Missing
+// downloads can temporarily prevent a decision on a private shelf, so keep the
+// affected works private. NSFW has its own checks until the marks are known.
 
 // shelfDisplay caches the shelves with display options, since every cover asks.
 type shelfDisplay struct {
@@ -92,8 +92,16 @@ func (a *app) shelfUnread(b bookshelf) bool {
 	return !a.libraryLoaded
 }
 
-// blurPending reports whether a shelf that blurs covers is unread.
-func (a *app) blurPending() bool { return slices.ContainsFunc(a.shelfDisplay().blur, a.shelfUnread) }
+// An unread definition blocks all covers. A failed download evaluation
+// still knows its explicit overrides, so check it per cover instead.
+func (a *app) blurPending() bool {
+	return slices.ContainsFunc(a.shelfDisplay().blur, func(b bookshelf) bool {
+		if !a.shelfUnread(b) {
+			return false
+		}
+		return b.key.kind != shelfSmart || a.smartShelves == nil || !a.smartShelves.deviceUnavailable(b.key.id)
+	})
+}
 
 // shelfDisplayPending reports whether the shelves are still on their way. What
 // leaves the app, such as widgets, waits for them. It also waits while smart
@@ -106,12 +114,55 @@ func (a *app) shelfDisplayPending() bool {
 	if s != nil && s.stale && (slices.ContainsFunc(d.hide, smart) || slices.ContainsFunc(d.blur, smart)) {
 		return true
 	}
-	return !a.shelfDefs.loaded || a.blurPending() || slices.ContainsFunc(d.hide, a.shelfUnread) || s != nil && s.state == smartShelvesLoading && len(s.raw) == 0
+	if s != nil && len(s.volumeUnknown) != 0 {
+		pending := func(b bookshelf) bool { return smart(b) && len(s.volumeUnknown[b.key.id]) > 0 }
+		if slices.ContainsFunc(d.hide, pending) || slices.ContainsFunc(d.blur, pending) {
+			return true
+		}
+	}
+	return !a.shelfDefs.loaded || slices.ContainsFunc(d.blur, a.shelfUnread) || slices.ContainsFunc(d.hide, a.shelfUnread) ||
+		s != nil && s.state == smartShelvesLoading && len(s.raw) == 0
+}
+
+// Covers can also belong to works outside the current library. Keep them
+// blurred on device failure unless explicitly excluded.
+func (a *app) pendingDownloadOn(list []bookshelf, id int) bool {
+	s := a.smartShelves
+	if s == nil || len(list) == 0 || len(s.downloadOverrides) == 0 {
+		return false
+	}
+	if s.deviceErr == nil && len(s.volumeUnknown) == 0 && len(s.devicePending) == 0 && a.statsWorkGroup(id) == nil {
+		return false
+	}
+	for _, b := range list {
+		if b.key.kind != shelfSmart || s.downloadOverrides[b.key.id] == nil {
+			continue
+		}
+		if _, asked := a.shelfAsked(b, id); asked {
+			continue
+		}
+		if _, pending := a.smartShelfDecision(b.key.id, id); pending {
+			return true
+		}
+	}
+	return false
 }
 
 // offHome reports whether m is kept off Home, whatever Shift+H reveals.
 func (a *app) offHome(m *manga) bool {
-	return a.nsfwHides() && a.isNSFW(m) || a.onAnyShelf(a.shelfDisplay().hide, m.id)
+	if a.nsfwHides() && a.isNSFW(m) {
+		return true
+	}
+	return slices.ContainsFunc(a.shelfDisplay().hide, func(b bookshelf) bool {
+		if b.key.kind != shelfSmart {
+			return a.onShelf(b, m.id) == shelves.MatchYes
+		}
+		if on, asked := a.shelfAsked(b, m.id); asked {
+			return on
+		}
+		status, pending := a.smartShelfDecision(b.key.id, m.id)
+		return status == shelves.MatchYes || status == shelves.MatchUnknown && pending
+	})
 }
 
 // coverHidden reports whether the cover of m is blurred, whatever Shift+H reveals.

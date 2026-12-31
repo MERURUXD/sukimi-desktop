@@ -58,9 +58,9 @@ func TestOfflineSettingsUsageFollowsLocale(t *testing.T) {
 	a := &app{cfg: &config{}, offlineRoot: root, off: &offlineState{store: st}}
 	tt := newTester(a.offlineSettings)
 	for _, tc := range []struct{ locale, text string }{
-		{"en", "1 chapter stored · Less than 1 MB"},
-		{"zh-Hans", "本机已存 1 话 · 不到 1 MB"},
-		{"en", "1 chapter stored · Less than 1 MB"},
+		{"en", "1 chapter on this device · Less than 1 MB"},
+		{"zh-Hans", "本机已下载 1 话 · 不到 1 MB"},
+		{"en", "1 chapter on this device · Less than 1 MB"},
 	} {
 		tt.SetLocale(tc.locale)
 		if !tt.HasText(tc.text) {
@@ -79,7 +79,7 @@ func TestOfflineStorageErrorsFollowLocale(t *testing.T) {
 		{offlinePageError{page: 2, cause: offline.ErrEmptyPage}, "Page 2: The page is empty.", "第 2 页：页面是空的"},
 		{offline.ErrChapterNotListed, "This chapter isn't in the offline catalog.", "清单中没有此话"},
 		{offline.ErrNoPages, "This chapter has no pages.", "此话没有页面"},
-		{offline.ErrMoveOwnerMismatch, "The offline copies in the destination folder changed during the move.", "目标文件夹中的离线内容在移动过程中发生变化"},
+		{offline.ErrMoveOwnerMismatch, "The downloads in the destination folder changed during the move.", "目标文件夹中的离线内容在移动过程中发生变化"},
 		{offline.ErrMoveTargetBlocked, en.OfflineStoreMoveTargetBlocked(), zh.OfflineStoreMoveTargetBlocked()},
 		{errOfflineMoveManaged, en.SettingsStorageConflict(), zh.SettingsStorageConflict()},
 		{offlinePageError{page: 3, cause: system}, "Page 3: " + system.Error(), "第 3 页：" + system.Error()},
@@ -102,14 +102,14 @@ func TestOfflineStorageErrorsFollowLocale(t *testing.T) {
 	if !errors.Is(err, offline.ErrChapterNotSaved) {
 		t.Fatalf("The local-copy read error lost its cause: %v", err)
 	}
-	if got := errorDetail(en, err); got != "Couldn't read this local copy: This chapter isn't stored on this computer." {
+	if got := errorDetail(en, err); got != "Couldn’t read the downloaded file. This chapter hasn’t been downloaded to this device." {
 		t.Errorf("English local-copy read error = %q", got)
 	}
-	if got := errorDetail(zh, err); got != "无法读取本机副本：此话未存到本机" {
+	if got := errorDetail(zh, err); got != "无法读取本机下载的文件。此话未下载到本机" {
 		t.Errorf("Chinese local-copy read error = %q", got)
 	}
 	_, err = a.pageLoader()(context.Background(), 11)
-	if got := errorDetail(en, err); got != "This chapter isn't stored on this computer. Connect to the server to read it." {
+	if got := errorDetail(en, err); got != "This chapter isn’t downloaded to this device. Connect to the server to read it." {
 		t.Errorf("English error for opening an unsaved chapter offline = %q", got)
 	}
 }
@@ -142,7 +142,7 @@ func TestOfflineMoveErrorUsesLanguageAtCompletion(t *testing.T) {
 	}
 	lang = "en"
 	runPosts(t, post, "离线目录迁移结果", func() bool { return !a.offlinePicking && !a.offlineMoving && len(a.toasts) > 0 })
-	want := "The local copies could not be moved: The destination folder already contains offline copies."
+	want := "Couldn’t move device downloads. The destination folder already contains downloads."
 	if len(a.toasts) != 1 || a.toasts[0].Title != want || a.toasts[0].Type != toastError {
 		t.Errorf("Move notice = %+v, want %q", a.toasts, want)
 	}

@@ -243,6 +243,52 @@ func TestKeepDownloadsInProcessAndValidation(t *testing.T) {
 	}
 }
 
+func TestDownloadReceiptSurvivesPartialBatchFailure(t *testing.T) {
+	var batch atomic.Int64
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/v1/info":
+			json.NewEncoder(w).Encode(api.ServerInfo{Name: sk.Name, APILevel: 29, InstanceID: "test"})
+		case "POST /api/v1/chapters/of":
+			rows := make([]api.Chapter, api.MaxBatch+1)
+			for i := range rows {
+				rows[i] = api.Chapter{ID: int64(len(rows) - i), MangaID: 1}
+			}
+			json.NewEncoder(w).Encode(rows)
+		case "POST /api/v1/downloads/keep", "POST /api/v1/downloads":
+			if batch.Add(1)%2 == 1 {
+				json.NewEncoder(w).Encode(api.DownloadEnqueued{Queued: 1, Tasks: []api.DownloadTask{{ChapterID: 9, TaskID: "ninth"}}})
+				return
+			}
+			w.WriteHeader(http.StatusInternalServerError)
+			json.NewEncoder(w).Encode(api.Error{Code: api.CodeInternal, Message: "second batch"})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(ts.Close)
+	se := sk.NewSession(ts.URL, backend.AuthNone, &backend.MemoryTokens{}, nil)
+	var tasks []backend.DownloadTask
+	accepted := func(chunk []backend.DownloadTask) { tasks = append(tasks, chunk...) }
+	n, err := se.EnqueueUnreadTasks(t.Context(), []int{1}, nil, accepted)
+	want := []backend.DownloadTask{{Chapter: 9, TaskID: "ninth"}}
+	if n != 1 || !slices.Equal(tasks, want) || !errors.Is(err, backend.ErrServer) {
+		t.Fatalf("partial unread count %d, receipts %v, error %v", n, tasks, err)
+	}
+	ids := make([]int, api.MaxBatch+1)
+	for i := range ids {
+		ids[i] = i + 1
+	}
+	for _, retry := range []bool{false, true} {
+		tasks = nil
+		n, err := se.QueueDownloads(t.Context(), ids, retry, accepted)
+		if n != 1 || !slices.Equal(tasks, want) || !errors.Is(err, backend.ErrServer) {
+			t.Fatalf("partial download (retry=%t) receipts %v, error %v", retry, tasks, err)
+		}
+	}
+}
+
 func TestKeepDownloadsPartialBatchFailure(t *testing.T) {
 	var batch atomic.Int64
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

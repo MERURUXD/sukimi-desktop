@@ -100,6 +100,7 @@ type MangaDetail struct {
 	Status      MangaStatus `json:"status,omitempty"`
 	SourceID    string      `json:"sourceId,omitempty"`
 	SourceName  string      `json:"sourceName,omitempty"`
+	Local       bool        `json:"local,omitempty"` // Managed originals are not server download jobs.
 	// WebURL opens the title's page in a browser. It is empty if the source omitted it.
 	WebURL string `json:"webUrl,omitempty"`
 	// LastReadChapter is the most recently read chapter ID, or zero if absent.

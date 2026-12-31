@@ -294,15 +294,14 @@ func TestResetSessionReleasesStoresUndoStateAndRecheckTimers(t *testing.T) {
 			stillArmed++
 		}
 	}
-	// Release local *time.Timer references before GC; Go's time.Timer keeps its
-	// callback closure (which captures *offlineState -> *offline.Store) until the
-	// Timer itself is unreachable.
-	timers = nil
-
 	time.Sleep(100 * time.Millisecond)
 	for range 4 {
 		runtime.GC()
 	}
+
+	// A stopped timer can remain reachable after cancellation. It must not
+	// retain the previous account or its offline store, even in that case.
+	runtime.KeepAlive(timers)
 
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)

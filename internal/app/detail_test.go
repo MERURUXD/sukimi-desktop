@@ -678,7 +678,7 @@ func TestSingleSourceSkipsReplacedUploads(t *testing.T) {
 			d := &detail{m: &manga{id: 1}, asc: true}
 			d.fill(md)
 			a := &app{}
-			i, action := d.nextToRead(a.offlineHas)
+			i, action := d.nextToRead(a.chapterFiles())
 			if i < 0 || d.chapters[i].id != tc.want || action != tc.action {
 				t.Fatalf("index %d, action %v; want chapter %d, action %v", i, action, tc.want, tc.action)
 			}

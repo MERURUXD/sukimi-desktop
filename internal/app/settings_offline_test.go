@@ -32,8 +32,10 @@ func TestOfflineMoveReportsOpenFailure(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "marker"), []byte(from), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	openOffline = func(string, backend.Account, string) (*offline.Store, error) { return nil, offline.ErrNoLocation }
-	t.Cleanup(func() { openOffline = offline.Open })
+	openOffline = func(offline.Location, backend.Account, string) (*offline.Store, error) {
+		return nil, offline.ErrNoLocation
+	}
+	t.Cleanup(func() { openOffline = offline.Location.Open })
 
 	post := make(chan func(), 1)
 	// Use a connected session whose account owns the offline store. No requests have been sent, and the fake address is not reachable.
@@ -65,7 +67,7 @@ func TestOfflineMoveReportsOpenFailure(t *testing.T) {
 		t.Fatalf("want one failure notice; got %+v", a.toasts)
 	}
 	got := a.toasts[0].Title
-	if !strings.HasPrefix(got, "离线副本已移到新位置，但无法打开：") || strings.Contains(got, "移动失败") {
+	if !strings.HasPrefix(got, "本机下载已移到新位置，但无法打开。") || strings.Contains(got, "移动失败") {
 		t.Errorf("notice should say the copy could not be opened at the new location: %q", got)
 	}
 	if a.off != nil {
@@ -73,7 +75,7 @@ func TestOfflineMoveReportsOpenFailure(t *testing.T) {
 	}
 
 	// Move back as prompted. Since it opens successfully this time, reattach the offline store without a reconnect.
-	openOffline = offline.Open
+	openOffline = offline.Location.Open
 	a.shell.openFile = func(mygo.OpenDialogOptions) ([]string, error) { return []string{from}, nil }
 	if err := a.pickOfflineDir(); err != nil {
 		t.Fatal(err)
@@ -1287,8 +1289,10 @@ func TestLoginOverlappingOfflineMoveReopensStore(t *testing.T) {
 // If the offline store cannot open, show a notice once and keep the reason for Settings instead of only logging it. Clear it after a successful retry.
 func TestOfflineOpenFailureIsReported(t *testing.T) {
 	root := t.TempDir()
-	openOffline = func(string, backend.Account, string) (*offline.Store, error) { return nil, offline.ErrNoLocation }
-	t.Cleanup(func() { openOffline = offline.Open })
+	openOffline = func(offline.Location, backend.Account, string) (*offline.Store, error) {
+		return nil, offline.ErrNoLocation
+	}
+	t.Cleanup(func() { openOffline = offline.Location.Open })
 
 	post := make(chan func(), 1)
 	srv := httptest.NewServer(apitest.New("NONE"))
@@ -1300,7 +1304,7 @@ func TestOfflineOpenFailureIsReported(t *testing.T) {
 		conn:        suwayomi.NewSession(srv.URL, backend.AuthNone, &backend.MemoryTokens{}, nil),
 		post:        func(apply func()) { post <- apply },
 	}
-	_, st, err := openAccount(context.Background(), a.conn, acct.Instance, srv.URL, root, nil)
+	_, st, err := openAccount(context.Background(), a.conn, acct.Instance, srv.URL, a.offlineLocation(), nil)
 	a.useAccount(acct, st, root, err)
 	if a.off != nil || !errors.Is(a.offlineOpenErr, offline.ErrNoLocation) {
 		t.Fatalf("open failure should record its cause: off=%v err=%v", a.off, a.offlineOpenErr)
@@ -1309,7 +1313,7 @@ func TestOfflineOpenFailureIsReported(t *testing.T) {
 		t.Fatalf("want one failure notice; got %+v", a.toasts)
 	}
 
-	openOffline = offline.Open
+	openOffline = offline.Location.Open
 	a.reopenOffline(a.cfg.lastAccount(), false)
 	runPosts(t, post, "重试打开离线副本", func() bool { return a.off != nil })
 	if a.offlineOpenErr != nil {

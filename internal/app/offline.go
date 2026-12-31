@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"slices"
 	"strconv"
 	"sync"
@@ -16,19 +17,28 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/diskcache"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
+	"github.com/MERURUXD/sukimi-desktop/internal/storage"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-// Use 「存到本机」 and 「本机副本」 for local copies in the UI to distinguish them from server downloads (downloadcommands.go).
+// The device store is a second possible location for the same downloaded chapter.
 type offlineState struct {
-	store   *offline.Store
-	jobs    []offlineJob
-	queued  map[int]struct{} // Chapter-ID membership index mirroring jobs for O(1) queue checks.
-	running bool
-	done    int
-	total   int
+	store      *offline.Store
+	savedManga map[int]bool
+	jobs       []offlineJob
+	failed     []offlineJob
+	full       bool
+	queued     map[int]struct{} // Chapter-ID membership index mirroring jobs for O(1) queue checks.
+	running    bool
+	done       int
+	total      int
+	batchDone  int
+
+	// A batch can still be resolving its server listing when the queue is cancelled.
+	copyCtx      context.Context
+	cancelCopies context.CancelFunc
 
 	// While the server is unreachable the queue waits instead of failing chapter by chapter; see offlinequeue.go.
 	paused  bool
@@ -36,9 +46,10 @@ type offlineState struct {
 	noticed bool // The pause was announced and no chapter has been saved since.
 	recheck *time.Timer
 
-	shelf []offlineWork
-	open  *detail
-	note  catalogError
+	coverJobs chan<- offlineCoverJob
+	shelf     []offlineWork
+	open      *detail
+	note      catalogError
 }
 
 func (o *offlineState) hasQueued(chapter int) bool {
@@ -60,6 +71,36 @@ func (o *offlineState) enqueue(jobs []offlineJob) {
 	for _, j := range jobs {
 		o.queued[j.chapter] = struct{}{}
 	}
+	o.failed = slices.DeleteFunc(o.failed, func(j offlineJob) bool { return o.hasQueued(j.chapter) })
+}
+
+func (o *offlineState) dropClearedRecords() {
+	var batch int64
+	if len(o.jobs) > 0 {
+		batch = o.jobs[0].batch
+	}
+	cleared := func(j offlineJob) bool { return j.historyCleared != nil && j.historyCleared.Load() }
+	o.failed = slices.DeleteFunc(o.failed, cleared)
+	// The running worker still owns its slot until finishOfflineJob.
+	first := 0
+	if o.running && len(o.jobs) > 0 {
+		first = 1
+	}
+	remaining := slices.DeleteFunc(o.jobs[first:], func(j offlineJob) bool {
+		if !cleared(j) {
+			return false
+		}
+		delete(o.queued, j.chapter)
+		return true
+	})
+	o.jobs = o.jobs[:first+len(remaining)]
+	if len(o.jobs) == 0 || o.jobs[0].batch != batch {
+		// A blocked history write may have been the last job of its batch.
+		o.batchDone = 0
+	}
+	if len(o.jobs) == 0 {
+		o.full = false
+	}
 }
 
 func (o *offlineState) finishHead() {
@@ -75,17 +116,33 @@ func (o *offlineState) finishHead() {
 	}
 }
 
+func (o *offlineState) stopCopyLookups() {
+	if o.cancelCopies != nil {
+		o.cancelCopies()
+		o.copyCtx, o.cancelCopies = nil, nil
+	}
+}
+
 func (o *offlineState) clearJobs() {
+	o.stopCopyLookups()
+	o.failed, o.full, o.batchDone = nil, false, 0
 	o.jobs = nil
 	o.queued = nil
 }
 
 type offlineJob struct {
-	manga, chapter int
-	title, name    string
-	cover          coverSrc
-	snapshot       *offline.Manga // Shared fallback listing for this detail's jobs.
-	waited         bool
+	manga, chapter  int
+	batch           int64
+	transfer        *backend.DownloadTask // Nil for a fresh download from the source.
+	title, name     string
+	cover           coverSrc
+	cachedCoverOnly bool
+	snapshot        *offline.Manga // Shared fallback listing for this detail's jobs.
+	waited          bool
+	historyOnly     bool // The file committed, but its completion record still needs writing.
+	// Shared by the worker, retries and any queue parked for reconnect.
+	// Clearing history can retire the record after the manifest committed.
+	historyCleared *atomic.Bool
 	tries          int // Attempts cut off by the connection.
 }
 
@@ -110,8 +167,12 @@ func (e offlinePageError) Error() string {
 
 func (e offlinePageError) Unwrap() error { return e.cause }
 
+func offlineFull(err error) bool {
+	return errors.Is(err, errOfflineFull) || storage.IsFull(err)
+}
+
 func offlineErrorText(m locales.Messages, err error) string {
-	if errors.Is(err, errOfflineFull) {
+	if offlineFull(err) {
 		return m.OfflineStorageFull()
 	}
 	if errors.Is(err, errOfflineMoveManaged) {
@@ -120,6 +181,12 @@ func offlineErrorText(m locales.Messages, err error) string {
 	var page offlinePageError
 	if errors.As(err, &page) {
 		return m.OfflinePageFailed(page.page, offlineErrorText(m, page.cause))
+	}
+	switch {
+	case errors.Is(err, backend.ErrDownloadsMissing):
+		return m.DownloadsMissingStill()
+	case errors.Is(err, backend.ErrDownloadUnreadable):
+		return m.DownloadsUnavailableFiles(1)
 	}
 	return errorDetail(m, err)
 }
@@ -132,6 +199,8 @@ func offlineStoreErrorDetail(m locales.Messages, err error) (string, bool) {
 		return m.OfflineStoreMangaDamaged(broken.Folder), true
 	case errors.As(err, &index):
 		return m.OfflineStoreIndexDecodeFailed(errorDetail(m, index.Unwrap())), true
+	case errors.Is(err, offline.ErrLocationUnavailable):
+		return m.OfflineLocationUnavailable(), true
 	case errors.Is(err, offline.ErrNoLocation):
 		return m.OfflineStoreNoLocation(), true
 	case errors.Is(err, offline.ErrMangaNotListed):
@@ -188,7 +257,8 @@ func (a *app) offStore() *offline.Store {
 }
 
 // holdOpenChapters protects chapters in the reader's page path. Their offline pages are read lazily from disk,
-// so Trim and Expire must not remove them while the reader is open. Closing the reader releases this protection.
+// so Trim and Expire must not remove them while the reader is open. Keep the
+// copy until a flushed write has reached the server or the offline queue.
 func (a *app) holdOpenChapters() {
 	st := a.offStore()
 	if st == nil {
@@ -200,7 +270,25 @@ func (a *app) holdOpenChapters() {
 			ids = append(ids, s.id)
 		}
 	}
+	for _, w := range a.outstandingProgress() {
+		ids = append(ids, w.Chapter)
+	}
 	st.SetOpen(ids)
+}
+
+// Resample after any write, including failed saves that may have trimmed older files.
+func (a *app) deviceDownloadsChanged(st *offline.Store) {
+	if st != a.offStore() || st == nil {
+		return
+	}
+	if saved := st.SavedMangaIDs(); !maps.Equal(a.off.savedManga, saved) {
+		a.off.savedManga = saved
+	}
+	a.libraryRev++
+	// A second translation from the same source can require alignment
+	// without changing the set of books with downloads.
+	a.ensureDownloadListings()
+	a.shelfDeviceDownloadsChanged()
 }
 
 func (a *app) offlineHas(chapter int) bool {
@@ -213,10 +301,10 @@ func (a *app) offlineQueued(chapter int) bool {
 }
 
 func offlineManga(d *detail) offline.Manga {
-	m := offline.Manga{ID: d.m.id, Title: d.m.title, Author: d.author, LastRead: d.lastRead}
+	m := offline.Manga{ID: d.m.id, Title: d.m.title, Author: d.author, SourceID: d.m.source, LastRead: d.lastRead}
 	for _, c := range d.chapters {
 		m.Chapters = append(m.Chapters, offline.Chapter{
-			ID: c.id, Order: c.order, Name: c.name, Uploaded: c.uploaded,
+			ID: c.id, Order: c.order, Name: c.name, Scanlator: c.scanlator, Uploaded: c.uploaded,
 			LastPage: c.lastPage, Read: c.read, LastReadAt: c.lastReadAt,
 		})
 	}
@@ -233,6 +321,14 @@ func (a *app) saveOffline(d *detail, idx []int) {
 
 // saveOfflineLocs queues local copies. A unified selection can span sources; jobs from the same detail share one listing.
 func (a *app) saveOfflineLocs(locs []chapterLoc) {
+	a.saveOfflineBatch(locs, time.Now().UnixNano(), nil)
+}
+
+func (a *app) saveOfflineBatch(locs []chapterLoc, batch int64, receipts map[int]string) {
+	if a.embeddedDownloads() {
+		a.downloadLocs(locs)
+		return
+	}
 	o := a.off
 	if a.offlineMoving {
 		a.fail(a.messages().OfflineMoving())
@@ -274,8 +370,17 @@ func (a *app) saveOfflineLocs(locs []chapterLoc) {
 			seen = make(map[int]struct{}, len(locs))
 		}
 		seen[ch.id] = struct{}{}
-		job := offlineJob{manga: d.m.id, chapter: ch.id, title: d.m.title, name: ch.name, cover: d.m.coverSrc()}
+		job := offlineJob{batch: batch, manga: d.m.id, chapter: ch.id, title: d.m.title, name: ch.name}
+		if taskID, ok := receipts[ch.id]; ok {
+			job.transfer = &backend.DownloadTask{Manga: d.m.id, Chapter: ch.id, TaskID: taskID}
+		}
 		if snaps[d] == nil {
+			// A visible thumbnail may still be fetching, or may have failed.
+			// Do not start a second request for optional artwork.
+			if !d.m.coverFailed {
+				job.cover = d.m.coverSrc()
+				job.cachedCoverOnly = d.m.coverPending > 0
+			}
 			snap := offlineManga(d)
 			snaps[d] = &snap
 		}
@@ -303,60 +408,108 @@ func (a *app) saveOfflineLocs(locs []chapterLoc) {
 // Save one chapter at a time because requesting its page list can trigger a server-side fetch from the source.
 func (a *app) pumpOffline() {
 	o := a.off
-	if o == nil || o.running || o.paused || a.conn == nil {
+	if o == nil || o.running || o.paused || o.full || a.conn == nil || len(o.jobs) == 0 {
 		return
 	}
-	for len(o.jobs) > 0 && o.jobs[0].waited && o.store.Has(o.jobs[0].chapter) {
-		o.finishHead() // The attempt interrupted by a reconnect finished after all.
-	}
-	if len(o.jobs) == 0 {
-		return
+	if head := &o.jobs[0]; head.batch != 0 && head.historyCleared == nil {
+		head.historyCleared = new(atomic.Bool)
 	}
 	o.running, o.done, o.total = true, 0, 0
 	job, st, s, ctx, gen, limit, disk := o.jobs[0], o.store, a.conn, a.sessionCtx, a.gen, a.cfg.offlineLimit(), a.coverCache()
 	step := func(done, total int) {
 		a.post(func() {
 			if gen == a.gen && a.off == o {
+				if total == 0 { // Eviction before the page count is known.
+					a.deviceDownloadsChanged(st)
+					return
+				}
 				o.done, o.total = done, total
 			}
 		})
 	}
 	probe := a.offlineProbe()
 	a.later(func() func() {
-		err := storeChapter(ctx, s, disk, st, job, limit, step)
+		// A reconnect can interrupt the journal write after the file
+		// committed. FinishDeviceDownload is idempotent for this batch.
+		var err error
+		if !job.historyOnly && (!job.waited || !st.Has(job.chapter)) {
+			err = storeChapter(ctx, s, disk, st, job, limit, step)
+		}
+		if err == nil && job.batch != 0 {
+			err = a.downloadJournal.write(ctx, st, func() error {
+				if job.historyCleared.Load() {
+					return nil
+				}
+				return st.FinishDeviceDownload(offline.DownloadActivity{Batch: job.batch, Chapter: job.chapter, Manga: job.manga, Title: job.title, Name: job.name})
+			})
+			job.historyOnly = err != nil
+		}
 		// The error alone cannot tell an unreachable server from one bad chapter, so ask the server.
-		down := err != nil && !errors.Is(err, errOfflineFull) && probe(ctx) != nil
-		return func() {
-			if a.off != o {
-				return
-			}
-			o.running = false
-			if down || connectionCut(err) {
-				o.jobs[0].tries++
-				if o.jobs[0].tries < offlineTries {
-					if down {
-						a.pauseOffline(o)
-					}
-					a.pumpOffline()
-					return
-				}
-			}
-			o.finishHead()
-			if err == nil {
-				o.noticed = false
-			} else {
-				m := a.messages()
-				a.fail(m.OfflineSaveFailed(job.title, job.name, offlineErrorText(m, err)))
-				if errors.Is(err, errOfflineFull) {
-					o.clearJobs() // Drop the rest of the queue on a full store to avoid one error per chapter.
-				}
-				if down && len(o.jobs) > 0 {
-					a.pauseOffline(o)
-				}
+		serverReplied := errors.Is(err, backend.ErrDownloadChanged) || errors.Is(err, backend.ErrDownloadsMissing) || errors.Is(err, backend.ErrDownloadUnreadable)
+		down := err != nil && !job.historyOnly && !offlineFull(err) && !serverReplied && probe(ctx) != nil
+		return func() { a.finishOfflineJob(o, job, err, down) }
+	})
+}
+
+func (a *app) finishOfflineJob(o *offlineState, job offlineJob, err error, down bool) {
+	if a.off != o {
+		return
+	}
+	o.running = false
+	a.deviceDownloadsChanged(o.store)
+	if !job.historyOnly && (down || connectionCut(err)) {
+		o.jobs[0].tries++
+		if o.jobs[0].tries < offlineTries {
+			if down {
+				a.pauseOffline(o)
 			}
 			a.pumpOffline()
+			return
 		}
-	})
+	}
+	switch {
+	case job.historyCleared != nil && job.historyCleared.Load():
+		// Its file committed before Clear. Do not queue a late history error.
+	case err == nil:
+		o.batchDone++
+		o.noticed = false
+	case errors.Is(err, backend.ErrDownloadChanged):
+		// A retry would still target a retired task. Require a fresh choice.
+		a.fail(a.messages().DownloadsChanged())
+		a.refreshDownloadCollection(a.downloads)
+	case job.historyOnly && errors.Is(err, offline.ErrChapterNotSaved):
+		// The file was removed before the retry. Never download it again.
+	default:
+		m := a.messages()
+		if job.historyOnly {
+			log.Printf("Could not record the completed device download: %v", err)
+			a.fail(m.DownloadsHistoryProblem())
+		} else {
+			if errors.Is(err, backend.ErrDownloadsMissing) || errors.Is(err, backend.ErrDownloadUnreadable) {
+				a.refreshDownloadCollection(a.downloads)
+			}
+			a.fail(m.OfflineSaveFailed(job.title, job.name, offlineErrorText(m, err)))
+		}
+		if offlineFull(err) {
+			// Keep the blocked chapter and the rest of the batch in order.
+			o.jobs[0] = job
+			o.full = true
+			return
+		}
+		job.tries = 0
+		o.failed = append(o.failed, job)
+	}
+	o.finishHead()
+	if len(o.jobs) == 0 || o.jobs[0].batch != job.batch {
+		if o.batchDone > 0 {
+			a.done(a.messages().DownloadsConfirmedDevice(o.batchDone))
+		}
+		o.batchDone = 0
+	}
+	if down && len(o.jobs) > 0 {
+		a.pauseOffline(o)
+	}
+	a.pumpOffline()
 }
 
 const offlinePageFetchWorkers = 4
@@ -435,22 +588,49 @@ func fetchAndWriteChapterPages(ctx context.Context, s backend.Conn, w *offline.W
 }
 
 // Cleanup after deletion, expiration, or replay can prune a work that has no saved chapters. BeginFromListing registers the writer that protects it.
-// Make room and fetch the page list before creating the writer.
+// A transfer can lose its receipt even after the first page. Let only a
+// successful transfer evict earlier downloads in the final quota check.
 func storeChapter(ctx context.Context, s backend.Conn, disk *diskcache.Cache, st *offline.Store, job offlineJob, limit int64, step func(done, total int)) error {
-	if st.Usage() >= limit && !st.Trim(limit-1, 0) {
-		return errOfflineFull
+	if job.transfer == nil && st.Usage() >= limit {
+		if !st.Trim(limit-1, 0) {
+			return errOfflineFull
+		}
+		// Publish evictions before the potentially slow page list request.
+		step(0, 0)
 	}
-	paths, err := chapterPages(ctx, s, job.chapter)
+	var paths []string
+	var confirm func(context.Context) error
+	var err error
+	if reader, ok := s.(backend.DownloadPageReader); job.transfer != nil && ok {
+		var pages backend.DownloadPages
+		pages, err = reader.CompletedDownloadPages(ctx, *job.transfer)
+		paths, confirm = pages.Paths, pages.Confirm
+	} else if job.transfer != nil && job.transfer.TaskID != "" {
+		return backend.ErrDownloadChanged
+	} else {
+		paths, err = chapterPages(ctx, s, job.chapter)
+	}
 	if err != nil {
 		return err
+	}
+	if len(paths) == 0 {
+		return readerPagesError{cause: errReaderNoPages}
 	}
 	w, err := st.BeginFromListing(job.manga, job.chapter, job.snapshot)
 	if err != nil {
 		return err
 	}
 	if job.cover.path != "" && !st.HasCover(job.manga) {
-		// A cover is optional artwork for the offline shelf; a cover failure does not fail the chapter save.
-		if data, err := readCover(ctx, s, disk, job.cover, func(b []byte) ([]byte, error) { return b, nil }); err == nil {
+		// The on-screen thumbnail may have reached the cache while waiting.
+		// A missing cover must not fail the chapter or start a duplicate fetch.
+		var data []byte
+		switch {
+		case !job.cachedCoverOnly:
+			data, _ = readCover(ctx, s, disk, job.cover, func(b []byte) ([]byte, error) { return b, nil })
+		case job.cover.disk:
+			data, _ = disk.Get(job.cover.path, job.cover.stamp)
+		}
+		if len(data) != 0 {
 			st.SaveCover(job.manga, data)
 		}
 	}
@@ -470,6 +650,12 @@ func storeChapter(ctx context.Context, s backend.Conn, disk *diskcache.Cache, st
 		w.Abort()
 		return err
 	}
+	if confirm != nil {
+		if err := confirm(ctx); err != nil {
+			w.Abort()
+			return err
+		}
+	}
 	if err := w.Commit(time.Now().Unix()); err != nil {
 		return err
 	}
@@ -487,7 +673,9 @@ func (a *app) askDeleteOffline(ids []int) {
 	if !a.offlineDeleteConfirmed(ids) {
 		a.offlineDeleteConfirm = slices.Clone(ids)
 		a.offlineDeleteUntil = a.now.Add(removeArm)
-		a.sayArm(a.messages().DetailDeleteLocalCopyConfirmation(), toastDelete)
+		m := a.messages()
+		_, confirm := a.deviceRemovalLabels(m, len(ids))
+		a.sayArm(m.DetailDeleteLocalCopyConfirmation(confirm), toastDelete)
 		return
 	}
 	if armedJustNow(a.now, a.offlineDeleteUntil) {
@@ -507,9 +695,15 @@ func (a *app) deleteOffline(ids []int) {
 	if st == nil || len(ids) == 0 {
 		return
 	}
+	if err := a.keepUnsentCopies(st, ids); err != nil {
+		m := a.messages()
+		a.fail(m.OfflineDeleteFailed(offlineErrorText(m, err)))
+		return
+	}
 	a.later(func() func() {
 		err := st.Delete(ids...)
 		return func() {
+			a.deviceDownloadsChanged(st)
 			if err != nil {
 				m := a.messages()
 				a.fail(m.OfflineDeleteFailed(offlineErrorText(m, err)))
@@ -547,7 +741,7 @@ func (a *app) offlineExpire() {
 		if _, err := st.Expire(before); err != nil {
 			log.Printf("Could not remove expired offline chapters: %v", err)
 		}
-		return nil
+		return func() { a.deviceDownloadsChanged(st) }
 	})
 }
 
@@ -590,8 +784,21 @@ func (a *app) pageFetcher() func(ctx context.Context, p page, chapter int) ([]by
 	}
 }
 
-func (a *app) keepProgress(st *offline.Store, w progress.Write) {
+func (a *app) offlineProgress(w progress.Write) offline.Progress {
 	p := offline.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: cmp.Or(w.At, time.Now().Unix())}
+	// At startup replay precedes the first download inventory. Keep a changed
+	// owner with the pending turn, without moving the device copy.
+	if a.conn != nil && a.account.Kind == backend.Shiki {
+		p.ServerManga = cmp.Or(a.replayDownloads().chapterOwner(w.Chapter), w.Manga)
+	}
+	return p
+}
+
+func (a *app) keepProgress(st *offline.Store, w progress.Write) {
+	if st.Owner() != a.offlineOwner() {
+		return
+	}
+	p := a.offlineProgress(w)
 	if err := st.Record(p, true); err != nil {
 		a.progressFailed(w, err)
 		return
@@ -622,6 +829,25 @@ func replay(p offline.Progress, serverRead bool, serverPage int) (progress.Write
 }
 
 const offlineSyncDetailConcurrency = 4
+
+// The inventory publishes replacement maps, including on deletion. Capture
+// just these session-owned snapshots before handing replay to a worker.
+func (a *app) replayDownloads() downloadCollection {
+	if q := a.downloads; q != nil && a.account.Kind == backend.Shiki {
+		return downloadCollection{byChapter: q.collection.byChapter, unavailable: q.collection.unavailable}
+	}
+	return downloadCollection{}
+}
+
+func (c downloadCollection) chapterOwner(chapter int) int {
+	if chapter <= 0 {
+		return 0
+	}
+	if d := c.byChapter[chapter]; d.Chapter == chapter && d.Manga > 0 {
+		return d.Manga
+	}
+	return max(0, c.unavailable[chapter])
+}
 
 type offlineSyncAccountGuard struct {
 	ch   chan struct{}
@@ -671,6 +897,7 @@ func (a *app) syncOffline() {
 	a.offlineSyncing = true
 	a.offlineSyncAgain = false
 	account, gen, turn, replays := a.account, a.gen, a.progressLock(), a.replayState()
+	inventory := a.replayDownloads()
 	// send reports whether the server accepted a completion. Check the queue and settle under the write turn: a reader save may supersede p before or after the server write.
 	send := func(p offline.Progress, w progress.Write) (int, bool) {
 		if turn.take(ctx) != nil {
@@ -723,7 +950,7 @@ func (a *app) syncOffline() {
 			}
 		}
 		defer func() { <-guard.ch }()
-		finished := runOfflineSync(ctx, st, s, send)
+		finished := runOfflineSync(ctx, st, s, inventory, send)
 		return func() {
 			a.offlineSyncing = false
 			if len(finished) > 0 {
@@ -743,6 +970,7 @@ func runOfflineSync(
 	ctx context.Context,
 	st *offline.Store,
 	s backend.Conn,
+	current downloadCollection,
 	send func(offline.Progress, progress.Write) (int, bool),
 ) []int {
 	byManga := st.PendingByManga()
@@ -751,6 +979,17 @@ func runOfflineSync(
 	delete(byManga, 0)
 	if len(byManga) == 0 {
 		return nil
+	}
+	shiki := s.Kind() == backend.Shiki
+	if shiki {
+		groups := make(map[int][]offline.Progress, len(byManga))
+		for local, ps := range byManga {
+			for _, p := range ps {
+				owner := cmp.Or(current.chapterOwner(p.Chapter), max(0, p.ServerManga), local)
+				groups[owner] = append(groups[owner], p)
+			}
+		}
+		byManga = groups
 	}
 	var toSettle []offline.Progress
 	defer func() {
@@ -770,6 +1009,9 @@ func runOfflineSync(
 
 	var finished []int
 	processManga := func(manga int, r backend.MangaDetail) {
+		if shiki && r.ID != 0 && r.ID != manga {
+			return
+		}
 		ps := byManga[manga]
 		var chapByID map[int]int
 		if len(ps) > 1 {
@@ -795,7 +1037,10 @@ func runOfflineSync(
 				k = slices.IndexFunc(r.Chapters, func(n backend.Chapter) bool { return n.ID == p.Chapter })
 			}
 			if k < 0 {
-				toSettle = append(toSettle, p)
+				// A stale owner hint cannot prove the chapter was deleted.
+				if !shiki || p.ServerManga <= 0 && current.chapterOwner(p.Chapter) == 0 {
+					toSettle = append(toSettle, p)
+				}
 				continue
 			}
 			n := r.Chapters[k]
@@ -818,7 +1063,7 @@ func runOfflineSync(
 
 	if len(mangaIDs) == 1 {
 		if ctx.Err() == nil {
-			if r, err := s.MangaDetail(ctx, mangaIDs[0], false); err == nil {
+			if r, err := backend.DownloadDetail(ctx, s, mangaIDs[0]); err == nil {
 				processManga(mangaIDs[0], r)
 			}
 		}
@@ -846,7 +1091,7 @@ func runOfflineSync(
 					return
 				}
 				manga := mangaIDs[i]
-				r, err := s.MangaDetail(ctx, manga, false)
+				r, err := backend.DownloadDetail(ctx, s, manga)
 				if err != nil {
 					continue
 				}
@@ -894,24 +1139,35 @@ type offlineCoverJob struct {
 	maxW int
 }
 
-// Reuse a bounded pool of offline cover workers for the session; resetSession cancels their context.
+// A folder move can replace the store within the same online session.
+// Retire its queue on the UI thread before routing requests to the new store.
 func (a *app) startOfflineCoverWorkers(st *offline.Store) {
-	if st == nil || a.offlineCoverJobs != nil {
+	if st == nil || st != a.offStore() {
 		return
+	}
+	if a.offlineCoverJobs != nil {
+		if a.off.coverJobs == a.offlineCoverJobs {
+			return
+		}
+		close(a.offlineCoverJobs)
 	}
 	ctx, gen := a.sessionCtx, a.gen
 	jobs := make(chan offlineCoverJob, coverQueue)
-	a.offlineCoverJobs = jobs
+	a.offlineCoverJobs, a.off.coverJobs = jobs, jobs
 	for range coverWorkers {
 		a.coverWork.Add(1)
 		go func() {
 			defer a.coverWork.Done()
 			for {
 				var j offlineCoverJob
+				var ok bool
 				select {
 				case <-ctx.Done():
 					return
-				case j = <-jobs:
+				case j, ok = <-jobs:
+					if !ok {
+						return
+					}
 				}
 				if ctx.Err() != nil {
 					return
@@ -933,6 +1189,9 @@ func (a *app) startOfflineCoverWorkers(st *offline.Store) {
 					}
 					j.m.coverPending = max(0, j.m.coverPending-1)
 					if a.off == nil || a.off.store != st {
+						if j.m.coverPending == 0 {
+							j.m.requested = false
+						}
 						return
 					}
 					if err != nil {
@@ -1004,20 +1263,31 @@ func (a *app) showOffline(st *offline.Store, why catalogError) {
 }
 
 func (a *app) openOfflineWork(w offlineWork) {
-	o := a.off
-	for _, m := range o.store.Mangas() {
-		if m.ID != w.m.id {
+	if d := a.storedDetail(w.m); d != nil {
+		a.off.open, a.authProblem = d, nil
+	}
+}
+
+// A device download can outlive both the library entry and its source listing.
+func (a *app) storedDetail(ref *manga) *detail {
+	st := a.offStore()
+	if st == nil {
+		return nil
+	}
+	for _, m := range st.Mangas() {
+		if m.ID != ref.id {
 			continue
 		}
-		d := &detail{m: w.m, author: m.Author, lastRead: m.LastRead}
+		d := &detail{m: ref, author: m.Author, lastRead: m.LastRead}
 		for _, c := range m.Chapters {
 			d.chapters = append(d.chapters, chapter{
-				id: c.ID, order: c.Order, name: c.Name, number: -1, uploaded: c.Uploaded, pages: c.Pages,
+				id: c.ID, order: c.Order, name: c.Name, scanlator: c.Scanlator, number: -1, uploaded: c.Uploaded, pages: c.Pages,
 				lastPage: c.LastPage, read: c.Read, lastReadAt: c.LastReadAt,
 			})
 		}
-		o.open, a.authProblem = d, nil
+		return d
 	}
+	return nil
 }
 
 func (a *app) offlineNext(d *detail) (int, detailReadAction) {

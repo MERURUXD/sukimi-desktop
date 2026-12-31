@@ -40,6 +40,7 @@ type update struct {
 type updates struct {
 	feedPager
 	snapshotMore bool     // Partial unread count until a live response arrives.
+	liveFiles    bool     // Suwayomi has supplied per-chapter flags for these rows.
 	rows         []update // Server order, excluding chapters fetched with the initial library addition.
 	raw          int      // Raw rows returned so far, including filtered ones; a reload requests at least this many.
 	total        int
@@ -297,6 +298,7 @@ func (a *app) fetchUpdates(u *updates, next bool, limit int, withCheck bool) {
 		return
 	}
 	s, ctx := a.conn, a.sessionCtx
+	downloads := a.beginDownloadPageRead()
 	if withCheck {
 		u.checkGen++
 	}
@@ -333,6 +335,9 @@ func (a *app) fetchUpdates(u *updates, next bool, limit int, withCheck bool) {
 				rows = append(rows, update{n.Chapter.ID, n.Manga.ID, n.Chapter.Name, n.Manga.Title, n.Manga.SourceName, n.Manga.Cover, n.Manga.SourceID,
 					fetched, n.Chapter.Read, n.Chapter.Downloaded, n.Chapter.LastPage})
 			}
+			downloads.updates = true
+			u.liveFiles = s.Kind() == backend.Suwayomi
+			a.restoreUpdateDownloads(rows, downloads.revision)
 			if next {
 				u.rows = append(u.rows, rows...)
 			} else {
@@ -417,11 +422,15 @@ func (a *app) readChapterByID(m *manga, chapterID int, from string, done func())
 // detailForReading loads m's chapter list for a direct reader open. Use a saved snapshot only if it includes chapterID,
 // Then refresh from the server. Otherwise wait for the server. Within the current session, invoke then or failed once; a superseded open invokes failed.
 func (a *app) detailForReading(m *manga, chapterID int, from string, failed func(), then func(d *detail)) {
-	a.detailForReadingWith(m, chapterID, from, nil, failed, then)
+	a.detailForReadingWith(m, chapterID, from, readingLookup{}, failed, then)
 }
 
-// detailForReadingWith calls begun, if any, with the detail about to be loaded.
-func (a *app) detailForReadingWith(m *manga, chapterID int, from string, begun func(d *detail), failed func(), then func(d *detail)) {
+type readingLookup struct {
+	begun    func(*detail)
+	download bool // Read the stored listing and its current progress, without refreshing a source.
+}
+
+func (a *app) detailForReadingWith(m *manga, chapterID int, from string, lookup readingLookup, failed func(), then func(d *detail)) {
 	if a.libraryWriting {
 		a.say(a.messages().UpdatesBusy())
 		failed()
@@ -438,15 +447,15 @@ func (a *app) detailForReadingWith(m *manga, chapterID int, from string, begun f
 	a.readerReqCancel = reqCancel
 	s, ctx, id := a.conn, reqCtx, m.id
 	snaps, server, cached := a.snaps, a.account, a.inLibrary(m)
-	if begun != nil {
+	if lookup.begun != nil {
 		d.loading = true // So nothing saves it while it is empty.
-		begun(d)
+		lookup.begun(d)
 	}
 	a.later(func() func() {
 		defer reqCancel()
 		// Open immediately from a snapshot that has the requested chapter; otherwise it may have appeared since the snapshot.
 		// Navigation uses the chapter list and progress is written per chapter. The later refresh supplies current bookmarks.
-		if !cached {
+		if !cached || lookup.download {
 			snaps = nil
 		}
 		if snap, ok := loadDetailSnap(snaps, server, s.Kind(), id); ok &&
@@ -465,7 +474,13 @@ func (a *app) detailForReadingWith(m *manga, chapterID int, from string, begun f
 				a.refreshDetail(d)
 			}
 		}
-		r, err := s.MangaDetail(ctx, id, false)
+		var r backend.MangaDetail
+		var err error
+		if lookup.download {
+			r, err = backend.DownloadDetail(ctx, s, id)
+		} else {
+			r, err = s.MangaDetail(ctx, id, false)
+		}
 		return func() {
 			if request != a.readerRequest {
 				failed()
@@ -663,6 +678,9 @@ func (a *app) activeStrayIDs() map[int]bool {
 	if a.downloads != nil {
 		for _, d := range a.downloads.queue {
 			keep[d.manga] = true
+		}
+		for _, d := range a.downloads.collection.byChapter {
+			keep[d.Manga] = true
 		}
 	}
 	if a.stats != nil {
@@ -1647,27 +1665,33 @@ func (a *app) updateActions(ch feedChapter, hover func() bool, ink style.Color) 
 	ui.Box().Style(style.Width(feedQueueW), style.Height(ctrlH), style.NoShrink(true), style.Align(style.Center), style.Justify(style.End)).Children(func() {
 		// Remade only when the state shown changes, not on each poll of the queue.
 		type shown struct {
-			queued, done bool
-			text         string
+			queued, done, blocked bool
+			text                  string
 		}
 		ui.DynamicOn(live(func() shown {
 			q := a.queuedCopy(ch)
 			switch {
 			case q != nil && q.state != backend.DownloadFinished:
 				text := msg.UpdatesQueued()
-				switch q.state {
-				case backend.DownloadFailed:
+				switch {
+				case a.downloads.pausedState(q.state):
+					text = msg.DownloadsStatusPaused()
+				case q.state == backend.DownloadFailed:
 					text = msg.UpdatesDownloadFailed()
-				case backend.DownloadDownloading:
+				case q.state == backend.DownloadDownloading:
 					text = msg.UpdatesDownloading(int(q.progress * 100))
 				}
 				return shown{queued: true, text: text}
-			case ch.downloaded || q != nil:
+			case a.updateSaved(ch, q):
 				return shown{done: true}
+			case !a.canDownloadUpdate(ch):
+				return shown{blocked: true}
 			}
 			return shown{}
 		}), func(s shown) {
 			switch {
+			case s.blocked:
+				return
 			case s.queued:
 				ui.Text(s.text).Style(style.FontSize(fontSmall), style.FontFeatures("tnum"), style.TextColor(ink), style.SingleLine(true))
 			case s.done:
@@ -1677,7 +1701,11 @@ func (a *app) updateActions(ch feedChapter, hover func() bool, ink style.Color) 
 			default:
 				feedIconButton("download", msg.UpdatesEnqueueLabel(ch.title, ch.name), msg.UpdatesDownload(), iconDownloaded, ink).
 					Disabled(live(func() bool { return a.downloadBusy() })).
-					OnClick(act(func() { a.runDownload(downloadCommand{kind: downloadEnqueue, ids: []int{ch.id}}) }))
+					OnClick(act(func() {
+						if a.canDownloadUpdate(ch) {
+							a.runDownload(downloadCommand{kind: downloadEnqueue, ids: []int{ch.id}, owners: map[int]int{ch.id: ch.manga}})
+						}
+					}))
 			}
 		})
 	})

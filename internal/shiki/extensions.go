@@ -49,6 +49,9 @@ func (s *Session) SourceDirectory(ctx context.Context) ([]backend.Source, error)
 	); err != nil {
 		return nil, err
 	}
+	if _, err := s.rememberSourceNames(epoch, sources); err != nil {
+		return nil, err
+	}
 	versions := make(map[string]string, len(plugins))
 	for _, p := range plugins {
 		versions[p.ID] = p.Version

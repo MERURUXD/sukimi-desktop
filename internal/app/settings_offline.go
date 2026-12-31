@@ -19,7 +19,7 @@ import (
 )
 
 // Tests can replace openOffline to simulate a failed open.
-var openOffline = offline.Open
+var openOffline = offline.Location.Open
 
 // Tests can replace moveOfflineRoot to simulate a cross-volume move with deferred cleanup and ownership proof.
 var moveOfflineRoot = offline.MoveRootOwned
@@ -41,12 +41,13 @@ func (a *app) offlineSettings() {
 				return m.SettingsOfflineStored(n, sizeText(m, st.Usage()))
 			}
 		}
+		if a.embeddedDownloads() {
+			return m.SettingsOfflineEmbedded()
+		}
 		return m.SettingsOfflineExplanation()
 	})
 	moving := live(func() bool { return a.offlineMoving })
-	locked := live(func() bool {
-		return a.offlineMoving || a.offlineCleaning || a.offlinePicking || a.offlineSyncing || a.offlineOrphans.busy || a.storage.checking || a.cfg.StoragePlan != nil
-	})
+	locked := live(a.offlineDirLocked)
 	settingsLiveSection(m.SettingsOfflineReading(), note, moving, func() {
 		settingsShow(live(func() bool { return a.offlineOpenErr != nil && a.offStore() == nil && !a.offlineMoving }), func() {
 			settingsProblem(m.OfflineStoreOpenFailed(offlineErrorText(m, a.offlineOpenErr)), func() {
@@ -280,21 +281,45 @@ func (a *app) openOfflineDir() {
 	a.openDirectory(filepath.Join(a.offlineRoot, "offline"), a.offlineRoot, settingsErrorMessage)
 }
 
-// reopenOffline reattaches the store after a directory move. When connected, use the current account, which may have changed during the move.
+// The filesystem move or rollback has finished, but commands still need a store for their receipts.
+func (a *app) reopenAfterMove(owner backend.Account, moved bool) {
+	// A rollback may have restored the same path. Never reuse a pre-move open.
+	a.downloadJournal.reopening = nil
+	if request := a.reopenOffline(owner, moved); request != nil {
+		request.move = true
+	}
+}
+
+// When connected, use the current account, which may have changed during the move.
 // On the offline shelf, use its previous owner. An open failure after a successful move gets a separate notice; otherwise use the startup error path.
-func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) {
+func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) *offlineReopen {
 	owner := shelfOwner
 	if a.conn != nil {
 		owner = a.account
 	}
-	root, addr := a.offlineRoot, a.cfg.Server
-	if !owner.Resolved() || root == "" {
-		return
+	location, addr := a.offlineLocation(), a.cfg.Server
+	if !owner.Resolved() || location.Root == "" {
+		return nil
 	}
+	if pending := a.downloadJournal.reopening; pending != nil && pending.owner == owner && pending.root == location.Root {
+		return pending
+	}
+	request := &offlineReopen{owner: owner, root: location.Root}
+	a.downloadJournal.reopening = request
 	a.later(func() func() {
-		st, err := openOffline(root, owner, addr)
+		st, err := openOffline(location, owner, addr)
 		return func() {
-			if a.offlineMoving || a.offlineRoot != root || a.off != nil || (a.conn != nil && a.account != owner) {
+			if a.downloadJournal.reopening != request {
+				return
+			}
+			a.downloadJournal.reopening = nil
+			if request.command != nil {
+				defer request.command()
+			}
+			if request.ahead != nil {
+				defer request.ahead()
+			}
+			if a.offlineMoving || a.offlineRoot != location.Root || a.off != nil || (a.conn != nil && a.account != owner) {
 				return
 			}
 			if err != nil {
@@ -302,6 +327,9 @@ func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) {
 					a.offlineOpenErr = err
 					m := a.messages()
 					a.fail(m.SettingsOfflineMoveOpenedFailed(offlineErrorText(m, err)))
+				} else if errors.Is(err, offline.ErrLocationUnavailable) && errors.Is(a.offlineOpenErr, offline.ErrLocationUnavailable) {
+					// Avoid repeated disconnect toasts for background rechecks.
+					a.offlineOpenErr = err
 				} else {
 					a.noteOfflineOpen(err)
 				}
@@ -309,6 +337,9 @@ func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) {
 			}
 			a.setOfflineState(&offlineState{store: st})
 			a.offlineOpenErr = nil
+			if len(a.off.savedManga) != 0 {
+				a.ensureDownloadListings()
+			}
 			a.noteOfflineDamage(st)
 			// After reattaching the store, replay pending progress and load reading reports that sign-in may have missed during the move.
 			a.syncOffline()
@@ -316,6 +347,7 @@ func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) {
 			a.unparkOffline()
 		}
 	})
+	return request
 }
 
 // activeOfflineRoot is empty during a move so no caller opens the store until reopenOffline can reattach it.
@@ -326,9 +358,18 @@ func (a *app) activeOfflineRoot() string {
 	return a.offlineRoot
 }
 
-// Block directory changes while offline saves or progress syncs are active, so they cannot keep writing to the old location.
+func (a *app) downloadStoreMoving() bool {
+	request := a.downloadJournal.reopening
+	return a.offlineMoving || request != nil && request.move && a.offStore() == nil
+}
+
+func (a *app) offlineDirLocked() bool {
+	return a.downloadStoreMoving() || a.downloadHistoryBusy() || a.offlineCleaning || a.offlinePicking ||
+		a.offlineSyncing || a.offlineOrphans.busy || a.storage.checking || a.cfg.StoragePlan != nil
+}
+
 func (a *app) pickOfflineDir() error {
-	if a.offlineMoving || a.offlineCleaning || a.offlinePicking || a.offlineSyncing || a.offlineOrphans.busy || a.storage.checking || a.cfg.StoragePlan != nil {
+	if a.offlineDirLocked() {
 		return nil
 	}
 	if o := a.off; o != nil && len(o.jobs) > 0 {
@@ -417,13 +458,20 @@ func isBlockedOfflineMoveTarget(to string, protected []string) bool {
 }
 
 func (a *app) startOfflineMove(to string) {
-	if a.offlineMoving {
+	if a.downloadStoreMoving() {
+		return
+	}
+	if a.downloadHistoryBusy() {
+		a.fail(a.messages().MigrationDownloadBusy())
 		return
 	}
 	from := a.offlineRoot
 	// Detach the store so new operations cannot obtain it during the move. Connection and sign-in must not reopen it (activeOfflineRoot).
 	owner := a.offlineOwner()
 	protected := a.offlineMoveProtectedRoots()
+	// Failed jobs are still retryable even when no writes are active.
+	// Reattach them to the same account on both success and rollback.
+	a.parkOffline()
 	a.offlineMoving = true
 	a.setOfflineState(nil)
 	// Use post rather than later: record the move result even if the session changes, or configuration could still point to the old directory.
@@ -472,7 +520,7 @@ func (a *app) startOfflineMove(to string) {
 					}
 					a.offlineRoot, a.cfg.OfflineDir = from, prev
 					a.refreshStorageIfShown()
-					a.reopenOffline(owner, false)
+					a.reopenAfterMove(owner, false)
 					a.settleQuit()
 					return
 				} else if confirm != nil {
@@ -480,7 +528,7 @@ func (a *app) startOfflineMove(to string) {
 					return
 				}
 			}
-			a.reopenOffline(owner, err == nil && a.offlineRoot == to)
+			a.reopenAfterMove(owner, err == nil && a.offlineRoot == to)
 			a.settleQuit()
 		})
 	}()
@@ -513,7 +561,7 @@ func (a *app) returnOfflineRoot(from, prev, to string, owner backend.Account) {
 				}()
 			}
 			a.refreshStorageIfShown()
-			a.reopenOffline(owner, err != nil)
+			a.reopenAfterMove(owner, err != nil)
 			a.settleQuit()
 		})
 	}()
@@ -546,19 +594,19 @@ func (a *app) finishCrossVolumeMove(from, prev, to string, owner backend.Account
 					log.Printf("Could not save the rolled-back offline path %q; configuration still points at %q", from, to)
 					a.fail(m.SettingsOfflineMoveRollbackSaveFailed())
 				}
-				a.reopenOffline(owner, false)
+				a.reopenAfterMove(owner, false)
 				a.settleQuit()
 				return
 			}
 			if err != nil {
 				log.Printf("Could not clear the offline move ownership marker: %v", err)
 				a.refreshStorageIfShown()
-				a.reopenOffline(owner, a.offlineRoot == to)
+				a.reopenAfterMove(owner, a.offlineRoot == to)
 				a.settleQuit()
 				return
 			}
 			a.refreshStorageIfShown()
-			a.reopenOffline(owner, a.offlineRoot == to)
+			a.reopenAfterMove(owner, a.offlineRoot == to)
 			if removeOld == nil {
 				a.settleQuit()
 				return
@@ -589,7 +637,7 @@ func (a *app) discardCopiedOfflineRoot(from, prev, to, ownerToken string, owner 
 	a.offlineRoot, a.cfg.OfflineDir = from, prev
 	a.offlineCleaning = true
 	a.refreshStorageIfShown()
-	a.reopenOffline(owner, false)
+	a.reopenAfterMove(owner, false)
 	a.inflight.Add(1)
 	go func() {
 		err := removeOfflineCopy(to, ownerToken)

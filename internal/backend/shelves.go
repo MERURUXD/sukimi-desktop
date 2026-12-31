@@ -109,6 +109,9 @@ type SmartShelfResult struct {
 	SmartShelf
 	Matched []int
 	Unknown []int
+	// A nil slice means the server did not distinguish unavailable
+	// downloads from the other reasons a card can be undecided.
+	UnverifiedDownloads []int
 	// Included and Excluded are explicit overrides of rule membership.
 	Included, Excluded []int
 }
@@ -121,16 +124,27 @@ type SmartShelfPreviews interface {
 	PreviewSmartShelf(ctx context.Context, id int64, match string, rules []SmartShelfRule) (SmartShelfPreview, error)
 }
 
+// DeviceSmartShelves evaluates download conditions with complete copies from
+// the current account and instance. Chapter IDs belong to one read only.
+type DeviceSmartShelves interface {
+	// SmartShelfDeviceLimit returns zero if the server cannot use device copies.
+	SmartShelfDeviceLimit(ctx context.Context) (int, error)
+	SmartShelvesForDevice(ctx context.Context, chapterIDs []int) ([]SmartShelfResult, error)
+	PreviewSmartShelfForDevice(ctx context.Context, id int64, match string, rules []SmartShelfRule, chapterIDs []int) (SmartShelfPreview, error)
+}
+
 // SmartShelfPreview holds primary manga IDs like SmartShelfResult, and one
 // entry in Rules for each condition, in the order sent.
 type SmartShelfPreview struct {
-	Matched, Unknown []int
-	Rules            []SmartShelfRulePreview
+	Matched, Unknown    []int
+	UnverifiedDownloads []int
+	Rules               []SmartShelfRulePreview
 }
 
 // SmartShelfRulePreview counts the works that meet one condition alone.
 type SmartShelfRulePreview struct {
 	Matched int
+	Unknown int
 	// Without counts the works on the shelf if this condition were removed.
 	// It is -1 for the only condition.
 	Without int

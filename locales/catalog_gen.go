@@ -155,13 +155,13 @@ func (msgs Messages) MenuBarDisconnected() string {
 	return Catalog.Format(msgs.locale, "menuBarDisconnected", nil)
 }
 
-// MenuBarOfflineShelf says "正在看本机副本"
+// MenuBarOfflineShelf says "正在离线阅读"
 // in the language the app shows.
 func MenuBarOfflineShelf() string {
 	return Catalog.Say("menuBarOfflineShelf", nil)
 }
 
-// MenuBarOfflineShelf says "正在看本机副本"
+// MenuBarOfflineShelf says "正在离线阅读"
 // in the language of msgs.
 func (msgs Messages) MenuBarOfflineShelf() string {
 	return Catalog.Format(msgs.locale, "menuBarOfflineShelf", nil)
@@ -3623,13 +3623,13 @@ func (msgs Messages) DetailChapterMissing() string {
 	return Catalog.Format(msgs.locale, "detailChapterMissing", nil)
 }
 
-// DetailChapterMissingHint says "来源已没有这一话，本机或服务端副本仍可阅读"
+// DetailChapterMissingHint says "来源已撤下这一话，已下载的章节仍可阅读"
 // in the language the app shows.
 func DetailChapterMissingHint() string {
 	return Catalog.Say("detailChapterMissingHint", nil)
 }
 
-// DetailChapterMissingHint says "来源已没有这一话，本机或服务端副本仍可阅读"
+// DetailChapterMissingHint says "来源已撤下这一话，已下载的章节仍可阅读"
 // in the language of msgs.
 func (msgs Messages) DetailChapterMissingHint() string {
 	return Catalog.Format(msgs.locale, "detailChapterMissingHint", nil)
@@ -4091,13 +4091,13 @@ func (msgs Messages) DetailCloseEsc() string {
 	return Catalog.Format(msgs.locale, "detailCloseEsc", nil)
 }
 
-// DetailConfirmDeleteLocalCopy says "确定删除本机副本"
+// DetailConfirmDeleteLocalCopy says "确定移除本机下载"
 // in the language the app shows.
 func DetailConfirmDeleteLocalCopy() string {
 	return Catalog.Say("detailConfirmDeleteLocalCopy", nil)
 }
 
-// DetailConfirmDeleteLocalCopy says "确定删除本机副本"
+// DetailConfirmDeleteLocalCopy says "确定移除本机下载"
 // in the language of msgs.
 func (msgs Messages) DetailConfirmDeleteLocalCopy() string {
 	return Catalog.Format(msgs.locale, "detailConfirmDeleteLocalCopy", nil)
@@ -4139,28 +4139,28 @@ func (msgs Messages) DetailCoverOf(title string) string {
 	return Catalog.Format(msgs.locale, "detailCoverOf", map[string]any{"title": title})
 }
 
-// DetailDeleteLocalCopy says "删除本机副本"
+// DetailDeleteLocalCopy says "移除本机下载"
 // in the language the app shows.
 func DetailDeleteLocalCopy() string {
 	return Catalog.Say("detailDeleteLocalCopy", nil)
 }
 
-// DetailDeleteLocalCopy says "删除本机副本"
+// DetailDeleteLocalCopy says "移除本机下载"
 // in the language of msgs.
 func (msgs Messages) DetailDeleteLocalCopy() string {
 	return Catalog.Format(msgs.locale, "detailDeleteLocalCopy", nil)
 }
 
-// DetailDeleteLocalCopyConfirmation says "再次点击「确定删除本机副本」确认"
+// DetailDeleteLocalCopyConfirmation says "再次点击「{confirm}」以移除文件"
 // in the language the app shows.
-func DetailDeleteLocalCopyConfirmation() string {
-	return Catalog.Say("detailDeleteLocalCopyConfirmation", nil)
+func DetailDeleteLocalCopyConfirmation(confirm string) string {
+	return Catalog.Say("detailDeleteLocalCopyConfirmation", map[string]any{"confirm": confirm})
 }
 
-// DetailDeleteLocalCopyConfirmation says "再次点击「确定删除本机副本」确认"
+// DetailDeleteLocalCopyConfirmation says "再次点击「{confirm}」以移除文件"
 // in the language of msgs.
-func (msgs Messages) DetailDeleteLocalCopyConfirmation() string {
-	return Catalog.Format(msgs.locale, "detailDeleteLocalCopyConfirmation", nil)
+func (msgs Messages) DetailDeleteLocalCopyConfirmation(confirm string) string {
+	return Catalog.Format(msgs.locale, "detailDeleteLocalCopyConfirmation", map[string]any{"confirm": confirm})
 }
 
 // DetailDescriptionAccessible says "简介"
@@ -4643,13 +4643,13 @@ func (msgs Messages) DetailSaveImage() string {
 	return Catalog.Format(msgs.locale, "detailSaveImage", nil)
 }
 
-// DetailSaveLocally says "存到本机"
+// DetailSaveLocally says "下载到本机"
 // in the language the app shows.
 func DetailSaveLocally() string {
 	return Catalog.Say("detailSaveLocally", nil)
 }
 
-// DetailSaveLocally says "存到本机"
+// DetailSaveLocally says "下载到本机"
 // in the language of msgs.
 func (msgs Messages) DetailSaveLocally() string {
 	return Catalog.Format(msgs.locale, "detailSaveLocally", nil)
@@ -4667,25 +4667,25 @@ func (msgs Messages) DetailSavingChapterBookmark() string {
 	return Catalog.Format(msgs.locale, "detailSavingChapterBookmark", nil)
 }
 
-// DetailSavingLocally says "正在存到本机"
+// DetailSavingLocally says "正在下载到本机"
 // in the language the app shows.
 func DetailSavingLocally() string {
 	return Catalog.Say("detailSavingLocally", nil)
 }
 
-// DetailSavingLocally says "正在存到本机"
+// DetailSavingLocally says "正在下载到本机"
 // in the language of msgs.
 func (msgs Messages) DetailSavingLocally() string {
 	return Catalog.Format(msgs.locale, "detailSavingLocally", nil)
 }
 
-// DetailSavingLocallyBusy says "正在存到本机…"
+// DetailSavingLocallyBusy says "正在下载到本机…"
 // in the language the app shows.
 func DetailSavingLocallyBusy() string {
 	return Catalog.Say("detailSavingLocallyBusy", nil)
 }
 
-// DetailSavingLocallyBusy says "正在存到本机…"
+// DetailSavingLocallyBusy says "正在下载到本机…"
 // in the language of msgs.
 func (msgs Messages) DetailSavingLocallyBusy() string {
 	return Catalog.Format(msgs.locale, "detailSavingLocallyBusy", nil)
@@ -4823,18 +4823,6 @@ func (msgs Messages) DetailStatusPublishingFinished() string {
 	return Catalog.Format(msgs.locale, "detailStatusPublishingFinished", nil)
 }
 
-// DetailStoredLocally says "已存本机"
-// in the language the app shows.
-func DetailStoredLocally() string {
-	return Catalog.Say("detailStoredLocally", nil)
-}
-
-// DetailStoredLocally says "已存本机"
-// in the language of msgs.
-func (msgs Messages) DetailStoredLocally() string {
-	return Catalog.Format(msgs.locale, "detailStoredLocally", nil)
-}
-
 // DetailTagSearch says "搜索标签 {tag}"
 // in the language the app shows.
 func DetailTagSearch(tag string) string {
@@ -4893,6 +4881,630 @@ func DownloadsCancelDownload() string {
 // in the language of msgs.
 func (msgs Messages) DownloadsCancelDownload() string {
 	return Catalog.Format(msgs.locale, "downloadsCancelDownload", nil)
+}
+
+// DownloadsAvailableOffline says "离线可读"
+// in the language the app shows.
+func DownloadsAvailableOffline() string {
+	return Catalog.Say("downloadsAvailableOffline", nil)
+}
+
+// DownloadsAvailableOffline says "离线可读"
+// in the language of msgs.
+func (msgs Messages) DownloadsAvailableOffline() string {
+	return Catalog.Format(msgs.locale, "downloadsAvailableOffline", nil)
+}
+
+// DownloadsBatchWorks says "{title} 等 {count, plural, other {# 部作品}}"
+// in the language the app shows.
+func DownloadsBatchWorks(title string, count int) string {
+	return Catalog.Say("downloadsBatchWorks", map[string]any{"title": title, "count": count})
+}
+
+// DownloadsBatchWorks says "{title} 等 {count, plural, other {# 部作品}}"
+// in the language of msgs.
+func (msgs Messages) DownloadsBatchWorks(title string, count int) string {
+	return Catalog.Format(msgs.locale, "downloadsBatchWorks", map[string]any{"title": title, "count": count})
+}
+
+// DownloadsDeviceBlocked says "本机空间不足，{count, plural, other {# 话待继续}}"
+// in the language the app shows.
+func DownloadsDeviceBlocked(count int) string {
+	return Catalog.Say("downloadsDeviceBlocked", map[string]any{"count": count})
+}
+
+// DownloadsDeviceBlocked says "本机空间不足，{count, plural, other {# 话待继续}}"
+// in the language of msgs.
+func (msgs Messages) DownloadsDeviceBlocked(count int) string {
+	return Catalog.Format(msgs.locale, "downloadsDeviceBlocked", map[string]any{"count": count})
+}
+
+// DownloadsDeviceCancel says "取消本机任务"
+// in the language the app shows.
+func DownloadsDeviceCancel() string {
+	return Catalog.Say("downloadsDeviceCancel", nil)
+}
+
+// DownloadsDeviceCancel says "取消本机任务"
+// in the language of msgs.
+func (msgs Messages) DownloadsDeviceCancel() string {
+	return Catalog.Format(msgs.locale, "downloadsDeviceCancel", nil)
+}
+
+// DownloadsDeviceCount says "{count, plural, other {# 话离线可读}}"
+// in the language the app shows.
+func DownloadsDeviceCount(count int) string {
+	return Catalog.Say("downloadsDeviceCount", map[string]any{"count": count})
+}
+
+// DownloadsDeviceCount says "{count, plural, other {# 话离线可读}}"
+// in the language of msgs.
+func (msgs Messages) DownloadsDeviceCount(count int) string {
+	return Catalog.Format(msgs.locale, "downloadsDeviceCount", map[string]any{"count": count})
+}
+
+// DownloadsDeviceEmpty says "本机暂无可离线阅读的章节"
+// in the language the app shows.
+func DownloadsDeviceEmpty() string {
+	return Catalog.Say("downloadsDeviceEmpty", nil)
+}
+
+// DownloadsDeviceEmpty says "本机暂无可离线阅读的章节"
+// in the language of msgs.
+func (msgs Messages) DownloadsDeviceEmpty() string {
+	return Catalog.Format(msgs.locale, "downloadsDeviceEmpty", nil)
+}
+
+// DownloadsDeviceFailed says "{count, plural, other {# 话未能下载到本机}}"
+// in the language the app shows.
+func DownloadsDeviceFailed(count int) string {
+	return Catalog.Say("downloadsDeviceFailed", map[string]any{"count": count})
+}
+
+// DownloadsDeviceFailed says "{count, plural, other {# 话未能下载到本机}}"
+// in the language of msgs.
+func (msgs Messages) DownloadsDeviceFailed(count int) string {
+	return Catalog.Format(msgs.locale, "downloadsDeviceFailed", map[string]any{"count": count})
+}
+
+// DownloadsDeviceQueue says "下载到本机"
+// in the language the app shows.
+func DownloadsDeviceQueue() string {
+	return Catalog.Say("downloadsDeviceQueue", nil)
+}
+
+// DownloadsDeviceQueue says "下载到本机"
+// in the language of msgs.
+func (msgs Messages) DownloadsDeviceQueue() string {
+	return Catalog.Format(msgs.locale, "downloadsDeviceQueue", nil)
+}
+
+// DownloadsDeviceResume says "继续下载到本机"
+// in the language the app shows.
+func DownloadsDeviceResume() string {
+	return Catalog.Say("downloadsDeviceResume", nil)
+}
+
+// DownloadsDeviceResume says "继续下载到本机"
+// in the language of msgs.
+func (msgs Messages) DownloadsDeviceResume() string {
+	return Catalog.Format(msgs.locale, "downloadsDeviceResume", nil)
+}
+
+// DownloadsHistoryClear says "清空完成记录"
+// in the language the app shows.
+func DownloadsHistoryClear() string {
+	return Catalog.Say("downloadsHistoryClear", nil)
+}
+
+// DownloadsHistoryClear says "清空完成记录"
+// in the language of msgs.
+func (msgs Messages) DownloadsHistoryClear() string {
+	return Catalog.Format(msgs.locale, "downloadsHistoryClear", nil)
+}
+
+// DownloadsHistoryClearHint says "只清空这台设备的完成记录，保留下载文件"
+// in the language the app shows.
+func DownloadsHistoryClearHint() string {
+	return Catalog.Say("downloadsHistoryClearHint", nil)
+}
+
+// DownloadsHistoryClearHint says "只清空这台设备的完成记录，保留下载文件"
+// in the language of msgs.
+func (msgs Messages) DownloadsHistoryClearHint() string {
+	return Catalog.Format(msgs.locale, "downloadsHistoryClearHint", nil)
+}
+
+// DownloadsHistoryProblem says "无法更新完成记录"
+// in the language the app shows.
+func DownloadsHistoryProblem() string {
+	return Catalog.Say("downloadsHistoryProblem", nil)
+}
+
+// DownloadsHistoryProblem says "无法更新完成记录"
+// in the language of msgs.
+func (msgs Messages) DownloadsHistoryProblem() string {
+	return Catalog.Format(msgs.locale, "downloadsHistoryProblem", nil)
+}
+
+// DownloadsKeep says "保留下载"
+// in the language the app shows.
+func DownloadsKeep() string {
+	return Catalog.Say("downloadsKeep", nil)
+}
+
+// DownloadsKeep says "保留下载"
+// in the language of msgs.
+func (msgs Messages) DownloadsKeep() string {
+	return Catalog.Format(msgs.locale, "downloadsKeep", nil)
+}
+
+// DownloadsNeedsServer says "需连接服务器"
+// in the language the app shows.
+func DownloadsNeedsServer() string {
+	return Catalog.Say("downloadsNeedsServer", nil)
+}
+
+// DownloadsNeedsServer says "需连接服务器"
+// in the language of msgs.
+func (msgs Messages) DownloadsNeedsServer() string {
+	return Catalog.Format(msgs.locale, "downloadsNeedsServer", nil)
+}
+
+// DownloadsNoDeviceChanges says "服务器上的下载不受影响"
+// in the language the app shows.
+func DownloadsNoDeviceChanges() string {
+	return Catalog.Say("downloadsNoDeviceChanges", nil)
+}
+
+// DownloadsNoDeviceChanges says "服务器上的下载不受影响"
+// in the language of msgs.
+func (msgs Messages) DownloadsNoDeviceChanges() string {
+	return Catalog.Format(msgs.locale, "downloadsNoDeviceChanges", nil)
+}
+
+// DownloadsNoHistory says "最近 7 天没有完成记录"
+// in the language the app shows.
+func DownloadsNoHistory() string {
+	return Catalog.Say("downloadsNoHistory", nil)
+}
+
+// DownloadsNoHistory says "最近 7 天没有完成记录"
+// in the language of msgs.
+func (msgs Messages) DownloadsNoHistory() string {
+	return Catalog.Format(msgs.locale, "downloadsNoHistory", nil)
+}
+
+// DownloadsPartial says "服务器版本较旧，只能列出已知作品的下载"
+// in the language the app shows.
+func DownloadsPartial() string {
+	return Catalog.Say("downloadsPartial", nil)
+}
+
+// DownloadsPartial says "服务器版本较旧，只能列出已知作品的下载"
+// in the language of msgs.
+func (msgs Messages) DownloadsPartial() string {
+	return Catalog.Format(msgs.locale, "downloadsPartial", nil)
+}
+
+// DownloadsRecent says "最近完成"
+// in the language the app shows.
+func DownloadsRecent() string {
+	return Catalog.Say("downloadsRecent", nil)
+}
+
+// DownloadsRecent says "最近完成"
+// in the language of msgs.
+func (msgs Messages) DownloadsRecent() string {
+	return Catalog.Format(msgs.locale, "downloadsRecent", nil)
+}
+
+// DownloadsRecentCaption says "本机发起 · 最近 7 天"
+// in the language the app shows.
+func DownloadsRecentCaption() string {
+	return Catalog.Say("downloadsRecentCaption", nil)
+}
+
+// DownloadsRecentCaption says "本机发起 · 最近 7 天"
+// in the language of msgs.
+func (msgs Messages) DownloadsRecentCaption() string {
+	return Catalog.Format(msgs.locale, "downloadsRecentCaption", nil)
+}
+
+// DownloadsRecentRemoved says "{count, plural, other {# 话已移除}}"
+// in the language the app shows.
+func DownloadsRecentRemoved(count int) string {
+	return Catalog.Say("downloadsRecentRemoved", map[string]any{"count": count})
+}
+
+// DownloadsRecentRemoved says "{count, plural, other {# 话已移除}}"
+// in the language of msgs.
+func (msgs Messages) DownloadsRecentRemoved(count int) string {
+	return Catalog.Format(msgs.locale, "downloadsRecentRemoved", map[string]any{"count": count})
+}
+
+// DownloadsRemoved says "已移除"
+// in the language the app shows.
+func DownloadsRemoved() string {
+	return Catalog.Say("downloadsRemoved", nil)
+}
+
+// DownloadsRemoved says "已移除"
+// in the language of msgs.
+func (msgs Messages) DownloadsRemoved() string {
+	return Catalog.Format(msgs.locale, "downloadsRemoved", nil)
+}
+
+// DownloadsServerDelete says "从服务器删除"
+// in the language the app shows.
+func DownloadsServerDelete() string {
+	return Catalog.Say("downloadsServerDelete", nil)
+}
+
+// DownloadsServerDelete says "从服务器删除"
+// in the language of msgs.
+func (msgs Messages) DownloadsServerDelete() string {
+	return Catalog.Format(msgs.locale, "downloadsServerDelete", nil)
+}
+
+// DownloadsServerImpact says "其他设备也将无法使用这份下载"
+// in the language the app shows.
+func DownloadsServerImpact() string {
+	return Catalog.Say("downloadsServerImpact", nil)
+}
+
+// DownloadsServerImpact says "其他设备也将无法使用这份下载"
+// in the language of msgs.
+func (msgs Messages) DownloadsServerImpact() string {
+	return Catalog.Format(msgs.locale, "downloadsServerImpact", nil)
+}
+
+// DownloadsShelfProblem says "无法刷新已下载的章节。{detail}"
+// in the language the app shows.
+func DownloadsShelfProblem(detail string) string {
+	return Catalog.Say("downloadsShelfProblem", map[string]any{"detail": detail})
+}
+
+// DownloadsShelfProblem says "无法刷新已下载的章节。{detail}"
+// in the language of msgs.
+func (msgs Messages) DownloadsShelfProblem(detail string) string {
+	return Catalog.Format(msgs.locale, "downloadsShelfProblem", map[string]any{"detail": detail})
+}
+
+// DownloadsUnverified says "暂时无法确认"
+// in the language the app shows.
+func DownloadsUnverified() string {
+	return Catalog.Say("downloadsUnverified", nil)
+}
+
+// DownloadsUnverified says "暂时无法确认"
+// in the language of msgs.
+func (msgs Messages) DownloadsUnverified() string {
+	return Catalog.Format(msgs.locale, "downloadsUnverified", nil)
+}
+
+// SettingsOfflineEmbedded says "内置服务的下载可离线阅读。这里管理此前单独下载到本机的文件。"
+// in the language the app shows.
+func SettingsOfflineEmbedded() string {
+	return Catalog.Say("settingsOfflineEmbedded", nil)
+}
+
+// SettingsOfflineEmbedded says "内置服务的下载可离线阅读。这里管理此前单独下载到本机的文件。"
+// in the language of msgs.
+func (msgs Messages) SettingsOfflineEmbedded() string {
+	return Catalog.Format(msgs.locale, "settingsOfflineEmbedded", nil)
+}
+
+// DownloadsUnavailableFiles says "{count, plural, other {# 话的文件缺失或大小不符，请检查下载目录。}}"
+// in the language the app shows.
+func DownloadsUnavailableFiles(count int) string {
+	return Catalog.Say("downloadsUnavailableFiles", map[string]any{"count": count})
+}
+
+// DownloadsUnavailableFiles says "{count, plural, other {# 话的文件缺失或大小不符，请检查下载目录。}}"
+// in the language of msgs.
+func (msgs Messages) DownloadsUnavailableFiles(count int) string {
+	return Catalog.Format(msgs.locale, "downloadsUnavailableFiles", map[string]any{"count": count})
+}
+
+// DownloadsVersions says "{count, plural, other {# 个版本}}"
+// in the language the app shows.
+func DownloadsVersions(count int) string {
+	return Catalog.Say("downloadsVersions", map[string]any{"count": count})
+}
+
+// DownloadsVersions says "{count, plural, other {# 个版本}}"
+// in the language of msgs.
+func (msgs Messages) DownloadsVersions(count int) string {
+	return Catalog.Format(msgs.locale, "downloadsVersions", map[string]any{"count": count})
+}
+
+// DownloadsConfirmedCount says "{count, plural, other {已下载 # 话}}"
+// in the language the app shows.
+func DownloadsConfirmedCount(count int) string {
+	return Catalog.Say("downloadsConfirmedCount", map[string]any{"count": count})
+}
+
+// DownloadsConfirmedCount says "{count, plural, other {已下载 # 话}}"
+// in the language of msgs.
+func (msgs Messages) DownloadsConfirmedCount(count int) string {
+	return Catalog.Format(msgs.locale, "downloadsConfirmedCount", map[string]any{"count": count})
+}
+
+// DownloadsConfirmedDevice says "{count, plural, other {# 话已下载到本机}}"
+// in the language the app shows.
+func DownloadsConfirmedDevice(count int) string {
+	return Catalog.Say("downloadsConfirmedDevice", map[string]any{"count": count})
+}
+
+// DownloadsConfirmedDevice says "{count, plural, other {# 话已下载到本机}}"
+// in the language of msgs.
+func (msgs Messages) DownloadsConfirmedDevice(count int) string {
+	return Catalog.Format(msgs.locale, "downloadsConfirmedDevice", map[string]any{"count": count})
+}
+
+// DownloadsKept says "已保留下载"
+// in the language the app shows.
+func DownloadsKept() string {
+	return Catalog.Say("downloadsKept", nil)
+}
+
+// DownloadsKept says "已保留下载"
+// in the language of msgs.
+func (msgs Messages) DownloadsKept() string {
+	return Catalog.Format(msgs.locale, "downloadsKept", nil)
+}
+
+// DownloadsPausedRemaining says "{count, plural, other {已暂停，剩余 # 话}}"
+// in the language the app shows.
+func DownloadsPausedRemaining(count int) string {
+	return Catalog.Say("downloadsPausedRemaining", map[string]any{"count": count})
+}
+
+// DownloadsPausedRemaining says "{count, plural, other {已暂停，剩余 # 话}}"
+// in the language of msgs.
+func (msgs Messages) DownloadsPausedRemaining(count int) string {
+	return Catalog.Format(msgs.locale, "downloadsPausedRemaining", map[string]any{"count": count})
+}
+
+// DownloadsChanged says "这份下载已发生变化，请重新确认。"
+// in the language the app shows.
+func DownloadsChanged() string {
+	return Catalog.Say("downloadsChanged", nil)
+}
+
+// DownloadsChanged says "这份下载已发生变化，请重新确认。"
+// in the language of msgs.
+func (msgs Messages) DownloadsChanged() string {
+	return Catalog.Format(msgs.locale, "downloadsChanged", nil)
+}
+
+// DownloadsDeleteRequiresUpdate says "请先更新 Shiki，再删除服务器上的下载。"
+// in the language the app shows.
+func DownloadsDeleteRequiresUpdate() string {
+	return Catalog.Say("downloadsDeleteRequiresUpdate", nil)
+}
+
+// DownloadsDeleteRequiresUpdate says "请先更新 Shiki，再删除服务器上的下载。"
+// in the language of msgs.
+func (msgs Messages) DownloadsDeleteRequiresUpdate() string {
+	return Catalog.Format(msgs.locale, "downloadsDeleteRequiresUpdate", nil)
+}
+
+// DownloadsNotQueued says "没有新增下载任务。请检查队列和章节状态。"
+// in the language the app shows.
+func DownloadsNotQueued() string {
+	return Catalog.Say("downloadsNotQueued", nil)
+}
+
+// DownloadsNotQueued says "没有新增下载任务。请检查队列和章节状态。"
+// in the language of msgs.
+func (msgs Messages) DownloadsNotQueued() string {
+	return Catalog.Format(msgs.locale, "downloadsNotQueued", nil)
+}
+
+// DownloadsHistoryCount says "{count, plural, other {# 条记录}}"
+// in the language the app shows.
+func DownloadsHistoryCount(count int) string {
+	return Catalog.Say("downloadsHistoryCount", map[string]any{"count": count})
+}
+
+// DownloadsHistoryCount says "{count, plural, other {# 条记录}}"
+// in the language of msgs.
+func (msgs Messages) DownloadsHistoryCount(count int) string {
+	return Catalog.Format(msgs.locale, "downloadsHistoryCount", map[string]any{"count": count})
+}
+
+// DownloadsTitleCount says "{count, plural, other {# 部作品}}"
+// in the language the app shows.
+func DownloadsTitleCount(count int) string {
+	return Catalog.Say("downloadsTitleCount", map[string]any{"count": count})
+}
+
+// DownloadsTitleCount says "{count, plural, other {# 部作品}}"
+// in the language of msgs.
+func (msgs Messages) DownloadsTitleCount(count int) string {
+	return Catalog.Format(msgs.locale, "downloadsTitleCount", map[string]any{"count": count})
+}
+
+// DownloadsHistoryUnavailable says "无法读取最近完成的记录"
+// in the language the app shows.
+func DownloadsHistoryUnavailable() string {
+	return Catalog.Say("downloadsHistoryUnavailable", nil)
+}
+
+// DownloadsHistoryUnavailable says "无法读取最近完成的记录"
+// in the language of msgs.
+func (msgs Messages) DownloadsHistoryUnavailable() string {
+	return Catalog.Format(msgs.locale, "downloadsHistoryUnavailable", nil)
+}
+
+// OfflineLocationUnavailable says "下载目录不可用。请连接原来的磁盘后重试。"
+// in the language the app shows.
+func OfflineLocationUnavailable() string {
+	return Catalog.Say("offlineLocationUnavailable", nil)
+}
+
+// OfflineLocationUnavailable says "下载目录不可用。请连接原来的磁盘后重试。"
+// in the language of msgs.
+func (msgs Messages) OfflineLocationUnavailable() string {
+	return Catalog.Format(msgs.locale, "offlineLocationUnavailable", nil)
+}
+
+// ShelfDownloadsUnverified says "部分作品的下载状态尚未确认。请检查服务器的下载目录。"
+// in the language the app shows.
+func ShelfDownloadsUnverified() string {
+	return Catalog.Say("shelfDownloadsUnverified", nil)
+}
+
+// ShelfDownloadsUnverified says "部分作品的下载状态尚未确认。请检查服务器的下载目录。"
+// in the language of msgs.
+func (msgs Messages) ShelfDownloadsUnverified() string {
+	return Catalog.Format(msgs.locale, "shelfDownloadsUnverified", nil)
+}
+
+// DownloadsConfirmDeleteEmbedded says "确定移除内置下载"
+// in the language the app shows.
+func DownloadsConfirmDeleteEmbedded() string {
+	return Catalog.Say("downloadsConfirmDeleteEmbedded", nil)
+}
+
+// DownloadsConfirmDeleteEmbedded says "确定移除内置下载"
+// in the language of msgs.
+func (msgs Messages) DownloadsConfirmDeleteEmbedded() string {
+	return Catalog.Format(msgs.locale, "downloadsConfirmDeleteEmbedded", nil)
+}
+
+// DownloadsConfirmDeleteLegacy says "确定移除旧版文件"
+// in the language the app shows.
+func DownloadsConfirmDeleteLegacy() string {
+	return Catalog.Say("downloadsConfirmDeleteLegacy", nil)
+}
+
+// DownloadsConfirmDeleteLegacy says "确定移除旧版文件"
+// in the language of msgs.
+func (msgs Messages) DownloadsConfirmDeleteLegacy() string {
+	return Catalog.Format(msgs.locale, "downloadsConfirmDeleteLegacy", nil)
+}
+
+// DownloadsDeleteEmbedded says "移除内置下载"
+// in the language the app shows.
+func DownloadsDeleteEmbedded() string {
+	return Catalog.Say("downloadsDeleteEmbedded", nil)
+}
+
+// DownloadsDeleteEmbedded says "移除内置下载"
+// in the language of msgs.
+func (msgs Messages) DownloadsDeleteEmbedded() string {
+	return Catalog.Format(msgs.locale, "downloadsDeleteEmbedded", nil)
+}
+
+// DownloadsDeleteLegacy says "移除旧版文件"
+// in the language the app shows.
+func DownloadsDeleteLegacy() string {
+	return Catalog.Say("downloadsDeleteLegacy", nil)
+}
+
+// DownloadsDeleteLegacy says "移除旧版文件"
+// in the language of msgs.
+func (msgs Messages) DownloadsDeleteLegacy() string {
+	return Catalog.Format(msgs.locale, "downloadsDeleteLegacy", nil)
+}
+
+// DownloadsKeepEmbedded says "保留内置下载"
+// in the language the app shows.
+func DownloadsKeepEmbedded() string {
+	return Catalog.Say("downloadsKeepEmbedded", nil)
+}
+
+// DownloadsKeepEmbedded says "保留内置下载"
+// in the language of msgs.
+func (msgs Messages) DownloadsKeepEmbedded() string {
+	return Catalog.Format(msgs.locale, "downloadsKeepEmbedded", nil)
+}
+
+// DownloadsKeepLegacy says "保留旧版文件"
+// in the language the app shows.
+func DownloadsKeepLegacy() string {
+	return Catalog.Say("downloadsKeepLegacy", nil)
+}
+
+// DownloadsKeepLegacy says "保留旧版文件"
+// in the language of msgs.
+func (msgs Messages) DownloadsKeepLegacy() string {
+	return Catalog.Format(msgs.locale, "downloadsKeepLegacy", nil)
+}
+
+// DownloadsConfirmDeleteDeviceFiles says "{count, plural, other {确定移除 # 份本机下载}}"
+// in the language the app shows.
+func DownloadsConfirmDeleteDeviceFiles(count int) string {
+	return Catalog.Say("downloadsConfirmDeleteDeviceFiles", map[string]any{"count": count})
+}
+
+// DownloadsConfirmDeleteDeviceFiles says "{count, plural, other {确定移除 # 份本机下载}}"
+// in the language of msgs.
+func (msgs Messages) DownloadsConfirmDeleteDeviceFiles(count int) string {
+	return Catalog.Format(msgs.locale, "downloadsConfirmDeleteDeviceFiles", map[string]any{"count": count})
+}
+
+// DownloadsConfirmDeleteLegacyFiles says "{count, plural, other {确定移除 # 份旧版文件}}"
+// in the language the app shows.
+func DownloadsConfirmDeleteLegacyFiles(count int) string {
+	return Catalog.Say("downloadsConfirmDeleteLegacyFiles", map[string]any{"count": count})
+}
+
+// DownloadsConfirmDeleteLegacyFiles says "{count, plural, other {确定移除 # 份旧版文件}}"
+// in the language of msgs.
+func (msgs Messages) DownloadsConfirmDeleteLegacyFiles(count int) string {
+	return Catalog.Format(msgs.locale, "downloadsConfirmDeleteLegacyFiles", map[string]any{"count": count})
+}
+
+// DownloadsDeleteDeviceFiles says "{count, plural, other {移除 # 份本机下载}}"
+// in the language the app shows.
+func DownloadsDeleteDeviceFiles(count int) string {
+	return Catalog.Say("downloadsDeleteDeviceFiles", map[string]any{"count": count})
+}
+
+// DownloadsDeleteDeviceFiles says "{count, plural, other {移除 # 份本机下载}}"
+// in the language of msgs.
+func (msgs Messages) DownloadsDeleteDeviceFiles(count int) string {
+	return Catalog.Format(msgs.locale, "downloadsDeleteDeviceFiles", map[string]any{"count": count})
+}
+
+// DownloadsDeleteLegacyFiles says "{count, plural, other {移除 # 份旧版文件}}"
+// in the language the app shows.
+func DownloadsDeleteLegacyFiles(count int) string {
+	return Catalog.Say("downloadsDeleteLegacyFiles", map[string]any{"count": count})
+}
+
+// DownloadsDeleteLegacyFiles says "{count, plural, other {移除 # 份旧版文件}}"
+// in the language of msgs.
+func (msgs Messages) DownloadsDeleteLegacyFiles(count int) string {
+	return Catalog.Format(msgs.locale, "downloadsDeleteLegacyFiles", map[string]any{"count": count})
+}
+
+// DownloadsFinishedForBook says "本作在队列中已完成的 {count, plural, other {# 话}}"
+// in the language the app shows.
+func DownloadsFinishedForBook(count int) string {
+	return Catalog.Say("downloadsFinishedForBook", map[string]any{"count": count})
+}
+
+// DownloadsFinishedForBook says "本作在队列中已完成的 {count, plural, other {# 话}}"
+// in the language of msgs.
+func (msgs Messages) DownloadsFinishedForBook(count int) string {
+	return Catalog.Format(msgs.locale, "downloadsFinishedForBook", map[string]any{"count": count})
+}
+
+// DownloadsGroupServerImpact says "其他设备也将无法使用这些下载"
+// in the language the app shows.
+func DownloadsGroupServerImpact() string {
+	return Catalog.Say("downloadsGroupServerImpact", nil)
+}
+
+// DownloadsGroupServerImpact says "其他设备也将无法使用这些下载"
+// in the language of msgs.
+func (msgs Messages) DownloadsGroupServerImpact() string {
+	return Catalog.Format(msgs.locale, "downloadsGroupServerImpact", nil)
 }
 
 // DownloadsChapterCount says "{count, plural, other {# 话}}"
@@ -4979,13 +5591,13 @@ func (msgs Messages) DownloadsCommandEnqueueProgress() string {
 	return Catalog.Format(msgs.locale, "downloadsCommandEnqueueProgress", nil)
 }
 
-// DownloadsCommandEnqueueSuccess says "加入下载队列完成"
+// DownloadsCommandEnqueueSuccess says "已加入下载队列"
 // in the language the app shows.
 func DownloadsCommandEnqueueSuccess() string {
 	return Catalog.Say("downloadsCommandEnqueueSuccess", nil)
 }
 
-// DownloadsCommandEnqueueSuccess says "加入下载队列完成"
+// DownloadsCommandEnqueueSuccess says "已加入下载队列"
 // in the language of msgs.
 func (msgs Messages) DownloadsCommandEnqueueSuccess() string {
 	return Catalog.Format(msgs.locale, "downloadsCommandEnqueueSuccess", nil)
@@ -5003,37 +5615,37 @@ func (msgs Messages) DownloadsCommandFailed(action string, detail string) string
 	return Catalog.Format(msgs.locale, "downloadsCommandFailed", map[string]any{"action": action, "detail": detail})
 }
 
-// DownloadsCommandForget says "清除下载记录"
+// DownloadsCommandForget says "清除缺失项"
 // in the language the app shows.
 func DownloadsCommandForget() string {
 	return Catalog.Say("downloadsCommandForget", nil)
 }
 
-// DownloadsCommandForget says "清除下载记录"
+// DownloadsCommandForget says "清除缺失项"
 // in the language of msgs.
 func (msgs Messages) DownloadsCommandForget() string {
 	return Catalog.Format(msgs.locale, "downloadsCommandForget", nil)
 }
 
-// DownloadsCommandForgetProgress says "正在清除下载记录…"
+// DownloadsCommandForgetProgress says "正在清除缺失项…"
 // in the language the app shows.
 func DownloadsCommandForgetProgress() string {
 	return Catalog.Say("downloadsCommandForgetProgress", nil)
 }
 
-// DownloadsCommandForgetProgress says "正在清除下载记录…"
+// DownloadsCommandForgetProgress says "正在清除缺失项…"
 // in the language of msgs.
 func (msgs Messages) DownloadsCommandForgetProgress() string {
 	return Catalog.Format(msgs.locale, "downloadsCommandForgetProgress", nil)
 }
 
-// DownloadsCommandForgetSuccess says "已清除找不到文件的下载记录"
+// DownloadsCommandForgetSuccess says "已从服务器清除缺失项"
 // in the language the app shows.
 func DownloadsCommandForgetSuccess() string {
 	return Catalog.Say("downloadsCommandForgetSuccess", nil)
 }
 
-// DownloadsCommandForgetSuccess says "已清除找不到文件的下载记录"
+// DownloadsCommandForgetSuccess says "已从服务器清除缺失项"
 // in the language of msgs.
 func (msgs Messages) DownloadsCommandForgetSuccess() string {
 	return Catalog.Format(msgs.locale, "downloadsCommandForgetSuccess", nil)
@@ -5063,13 +5675,13 @@ func (msgs Messages) DownloadsCommandRemoveProgress() string {
 	return Catalog.Format(msgs.locale, "downloadsCommandRemoveProgress", nil)
 }
 
-// DownloadsCommandRemoveSuccess says "移出下载队列完成"
+// DownloadsCommandRemoveSuccess says "已移出下载队列"
 // in the language the app shows.
 func DownloadsCommandRemoveSuccess() string {
 	return Catalog.Say("downloadsCommandRemoveSuccess", nil)
 }
 
-// DownloadsCommandRemoveSuccess says "移出下载队列完成"
+// DownloadsCommandRemoveSuccess says "已移出下载队列"
 // in the language of msgs.
 func (msgs Messages) DownloadsCommandRemoveSuccess() string {
 	return Catalog.Format(msgs.locale, "downloadsCommandRemoveSuccess", nil)
@@ -5099,13 +5711,13 @@ func (msgs Messages) DownloadsCommandRetryProgress() string {
 	return Catalog.Format(msgs.locale, "downloadsCommandRetryProgress", nil)
 }
 
-// DownloadsCommandRetrySuccess says "重试下载完成"
+// DownloadsCommandRetrySuccess says "已重新排队"
 // in the language the app shows.
 func DownloadsCommandRetrySuccess() string {
 	return Catalog.Say("downloadsCommandRetrySuccess", nil)
 }
 
-// DownloadsCommandRetrySuccess says "重试下载完成"
+// DownloadsCommandRetrySuccess says "已重新排队"
 // in the language of msgs.
 func (msgs Messages) DownloadsCommandRetrySuccess() string {
 	return Catalog.Format(msgs.locale, "downloadsCommandRetrySuccess", nil)
@@ -5135,13 +5747,13 @@ func (msgs Messages) DownloadsCommandStartProgress() string {
 	return Catalog.Format(msgs.locale, "downloadsCommandStartProgress", nil)
 }
 
-// DownloadsCommandStartSuccess says "继续下载完成"
+// DownloadsCommandStartSuccess says "已继续下载"
 // in the language the app shows.
 func DownloadsCommandStartSuccess() string {
 	return Catalog.Say("downloadsCommandStartSuccess", nil)
 }
 
-// DownloadsCommandStartSuccess says "继续下载完成"
+// DownloadsCommandStartSuccess says "已继续下载"
 // in the language of msgs.
 func (msgs Messages) DownloadsCommandStartSuccess() string {
 	return Catalog.Format(msgs.locale, "downloadsCommandStartSuccess", nil)
@@ -5171,13 +5783,13 @@ func (msgs Messages) DownloadsCommandStopProgress() string {
 	return Catalog.Format(msgs.locale, "downloadsCommandStopProgress", nil)
 }
 
-// DownloadsCommandStopSuccess says "暂停下载完成"
+// DownloadsCommandStopSuccess says "已暂停下载"
 // in the language the app shows.
 func DownloadsCommandStopSuccess() string {
 	return Catalog.Say("downloadsCommandStopSuccess", nil)
 }
 
-// DownloadsCommandStopSuccess says "暂停下载完成"
+// DownloadsCommandStopSuccess says "已暂停下载"
 // in the language of msgs.
 func (msgs Messages) DownloadsCommandStopSuccess() string {
 	return Catalog.Format(msgs.locale, "downloadsCommandStopSuccess", nil)
@@ -5207,13 +5819,13 @@ func (msgs Messages) DownloadsCommandTopProgress() string {
 	return Catalog.Format(msgs.locale, "downloadsCommandTopProgress", nil)
 }
 
-// DownloadsCommandTopSuccess says "置顶下载完成"
+// DownloadsCommandTopSuccess says "已移到队首"
 // in the language the app shows.
 func DownloadsCommandTopSuccess() string {
 	return Catalog.Say("downloadsCommandTopSuccess", nil)
 }
 
-// DownloadsCommandTopSuccess says "置顶下载完成"
+// DownloadsCommandTopSuccess says "已移到队首"
 // in the language of msgs.
 func (msgs Messages) DownloadsCommandTopSuccess() string {
 	return Catalog.Format(msgs.locale, "downloadsCommandTopSuccess", nil)
@@ -5231,25 +5843,25 @@ func (msgs Messages) DownloadsCommandUnread() string {
 	return Catalog.Format(msgs.locale, "downloadsCommandUnread", nil)
 }
 
-// DownloadsCommandUnreadProgress says "正在下载未读章节…"
+// DownloadsCommandUnreadProgress says "正在将未读章节加入队列…"
 // in the language the app shows.
 func DownloadsCommandUnreadProgress() string {
 	return Catalog.Say("downloadsCommandUnreadProgress", nil)
 }
 
-// DownloadsCommandUnreadProgress says "正在下载未读章节…"
+// DownloadsCommandUnreadProgress says "正在将未读章节加入队列…"
 // in the language of msgs.
 func (msgs Messages) DownloadsCommandUnreadProgress() string {
 	return Catalog.Format(msgs.locale, "downloadsCommandUnreadProgress", nil)
 }
 
-// DownloadsCommandUnreadSuccess says "下载未读章节完成"
+// DownloadsCommandUnreadSuccess says "未读章节已加入队列"
 // in the language the app shows.
 func DownloadsCommandUnreadSuccess() string {
 	return Catalog.Say("downloadsCommandUnreadSuccess", nil)
 }
 
-// DownloadsCommandUnreadSuccess says "下载未读章节完成"
+// DownloadsCommandUnreadSuccess says "未读章节已加入队列"
 // in the language of msgs.
 func (msgs Messages) DownloadsCommandUnreadSuccess() string {
 	return Catalog.Format(msgs.locale, "downloadsCommandUnreadSuccess", nil)
@@ -5315,25 +5927,25 @@ func (msgs Messages) DownloadsDeleteChapters(count int) string {
 	return Catalog.Format(msgs.locale, "downloadsDeleteChapters", map[string]any{"count": count})
 }
 
-// DownloadsDeleteFinished says "删除已下载的章节"
+// DownloadsDeleteFinished says "删除队列中已完成的下载"
 // in the language the app shows.
 func DownloadsDeleteFinished() string {
 	return Catalog.Say("downloadsDeleteFinished", nil)
 }
 
-// DownloadsDeleteFinished says "删除已下载的章节"
+// DownloadsDeleteFinished says "删除队列中已完成的下载"
 // in the language of msgs.
 func (msgs Messages) DownloadsDeleteFinished() string {
 	return Catalog.Format(msgs.locale, "downloadsDeleteFinished", nil)
 }
 
-// DownloadsEmptyTitle says "下载队列为空"
+// DownloadsEmptyTitle says "还没有下载"
 // in the language the app shows.
 func DownloadsEmptyTitle() string {
 	return Catalog.Say("downloadsEmptyTitle", nil)
 }
 
-// DownloadsEmptyTitle says "下载队列为空"
+// DownloadsEmptyTitle says "还没有下载"
 // in the language of msgs.
 func (msgs Messages) DownloadsEmptyTitle() string {
 	return Catalog.Format(msgs.locale, "downloadsEmptyTitle", nil)
@@ -5411,13 +6023,13 @@ func (msgs Messages) DownloadsGroupFailed() string {
 	return Catalog.Format(msgs.locale, "downloadsGroupFailed", nil)
 }
 
-// DownloadsGroupFinished says "最近完成"
+// DownloadsGroupFinished says "队列中已完成"
 // in the language the app shows.
 func DownloadsGroupFinished() string {
 	return Catalog.Say("downloadsGroupFinished", nil)
 }
 
-// DownloadsGroupFinished says "最近完成"
+// DownloadsGroupFinished says "队列中已完成"
 // in the language of msgs.
 func (msgs Messages) DownloadsGroupFinished() string {
 	return Catalog.Format(msgs.locale, "downloadsGroupFinished", nil)
@@ -5447,13 +6059,13 @@ func (msgs Messages) DownloadsItemAccessible(title string, chapter string, state
 	return Catalog.Format(msgs.locale, "downloadsItemAccessible", map[string]any{"title": title, "chapter": chapter, "state": state})
 }
 
-// DownloadsMissingConfirm says "清除记录"
+// DownloadsMissingConfirm says "清除缺失项"
 // in the language the app shows.
 func DownloadsMissingConfirm() string {
 	return Catalog.Say("downloadsMissingConfirm", nil)
 }
 
-// DownloadsMissingConfirm says "清除记录"
+// DownloadsMissingConfirm says "清除缺失项"
 // in the language of msgs.
 func (msgs Messages) DownloadsMissingConfirm() string {
 	return Catalog.Format(msgs.locale, "downloadsMissingConfirm", nil)
@@ -5471,13 +6083,13 @@ func (msgs Messages) DownloadsMissingConfirmHint() string {
 	return Catalog.Format(msgs.locale, "downloadsMissingConfirmHint", nil)
 }
 
-// DownloadsMissingConfirmTitle says "清除找不到文件的下载记录？"
+// DownloadsMissingConfirmTitle says "从服务器清除找不到文件的下载项？"
 // in the language the app shows.
 func DownloadsMissingConfirmTitle() string {
 	return Catalog.Say("downloadsMissingConfirmTitle", nil)
 }
 
-// DownloadsMissingConfirmTitle says "清除找不到文件的下载记录？"
+// DownloadsMissingConfirmTitle says "从服务器清除找不到文件的下载项？"
 // in the language of msgs.
 func (msgs Messages) DownloadsMissingConfirmTitle() string {
 	return Catalog.Format(msgs.locale, "downloadsMissingConfirmTitle", nil)
@@ -5507,13 +6119,13 @@ func (msgs Messages) DownloadsMissingHint() string {
 	return Catalog.Format(msgs.locale, "downloadsMissingHint", nil)
 }
 
-// DownloadsMissingHintUser says "存放下载的磁盘可能未挂载，下载记录仍在，请联系管理员检查下载目录"
+// DownloadsMissingHintUser says "下载盘可能未挂载，服务器仍保留这些下载项。请联系管理员检查下载目录。"
 // in the language the app shows.
 func DownloadsMissingHintUser() string {
 	return Catalog.Say("downloadsMissingHintUser", nil)
 }
 
-// DownloadsMissingHintUser says "存放下载的磁盘可能未挂载，下载记录仍在，请联系管理员检查下载目录"
+// DownloadsMissingHintUser says "下载盘可能未挂载，服务器仍保留这些下载项。请联系管理员检查下载目录。"
 // in the language of msgs.
 func (msgs Messages) DownloadsMissingHintUser() string {
 	return Catalog.Format(msgs.locale, "downloadsMissingHintUser", nil)
@@ -14519,13 +15131,13 @@ func (msgs Messages) NoticeSeriesList(first string, second string, third string)
 	return Catalog.Format(msgs.locale, "noticeSeriesList", map[string]any{"first": first, "second": second, "third": third})
 }
 
-// OfflineAlreadySaved says "所选章节均已存到本机"
+// OfflineAlreadySaved says "所选章节已全部下载到本机"
 // in the language the app shows.
 func OfflineAlreadySaved() string {
 	return Catalog.Say("offlineAlreadySaved", nil)
 }
 
-// OfflineAlreadySaved says "所选章节均已存到本机"
+// OfflineAlreadySaved says "所选章节已全部下载到本机"
 // in the language of msgs.
 func (msgs Messages) OfflineAlreadySaved() string {
 	return Catalog.Format(msgs.locale, "offlineAlreadySaved", nil)
@@ -14591,13 +15203,13 @@ func (msgs Messages) OfflineChapterUnread(name string) string {
 	return Catalog.Format(msgs.locale, "offlineChapterUnread", map[string]any{"name": name})
 }
 
-// OfflineChaptersStored says "{saved, plural, other {已存 # 话}} · {total, plural, other {共 # 话}}"
+// OfflineChaptersStored says "{saved, plural, other {已下载 # 话}} · {total, plural, other {共 # 话}}"
 // in the language the app shows.
 func OfflineChaptersStored(saved int, total int) string {
 	return Catalog.Say("offlineChaptersStored", map[string]any{"saved": saved, "total": total})
 }
 
-// OfflineChaptersStored says "{saved, plural, other {已存 # 话}} · {total, plural, other {共 # 话}}"
+// OfflineChaptersStored says "{saved, plural, other {已下载 # 话}} · {total, plural, other {共 # 话}}"
 // in the language of msgs.
 func (msgs Messages) OfflineChaptersStored(saved int, total int) string {
 	return Catalog.Format(msgs.locale, "offlineChaptersStored", map[string]any{"saved": saved, "total": total})
@@ -14615,13 +15227,13 @@ func (msgs Messages) OfflineConnecting() string {
 	return Catalog.Format(msgs.locale, "offlineConnecting", nil)
 }
 
-// OfflineCopyReadFailed says "无法读取本机副本：{detail}"
+// OfflineCopyReadFailed says "无法读取本机下载的文件。{detail}"
 // in the language the app shows.
 func OfflineCopyReadFailed(detail string) string {
 	return Catalog.Say("offlineCopyReadFailed", map[string]any{"detail": detail})
 }
 
-// OfflineCopyReadFailed says "无法读取本机副本：{detail}"
+// OfflineCopyReadFailed says "无法读取本机下载的文件。{detail}"
 // in the language of msgs.
 func (msgs Messages) OfflineCopyReadFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "offlineCopyReadFailed", map[string]any{"detail": detail})
@@ -14639,37 +15251,37 @@ func (msgs Messages) OfflineCoverLabel(title string) string {
 	return Catalog.Format(msgs.locale, "offlineCoverLabel", map[string]any{"title": title})
 }
 
-// OfflineDeleteFailed says "本机副本未完全删除：{detail}"
+// OfflineDeleteFailed says "部分本机下载未移除。{detail}"
 // in the language the app shows.
 func OfflineDeleteFailed(detail string) string {
 	return Catalog.Say("offlineDeleteFailed", map[string]any{"detail": detail})
 }
 
-// OfflineDeleteFailed says "本机副本未完全删除：{detail}"
+// OfflineDeleteFailed says "部分本机下载未移除。{detail}"
 // in the language of msgs.
 func (msgs Messages) OfflineDeleteFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "offlineDeleteFailed", map[string]any{"detail": detail})
 }
 
-// OfflineLocalChapters says "本机章节"
+// OfflineLocalChapters says "已下载章节"
 // in the language the app shows.
 func OfflineLocalChapters() string {
 	return Catalog.Say("offlineLocalChapters", nil)
 }
 
-// OfflineLocalChapters says "本机章节"
+// OfflineLocalChapters says "已下载章节"
 // in the language of msgs.
 func (msgs Messages) OfflineLocalChapters() string {
 	return Catalog.Format(msgs.locale, "offlineLocalChapters", nil)
 }
 
-// OfflineLocalCopy says "漫画 · 本机副本"
+// OfflineLocalCopy says "漫画 · 离线阅读"
 // in the language the app shows.
 func OfflineLocalCopy() string {
 	return Catalog.Say("offlineLocalCopy", nil)
 }
 
-// OfflineLocalCopy says "漫画 · 本机副本"
+// OfflineLocalCopy says "漫画 · 离线阅读"
 // in the language of msgs.
 func (msgs Messages) OfflineLocalCopy() string {
 	return Catalog.Format(msgs.locale, "offlineLocalCopy", nil)
@@ -14687,37 +15299,37 @@ func (msgs Messages) OfflineManifestUpdateFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "offlineManifestUpdateFailed", map[string]any{"detail": detail})
 }
 
-// OfflineNoCopyReader says "此话未存到本机，连接服务端后才能阅读"
+// OfflineNoCopyReader says "此话未下载到本机，连接服务器后才能阅读"
 // in the language the app shows.
 func OfflineNoCopyReader() string {
 	return Catalog.Say("offlineNoCopyReader", nil)
 }
 
-// OfflineNoCopyReader says "此话未存到本机，连接服务端后才能阅读"
+// OfflineNoCopyReader says "此话未下载到本机，连接服务器后才能阅读"
 // in the language of msgs.
 func (msgs Messages) OfflineNoCopyReader() string {
 	return Catalog.Format(msgs.locale, "offlineNoCopyReader", nil)
 }
 
-// OfflineMoving says "离线副本正在移到新位置，移完后再存"
+// OfflineMoving says "正在移动本机下载，请等移动结束后再下载"
 // in the language the app shows.
 func OfflineMoving() string {
 	return Catalog.Say("offlineMoving", nil)
 }
 
-// OfflineMoving says "离线副本正在移到新位置，移完后再存"
+// OfflineMoving says "正在移动本机下载，请等移动结束后再下载"
 // in the language of msgs.
 func (msgs Messages) OfflineMoving() string {
 	return Catalog.Format(msgs.locale, "offlineMoving", nil)
 }
 
-// OfflineNoStorage says "没有离线保存位置，无法保存"
+// OfflineNoStorage says "请先在「设置 › 存储」中选择本机下载位置"
 // in the language the app shows.
 func OfflineNoStorage() string {
 	return Catalog.Say("offlineNoStorage", nil)
 }
 
-// OfflineNoStorage says "没有离线保存位置，无法保存"
+// OfflineNoStorage says "请先在「设置 › 存储」中选择本机下载位置"
 // in the language of msgs.
 func (msgs Messages) OfflineNoStorage() string {
 	return Catalog.Format(msgs.locale, "offlineNoStorage", nil)
@@ -14783,49 +15395,49 @@ func (msgs Messages) OfflineReconnect() string {
 	return Catalog.Format(msgs.locale, "offlineReconnect", nil)
 }
 
-// OfflineSaveFailed says "《{title}》{chapter} 未能存到本机：{detail}"
+// OfflineSaveFailed says "《{title}》{chapter} 未能下载到本机。{detail}"
 // in the language the app shows.
 func OfflineSaveFailed(title string, chapter string, detail string) string {
 	return Catalog.Say("offlineSaveFailed", map[string]any{"title": title, "chapter": chapter, "detail": detail})
 }
 
-// OfflineSaveFailed says "《{title}》{chapter} 未能存到本机：{detail}"
+// OfflineSaveFailed says "《{title}》{chapter} 未能下载到本机。{detail}"
 // in the language of msgs.
 func (msgs Messages) OfflineSaveFailed(title string, chapter string, detail string) string {
 	return Catalog.Format(msgs.locale, "offlineSaveFailed", map[string]any{"title": title, "chapter": chapter, "detail": detail})
 }
 
-// OfflineSavePaused says "与服务端的连接已断开，剩余 {count, plural, other {# 话}}等恢复连接后继续存到本机"
+// OfflineSavePaused says "连接已断开，恢复后将继续把剩余 {count, plural, other {# 话}}下载到本机"
 // in the language the app shows.
 func OfflineSavePaused(count int) string {
 	return Catalog.Say("offlineSavePaused", map[string]any{"count": count})
 }
 
-// OfflineSavePaused says "与服务端的连接已断开，剩余 {count, plural, other {# 话}}等恢复连接后继续存到本机"
+// OfflineSavePaused says "连接已断开，恢复后将继续把剩余 {count, plural, other {# 话}}下载到本机"
 // in the language of msgs.
 func (msgs Messages) OfflineSavePaused(count int) string {
 	return Catalog.Format(msgs.locale, "offlineSavePaused", map[string]any{"count": count})
 }
 
-// OfflineSavedChapterCount says "{count, plural, other {本机 # 话}}"
+// OfflineSavedChapterCount says "{count, plural, other {本机已下载 # 话}}"
 // in the language the app shows.
 func OfflineSavedChapterCount(count int) string {
 	return Catalog.Say("offlineSavedChapterCount", map[string]any{"count": count})
 }
 
-// OfflineSavedChapterCount says "{count, plural, other {本机 # 话}}"
+// OfflineSavedChapterCount says "{count, plural, other {本机已下载 # 话}}"
 // in the language of msgs.
 func (msgs Messages) OfflineSavedChapterCount(count int) string {
 	return Catalog.Format(msgs.locale, "offlineSavedChapterCount", map[string]any{"count": count})
 }
 
-// OfflineShelfSummary says "无法连接 {host}，以下是存在本机的 {works, plural, other {# 部}} {chapters, plural, other {# 话}}…"
+// OfflineShelfSummary says "无法连接 {host}。本机已下载 {works, plural, other {# 部}} {chapters, plural, other {# 话}}…"
 // in the language the app shows.
 func OfflineShelfSummary(host string, works int, chapters int) string {
 	return Catalog.Say("offlineShelfSummary", map[string]any{"host": host, "works": works, "chapters": chapters})
 }
 
-// OfflineShelfSummary says "无法连接 {host}，以下是存在本机的 {works, plural, other {# 部}} {chapters, plural, other {# 话}}…"
+// OfflineShelfSummary says "无法连接 {host}。本机已下载 {works, plural, other {# 部}} {chapters, plural, other {# 话}}…"
 // in the language of msgs.
 func (msgs Messages) OfflineShelfSummary(host string, works int, chapters int) string {
 	return Catalog.Format(msgs.locale, "offlineShelfSummary", map[string]any{"host": host, "works": works, "chapters": chapters})
@@ -14879,13 +15491,13 @@ func (msgs Messages) OfflineSizeUnderMB() string {
 	return Catalog.Format(msgs.locale, "offlineSizeUnderMB", nil)
 }
 
-// OfflineStorageFull says "本机离线空间已满，读完的副本也已删除；请在「设置 › …"
+// OfflineStorageFull says "本机离线空间已满。请在「设置 › 存储」中调大上限，或移除部分本机下载后继续。"
 // in the language the app shows.
 func OfflineStorageFull() string {
 	return Catalog.Say("offlineStorageFull", nil)
 }
 
-// OfflineStorageFull says "本机离线空间已满，读完的副本也已删除；请在「设置 › …"
+// OfflineStorageFull says "本机离线空间已满。请在「设置 › 存储」中调大上限，或移除部分本机下载后继续。"
 // in the language of msgs.
 func (msgs Messages) OfflineStorageFull() string {
 	return Catalog.Format(msgs.locale, "offlineStorageFull", nil)
@@ -14903,13 +15515,13 @@ func (msgs Messages) OfflineStoreChapterNotListed() string {
 	return Catalog.Format(msgs.locale, "offlineStoreChapterNotListed", nil)
 }
 
-// OfflineStoreChapterNotSaved says "此话未存到本机"
+// OfflineStoreChapterNotSaved says "此话未下载到本机"
 // in the language the app shows.
 func OfflineStoreChapterNotSaved() string {
 	return Catalog.Say("offlineStoreChapterNotSaved", nil)
 }
 
-// OfflineStoreChapterNotSaved says "此话未存到本机"
+// OfflineStoreChapterNotSaved says "此话未下载到本机"
 // in the language of msgs.
 func (msgs Messages) OfflineStoreChapterNotSaved() string {
 	return Catalog.Format(msgs.locale, "offlineStoreChapterNotSaved", nil)
@@ -15023,25 +15635,25 @@ func (msgs Messages) OfflineStoreMoveTargetOccupied() string {
 	return Catalog.Format(msgs.locale, "offlineStoreMoveTargetOccupied", nil)
 }
 
-// OfflineStoreNoLocation says "没有离线保存位置"
+// OfflineStoreNoLocation says "没有可用的本机下载位置"
 // in the language the app shows.
 func OfflineStoreNoLocation() string {
 	return Catalog.Say("offlineStoreNoLocation", nil)
 }
 
-// OfflineStoreNoLocation says "没有离线保存位置"
+// OfflineStoreNoLocation says "没有可用的本机下载位置"
 // in the language of msgs.
 func (msgs Messages) OfflineStoreNoLocation() string {
 	return Catalog.Format(msgs.locale, "offlineStoreNoLocation", nil)
 }
 
-// OfflineStoreOpenFailed says "无法打开离线副本：{detail}"
+// OfflineStoreOpenFailed says "无法打开本机下载。{detail}"
 // in the language the app shows.
 func OfflineStoreOpenFailed(detail string) string {
 	return Catalog.Say("offlineStoreOpenFailed", map[string]any{"detail": detail})
 }
 
-// OfflineStoreOpenFailed says "无法打开离线副本：{detail}"
+// OfflineStoreOpenFailed says "无法打开本机下载。{detail}"
 // in the language of msgs.
 func (msgs Messages) OfflineStoreOpenFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "offlineStoreOpenFailed", map[string]any{"detail": detail})
@@ -15071,13 +15683,13 @@ func (msgs Messages) OfflineDamagedQueue() string {
 	return Catalog.Format(msgs.locale, "offlineDamagedQueue", nil)
 }
 
-// OfflineWorkLabel says "{title}，{count, plural, other {本机 # 话}}"
+// OfflineWorkLabel says "{title}，{count, plural, other {本机已下载 # 话}}"
 // in the language the app shows.
 func OfflineWorkLabel(title string, count int) string {
 	return Catalog.Say("offlineWorkLabel", map[string]any{"title": title, "count": count})
 }
 
-// OfflineWorkLabel says "{title}，{count, plural, other {本机 # 话}}"
+// OfflineWorkLabel says "{title}，{count, plural, other {本机已下载 # 话}}"
 // in the language of msgs.
 func (msgs Messages) OfflineWorkLabel(title string, count int) string {
 	return Catalog.Format(msgs.locale, "offlineWorkLabel", map[string]any{"title": title, "count": count})
@@ -18227,13 +18839,13 @@ func (msgs Messages) ReaderStatusAtPage(page int) string {
 	return Catalog.Format(msgs.locale, "readerStatusAtPage", map[string]any{"page": page})
 }
 
-// ReaderStatusLocalMissing says "未存到本机"
+// ReaderStatusLocalMissing says "未下载到本机"
 // in the language the app shows.
 func ReaderStatusLocalMissing() string {
 	return Catalog.Say("readerStatusLocalMissing", nil)
 }
 
-// ReaderStatusLocalMissing says "未存到本机"
+// ReaderStatusLocalMissing says "未下载到本机"
 // in the language of msgs.
 func (msgs Messages) ReaderStatusLocalMissing() string {
 	return Catalog.Format(msgs.locale, "readerStatusLocalMissing", nil)
@@ -23315,37 +23927,37 @@ func (msgs Messages) SettingsOfflineDaysError() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineDaysError", nil)
 }
 
-// SettingsOfflineDeleteAfterDays says "读完几天后删"
+// SettingsOfflineDeleteAfterDays says "读完后保留"
 // in the language the app shows.
 func SettingsOfflineDeleteAfterDays() string {
 	return Catalog.Say("settingsOfflineDeleteAfterDays", nil)
 }
 
-// SettingsOfflineDeleteAfterDays says "读完几天后删"
+// SettingsOfflineDeleteAfterDays says "读完后保留"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineDeleteAfterDays() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineDeleteAfterDays", nil)
 }
 
-// SettingsOfflineDeleteAfterRead says "读完后自动删除"
+// SettingsOfflineDeleteAfterRead says "读完后自动移除本机下载"
 // in the language the app shows.
 func SettingsOfflineDeleteAfterRead() string {
 	return Catalog.Say("settingsOfflineDeleteAfterRead", nil)
 }
 
-// SettingsOfflineDeleteAfterRead says "读完后自动删除"
+// SettingsOfflineDeleteAfterRead says "读完后自动移除本机下载"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineDeleteAfterRead() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineDeleteAfterRead", nil)
 }
 
-// SettingsOfflineExplanation says "章节菜单 › 存到本机"
+// SettingsOfflineExplanation says "章节菜单 › 下载到本机"
 // in the language the app shows.
 func SettingsOfflineExplanation() string {
 	return Catalog.Say("settingsOfflineExplanation", nil)
 }
 
-// SettingsOfflineExplanation says "章节菜单 › 存到本机"
+// SettingsOfflineExplanation says "章节菜单 › 下载到本机"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineExplanation() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineExplanation", nil)
@@ -23399,25 +24011,25 @@ func (msgs Messages) SettingsOfflineLocation() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineLocation", nil)
 }
 
-// SettingsOfflineMoveFailed says "离线副本移动失败：{detail}"
+// SettingsOfflineMoveFailed says "无法移动本机下载。{detail}"
 // in the language the app shows.
 func SettingsOfflineMoveFailed(detail string) string {
 	return Catalog.Say("settingsOfflineMoveFailed", map[string]any{"detail": detail})
 }
 
-// SettingsOfflineMoveFailed says "离线副本移动失败：{detail}"
+// SettingsOfflineMoveFailed says "无法移动本机下载。{detail}"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineMoveFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsOfflineMoveFailed", map[string]any{"detail": detail})
 }
 
-// SettingsOfflineMoveOpenedFailed says "离线副本已移到新位置，但无法打开：{detail}。可在「设置 › 存储」中改回原位置"
+// SettingsOfflineMoveOpenedFailed says "本机下载已移到新位置，但无法打开。{detail}。可在「设置 › 存储」中改回原位置"
 // in the language the app shows.
 func SettingsOfflineMoveOpenedFailed(detail string) string {
 	return Catalog.Say("settingsOfflineMoveOpenedFailed", map[string]any{"detail": detail})
 }
 
-// SettingsOfflineMoveOpenedFailed says "离线副本已移到新位置，但无法打开：{detail}。可在「设置 › 存储」中改回原位置"
+// SettingsOfflineMoveOpenedFailed says "本机下载已移到新位置，但无法打开。{detail}。可在「设置 › 存储」中改回原位置"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineMoveOpenedFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsOfflineMoveOpenedFailed", map[string]any{"detail": detail})
@@ -23471,13 +24083,13 @@ func (msgs Messages) SettingsOfflineDamagedQueue(file string) string {
 	return Catalog.Format(msgs.locale, "settingsOfflineDamagedQueue", map[string]any{"file": file})
 }
 
-// SettingsOfflineNoDirectory says "找不到可存放离线副本的位置，离线阅读不可用"
+// SettingsOfflineNoDirectory says "找不到本机下载位置，无法离线阅读"
 // in the language the app shows.
 func SettingsOfflineNoDirectory() string {
 	return Catalog.Say("settingsOfflineNoDirectory", nil)
 }
 
-// SettingsOfflineNoDirectory says "找不到可存放离线副本的位置，离线阅读不可用"
+// SettingsOfflineNoDirectory says "找不到本机下载位置，无法离线阅读"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineNoDirectory() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineNoDirectory", nil)
@@ -23495,13 +24107,13 @@ func (msgs Messages) SettingsOfflineOpenUnavailable() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineOpenUnavailable", nil)
 }
 
-// SettingsOfflinePickTitle says "选离线副本的保存位置"
+// SettingsOfflinePickTitle says "选择本机下载位置"
 // in the language the app shows.
 func SettingsOfflinePickTitle() string {
 	return Catalog.Say("settingsOfflinePickTitle", nil)
 }
 
-// SettingsOfflinePickTitle says "选离线副本的保存位置"
+// SettingsOfflinePickTitle says "选择本机下载位置"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflinePickTitle() string {
 	return Catalog.Format(msgs.locale, "settingsOfflinePickTitle", nil)
@@ -23519,61 +24131,61 @@ func (msgs Messages) SettingsOfflineReading() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineReading", nil)
 }
 
-// SettingsOfflineSaveInProgress says "有章节正在存到本机，完成后再更改位置"
+// SettingsOfflineSaveInProgress says "正在下载到本机，请等下载结束后再更改位置"
 // in the language the app shows.
 func SettingsOfflineSaveInProgress() string {
 	return Catalog.Say("settingsOfflineSaveInProgress", nil)
 }
 
-// SettingsOfflineSaveInProgress says "有章节正在存到本机，完成后再更改位置"
+// SettingsOfflineSaveInProgress says "正在下载到本机，请等下载结束后再更改位置"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineSaveInProgress() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineSaveInProgress", nil)
 }
 
-// SettingsOfflineStored says "本机已存 {count, plural, other {# 话}} · {size}"
+// SettingsOfflineStored says "本机已下载 {count, plural, other {# 话}} · {size}"
 // in the language the app shows.
 func SettingsOfflineStored(count int, size string) string {
 	return Catalog.Say("settingsOfflineStored", map[string]any{"count": count, "size": size})
 }
 
-// SettingsOfflineStored says "本机已存 {count, plural, other {# 话}} · {size}"
+// SettingsOfflineStored says "本机已下载 {count, plural, other {# 话}} · {size}"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineStored(count int, size string) string {
 	return Catalog.Format(msgs.locale, "settingsOfflineStored", map[string]any{"count": count, "size": size})
 }
 
-// SettingsOfflineOrphan says "{backend} 留下的本机副本"
+// SettingsOfflineOrphan says "{backend} 留下的本机下载"
 // in the language the app shows.
 func SettingsOfflineOrphan(backend string) string {
 	return Catalog.Say("settingsOfflineOrphan", map[string]any{"backend": backend})
 }
 
-// SettingsOfflineOrphan says "{backend} 留下的本机副本"
+// SettingsOfflineOrphan says "{backend} 留下的本机下载"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineOrphan(backend string) string {
 	return Catalog.Format(msgs.locale, "settingsOfflineOrphan", map[string]any{"backend": backend})
 }
 
-// SettingsOfflineOrphanAccount says "{backend} 账号 {user} 留下的本机副本"
+// SettingsOfflineOrphanAccount says "{backend} 账号 {user} 留下的本机下载"
 // in the language the app shows.
 func SettingsOfflineOrphanAccount(backend string, user string) string {
 	return Catalog.Say("settingsOfflineOrphanAccount", map[string]any{"backend": backend, "user": user})
 }
 
-// SettingsOfflineOrphanAccount says "{backend} 账号 {user} 留下的本机副本"
+// SettingsOfflineOrphanAccount says "{backend} 账号 {user} 留下的本机下载"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineOrphanAccount(backend string, user string) string {
 	return Catalog.Format(msgs.locale, "settingsOfflineOrphanAccount", map[string]any{"backend": backend, "user": user})
 }
 
-// SettingsOfflineOrphanHint says "服务端已更换，这些副本无法再打开"
+// SettingsOfflineOrphanHint says "服务器已更换，这些下载无法再打开"
 // in the language the app shows.
 func SettingsOfflineOrphanHint() string {
 	return Catalog.Say("settingsOfflineOrphanHint", nil)
 }
 
-// SettingsOfflineOrphanHint says "服务端已更换，这些副本无法再打开"
+// SettingsOfflineOrphanHint says "服务器已更换，这些下载无法再打开"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineOrphanHint() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineOrphanHint", nil)
@@ -23591,13 +24203,13 @@ func (msgs Messages) SettingsOfflineOrphanPending(count int) string {
 	return Catalog.Format(msgs.locale, "settingsOfflineOrphanPending", map[string]any{"count": count})
 }
 
-// SettingsOfflineOrphanPrompt says "删除这些本机副本？"
+// SettingsOfflineOrphanPrompt says "要移除这些本机下载吗？"
 // in the language the app shows.
 func SettingsOfflineOrphanPrompt() string {
 	return Catalog.Say("settingsOfflineOrphanPrompt", nil)
 }
 
-// SettingsOfflineOrphanPrompt says "删除这些本机副本？"
+// SettingsOfflineOrphanPrompt says "要移除这些本机下载吗？"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineOrphanPrompt() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineOrphanPrompt", nil)
@@ -23615,13 +24227,13 @@ func (msgs Messages) SettingsOfflineOrphanPromptHint() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineOrphanPromptHint", nil)
 }
 
-// SettingsOfflineOrphanDeleteFailed says "无法删除本机副本：{detail}"
+// SettingsOfflineOrphanDeleteFailed says "无法移除本机下载。{detail}"
 // in the language the app shows.
 func SettingsOfflineOrphanDeleteFailed(detail string) string {
 	return Catalog.Say("settingsOfflineOrphanDeleteFailed", map[string]any{"detail": detail})
 }
 
-// SettingsOfflineOrphanDeleteFailed says "无法删除本机副本：{detail}"
+// SettingsOfflineOrphanDeleteFailed says "无法移除本机下载。{detail}"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineOrphanDeleteFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsOfflineOrphanDeleteFailed", map[string]any{"detail": detail})
@@ -26399,13 +27011,13 @@ func (msgs Messages) SettingsStorageUnknown() string {
 	return Catalog.Format(msgs.locale, "settingsStorageUnknown", nil)
 }
 
-// SettingsStorageAllOffline says "所有账号的离线副本"
+// SettingsStorageAllOffline says "所有账号的本机下载"
 // in the language the app shows.
 func SettingsStorageAllOffline() string {
 	return Catalog.Say("settingsStorageAllOffline", nil)
 }
 
-// SettingsStorageAllOffline says "所有账号的离线副本"
+// SettingsStorageAllOffline says "所有账号的本机下载"
 // in the language of msgs.
 func (msgs Messages) SettingsStorageAllOffline() string {
 	return Catalog.Format(msgs.locale, "settingsStorageAllOffline", nil)
@@ -29723,13 +30335,13 @@ func (msgs Messages) ServerLost() string {
 	return Catalog.Format(msgs.locale, "serverLost", nil)
 }
 
-// ServerLostReadOffline says "改看本机副本"
+// ServerLostReadOffline says "离线阅读"
 // in the language the app shows.
 func ServerLostReadOffline() string {
 	return Catalog.Say("serverLostReadOffline", nil)
 }
 
-// ServerLostReadOffline says "改看本机副本"
+// ServerLostReadOffline says "离线阅读"
 // in the language of msgs.
 func (msgs Messages) ServerLostReadOffline() string {
 	return Catalog.Format(msgs.locale, "serverLostReadOffline", nil)
@@ -33479,13 +34091,13 @@ func (msgs Messages) LabOpticsMenuItemUpdated() string {
 	return Catalog.Format(msgs.locale, "labOpticsMenuItemUpdated", nil)
 }
 
-// LabOpticsMenuItemOffline says "仅显示离线副本"
+// LabOpticsMenuItemOffline says "仅显示离线可读"
 // in the language the app shows.
 func LabOpticsMenuItemOffline() string {
 	return Catalog.Say("labOpticsMenuItemOffline", nil)
 }
 
-// LabOpticsMenuItemOffline says "仅显示离线副本"
+// LabOpticsMenuItemOffline says "仅显示离线可读"
 // in the language of msgs.
 func (msgs Messages) LabOpticsMenuItemOffline() string {
 	return Catalog.Format(msgs.locale, "labOpticsMenuItemOffline", nil)
@@ -36299,13 +36911,13 @@ func (msgs Messages) LabScreensInertHint() string {
 	return Catalog.Format(msgs.locale, "labScreensInertHint", nil)
 }
 
-// LabScreenReaderInertHint says "离线预览，不可操作；隐藏页书签，标出未存到本机的话"
+// LabScreenReaderInertHint says "离线预览，不可操作。隐藏页书签，标出未下载到本机的章节"
 // in the language the app shows.
 func LabScreenReaderInertHint() string {
 	return Catalog.Say("labScreenReaderInertHint", nil)
 }
 
-// LabScreenReaderInertHint says "离线预览，不可操作；隐藏页书签，标出未存到本机的话"
+// LabScreenReaderInertHint says "离线预览，不可操作。隐藏页书签，标出未下载到本机的章节"
 // in the language of msgs.
 func (msgs Messages) LabScreenReaderInertHint() string {
 	return Catalog.Format(msgs.locale, "labScreenReaderInertHint", nil)
@@ -41591,13 +42203,25 @@ func (msgs Messages) ShelfEditDrop() string {
 	return Catalog.Format(msgs.locale, "shelfEditDrop", nil)
 }
 
-// ShelfPreviewTotal says "共 {count, number} 部"
+// ShelfConfirmedCount says "已确认 {count, number} 部"
+// in the language the app shows.
+func ShelfConfirmedCount(count int) string {
+	return Catalog.Say("shelfConfirmedCount", map[string]any{"count": count})
+}
+
+// ShelfConfirmedCount says "已确认 {count, number} 部"
+// in the language of msgs.
+func (msgs Messages) ShelfConfirmedCount(count int) string {
+	return Catalog.Format(msgs.locale, "shelfConfirmedCount", map[string]any{"count": count})
+}
+
+// ShelfPreviewTotal says "{count, number} 部符合条件"
 // in the language the app shows.
 func ShelfPreviewTotal(count int) string {
 	return Catalog.Say("shelfPreviewTotal", map[string]any{"count": count})
 }
 
-// ShelfPreviewTotal says "共 {count, number} 部"
+// ShelfPreviewTotal says "{count, number} 部符合条件"
 // in the language of msgs.
 func (msgs Messages) ShelfPreviewTotal(count int) string {
 	return Catalog.Format(msgs.locale, "shelfPreviewTotal", map[string]any{"count": count})
@@ -41615,13 +42239,13 @@ func (msgs Messages) ShelfPreviewWorks(count int) string {
 	return Catalog.Format(msgs.locale, "shelfPreviewWorks", map[string]any{"count": count})
 }
 
-// ShelfPreviewNone says "没有符合的作品"
+// ShelfPreviewNone says "暂无确定符合的作品"
 // in the language the app shows.
 func ShelfPreviewNone() string {
 	return Catalog.Say("shelfPreviewNone", nil)
 }
 
-// ShelfPreviewNone says "没有符合的作品"
+// ShelfPreviewNone says "暂无确定符合的作品"
 // in the language of msgs.
 func (msgs Messages) ShelfPreviewNone() string {
 	return Catalog.Format(msgs.locale, "shelfPreviewNone", nil)
@@ -41649,6 +42273,66 @@ func ShelfPreviewUnknown(count int) string {
 // in the language of msgs.
 func (msgs Messages) ShelfPreviewUnknown(count int) string {
 	return Catalog.Format(msgs.locale, "shelfPreviewUnknown", map[string]any{"count": count})
+}
+
+// ShelfPreviewUnknownWhy says "以下作品资料不足，暂未计入。"
+// in the language the app shows.
+func ShelfPreviewUnknownWhy() string {
+	return Catalog.Say("shelfPreviewUnknownWhy", nil)
+}
+
+// ShelfPreviewUnknownWhy says "以下作品资料不足，暂未计入。"
+// in the language of msgs.
+func (msgs Messages) ShelfPreviewUnknownWhy() string {
+	return Catalog.Format(msgs.locale, "shelfPreviewUnknownWhy", nil)
+}
+
+// ShelfPreviewUnknownFields says "以下作品的「{fields}」信息不全，暂未计入。"
+// in the language the app shows.
+func ShelfPreviewUnknownFields(fields string) string {
+	return Catalog.Say("shelfPreviewUnknownFields", map[string]any{"fields": fields})
+}
+
+// ShelfPreviewUnknownFields says "以下作品的「{fields}」信息不全，暂未计入。"
+// in the language of msgs.
+func (msgs Messages) ShelfPreviewUnknownFields(fields string) string {
+	return Catalog.Format(msgs.locale, "shelfPreviewUnknownFields", map[string]any{"fields": fields})
+}
+
+// ShelfDeviceUnsupported says "服务器无法核实下载状态。请更新 Shiki 或移除下载条件。"
+// in the language the app shows.
+func ShelfDeviceUnsupported() string {
+	return Catalog.Say("shelfDeviceUnsupported", nil)
+}
+
+// ShelfDeviceUnsupported says "服务器无法核实下载状态。请更新 Shiki 或移除下载条件。"
+// in the language of msgs.
+func (msgs Messages) ShelfDeviceUnsupported() string {
+	return Catalog.Format(msgs.locale, "shelfDeviceUnsupported", nil)
+}
+
+// ShelfDeviceLimit says "本机下载超过 {limit, number} 话，无法全部计入。请移除下载条件。"
+// in the language the app shows.
+func ShelfDeviceLimit(limit int) string {
+	return Catalog.Say("shelfDeviceLimit", map[string]any{"limit": limit})
+}
+
+// ShelfDeviceLimit says "本机下载超过 {limit, number} 话，无法全部计入。请移除下载条件。"
+// in the language of msgs.
+func (msgs Messages) ShelfDeviceLimit(limit int) string {
+	return Catalog.Format(msgs.locale, "shelfDeviceLimit", map[string]any{"limit": limit})
+}
+
+// ShelfDeviceFailed says "未能核对本机下载，请重试。"
+// in the language the app shows.
+func ShelfDeviceFailed() string {
+	return Catalog.Say("shelfDeviceFailed", nil)
+}
+
+// ShelfDeviceFailed says "未能核对本机下载，请重试。"
+// in the language of msgs.
+func (msgs Messages) ShelfDeviceFailed() string {
+	return Catalog.Format(msgs.locale, "shelfDeviceFailed", nil)
 }
 
 // ShelfPreviewMore says "+{count, number}"

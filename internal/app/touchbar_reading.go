@@ -121,7 +121,7 @@ func (a *app) chapterTouchTrack(b *browseBar, d *detail, v *chapterView, lines [
 			ids = strconv.AppendInt(append(ids, ':'), int64(rep), 10)
 		}
 		ids = append(ids, '/')
-		states[i] = touchbar.ChapterState{Read: st.read, Started: st.inProgress(), Downloaded: st.downloaded, Bookmarked: st.bookmarked}
+		states[i] = touchbar.ChapterState{Read: st.read, Started: st.inProgress(), Downloaded: st.saved(), Bookmarked: st.bookmarked}
 		label := st.rep.ch().name
 		switch {
 		case st.read:
@@ -129,7 +129,7 @@ func (a *app) chapterTouchTrack(b *browseBar, d *detail, v *chapterView, lines [
 		case st.inProgress():
 			label = "◐ " + label
 		}
-		if st.downloaded {
+		if st.saved() {
 			label += " ↓"
 		}
 		if st.bookmarked {
@@ -170,13 +170,9 @@ func (a *app) chapterTouchTrack(b *browseBar, d *detail, v *chapterView, lines [
 			}
 		})
 	}
-	st := a.lineState(v, lines[at])
-	if !st.downloaded && !a.downloadBusy() {
-		b.button(m.DetailDownload(), false, func() {
-			if loc, ok := a.lineRep(d, key); ok {
-				a.downloadLocs([]chapterLoc{loc})
-			}
-		})
+	s := a.scopeOf(v, lines[at:at+1])
+	if len(s.download)+len(s.keep) > 0 && !a.downloadBusy() {
+		b.button(s.downloadLabel(m), false, func() { a.downloadPicked(d, s) })
 	}
 }
 
@@ -192,7 +188,7 @@ func (a *app) chapterPickTouchBar(b *browseBar, d *detail, v *chapterView, lines
 	}
 	b.scope(string(visible))
 	s := a.scopeOf(v, picked)
-	b.scope(fmt.Sprint(s.read, s.unread, s.download, s.bookmark, s.unbookmark))
+	b.scope(fmt.Sprint(s.read, s.unread, s.download, s.keep, s.bookmark, s.unbookmark))
 	b.button(m.DetailExitSelect(), false, func() {
 		a.offlineDeleteConfirm = nil
 		d.togglePicking()
@@ -232,8 +228,8 @@ func (a *app) chapterPickTouchBar(b *browseBar, d *detail, v *chapterView, lines
 		}
 		b.button(label, false, func() { a.markUnread(d, s, d.togglePicking) })
 	}
-	if len(s.download) > 0 && !a.downloadBusy() {
-		b.button(m.DetailDownload(), false, func() { a.downloadLocs(a.locsOf(d, s.download)) })
+	if len(s.download)+len(s.keep) > 0 && !a.downloadBusy() {
+		b.button(s.downloadLabel(m), false, func() { a.downloadPicked(d, s) })
 	}
 	if !a.bookmarkIDsPending(append(slices.Clone(s.bookmark), s.unbookmark...)) {
 		if s.allBookmarked {

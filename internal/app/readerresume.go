@@ -116,7 +116,7 @@ func (a *app) resumeCheck() {
 	if !rs.settled() {
 		return
 	}
-	rt := &route{home: rs.home, local: a.offlineHas}
+	rt := &route{home: rs.home, files: a.chapterFiles}
 	if rs.last == (workch.Ref{}) {
 		a.resumeBegin(rs, rt)
 		return

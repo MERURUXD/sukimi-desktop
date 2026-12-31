@@ -314,7 +314,7 @@ func TestWorkDetailResumeWithdrawnChapter(t *testing.T) {
 		detail:   backend.MangaDetail{ID: 9, SourceID: "60", Chapters: []backend.Chapter{{ID: 51, Name: "第 1 话"}, read}},
 		activity: true,
 	}
-	noLocalPage := func(int) bool { return false }
+	noLocalPage := chapterFiles{}
 	got, err := resolveWorkRead(t.Context(), f, 7, 0, 0, noLocalPage)
 	if err != nil || !got.unavailable {
 		t.Fatalf("A withdrawn chapter should require choosing a source; got %+v, %v", got, err)

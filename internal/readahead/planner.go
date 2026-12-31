@@ -66,6 +66,27 @@ func (w Window) Clone() Window {
 	}
 }
 
+// SkipSaved omits successors already available on this device. Run this
+// after planning so a saved successor still consumes one place in the
+// requested reading distance. Keep multi-source references in lockstep.
+func (w *Window) SkipSaved(saved func(int) bool) {
+	n := 0
+	for i, id := range w.Chapters {
+		if saved(id) {
+			continue
+		}
+		w.Chapters[n] = id
+		if len(w.Refs) > 0 {
+			w.Refs[n] = w.Refs[i]
+		}
+		n++
+	}
+	w.Chapters = w.Chapters[:n]
+	if len(w.Refs) > 0 {
+		w.Refs = w.Refs[:n]
+	}
+}
+
 // Plan is the result of planning successor chapters for read-ahead.
 type Plan struct {
 	Window Window

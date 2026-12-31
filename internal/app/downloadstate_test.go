@@ -86,7 +86,7 @@ func TestDownloadRowKeysStayUniqueInLongQueue(t *testing.T) {
 				t.Fatalf("%d columns: key collision between %+v and %+v", cols, r, prev)
 			}
 			seen[r.key()] = r
-			if r.kind != 2 {
+			if r.kind != dlQueueCells {
 				continue
 			}
 			for _, k := range r.cells[:r.cols] {

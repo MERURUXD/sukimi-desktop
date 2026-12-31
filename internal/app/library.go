@@ -36,6 +36,8 @@ type manga struct {
 	genre               []string
 	filterTags          []string
 	unread, downloaded  int
+	serverUnavailable   bool
+	savedElsewhere      bool // Shelf projection only, on this device or another member of a grouped work.
 	added, read         int64
 	updated             int64 // later of the latest chapter fetch and upload timestamps
 	fetched             int64 // latest chapter fetch time; the favorite-update check after an absence does not use upload time
@@ -136,6 +138,10 @@ func formatSort(key string, desc bool) string {
 	return key + ":asc"
 }
 
+func (m *manga) hasDownloads() bool {
+	return !m.serverUnavailable && m.downloaded > 0 || m.savedElsewhere
+}
+
 // inCategory counts works without a category as in the default one, as the web app does.
 func (m *manga) inCategory(id, defaultID int) bool {
 	return id == defaultID && len(m.categories) == 0 || slices.Contains(m.categories, id)
@@ -228,7 +234,7 @@ func (a *app) loadLibrary() {
 	}
 	a.libraryQuery++
 	query := a.libraryQuery
-	downloadRevision := a.downloadSnapshot()
+	downloads := a.beginDownloadPageRead()
 	progressRevision := a.progressSnapshot()
 	s, ctx, read := a.conn, a.sessionCtx, a.libraryRead
 	a.busy = true
@@ -261,8 +267,10 @@ func (a *app) loadLibrary() {
 			wasStale := a.libraryStale
 			a.busy, a.libraryLoaded, a.libraryErr = false, true, nil
 			a.acceptShelfWorks(works)
-			a.acceptLibrarySnapshot(mangas, cats, lib.AdultSources, downloadRevision, progressRevision)
+			downloads.library = true
+			a.acceptLibrarySnapshot(mangas, cats, lib.AdultSources, downloads.revision, progressRevision)
 			a.acceptShelfDefs(lib.Shelves)
+			a.loadLibraryDownloads()
 			a.shelfStoreReloaded(shelfStoreLibrary, "")
 			a.saveLibrarySnap(lib)
 			a.trimDetailSnaps()
@@ -327,6 +335,7 @@ func (a *app) acceptLibrarySnapshot(mangas []*manga, cats []category, adult map[
 	}
 	a.mangas, a.categories = mangas, cats
 	a.indexTags()
+	a.refreshUnconfirmedDeviceShelves()
 	a.pruneCategoryRefs()
 	a.validateShelfKey()
 	a.loadSimilarLinks()
@@ -677,6 +686,18 @@ func (a *app) libraryView() {
 				case 0:
 					ui.Column().Style(style.Padding(a.pagePad(shelfTop, shelfRight, 20, 0)), style.Gap(14)).Children(func() {
 						a.libraryHead()
+						// Explicit inclusions survive an unavailable device evaluation.
+						// Explain why the rest of the shelf is missing even when it is not empty.
+						ui.DynamicOn(live(func() string {
+							if err := a.shelfDownloadProblem(a.shelf.key); err != nil && (len(a.visible) > 0 || len(a.shelfPool()) > 0) {
+								return errorDetail(m, err)
+							}
+							return ""
+						}), func(problem string) {
+							if problem != "" {
+								pageProblem(problem, act(a.loadSmartShelves))
+							}
+						})
 						ui.Show(live(func() bool { return a.libraryErr != nil && !a.busy }), func() {
 							pageProblem(a.libraryErr(m), act(a.loadLibrary))
 						})
@@ -720,12 +741,7 @@ func (a *app) libraryEmpty(m locales.Messages) {
 			if key.kind != shelfSmart {
 				return state{message: m.ShelfEmpty(a.shelfViewName(m))}
 			}
-			s := state{message: m.ShelfSmartEmpty()}
-			if smart := a.smartShelves; smart != nil {
-				if n := smart.byID[key.id].Membership.UnknownCount(); n > 0 {
-					s.message = m.ShelfPreviewUnknown(n)
-				}
-			}
+			s := state{message: a.smartShelfEmptyText(m, key.id)}
 			if b, ok := a.editableShelf(); ok && !b.system {
 				s.edit = m.ShelfMenuEdit(b.label(m))
 			}
@@ -879,7 +895,7 @@ func (a *app) shelfTile(m *manga, since time.Time) {
 				fav := live(func() bool {
 					return a.onShelf(bookshelf{key: shelfKey{kind: shelfFavorite}}, m.id) == shelves.MatchYes && a.favoriteInLibrary(m.id)
 				})
-				dl := live(func() bool { return m.downloaded > 0 })
+				dl := live(m.hasDownloads)
 				sources := 0
 				if w := m.work; w.multi() {
 					sources = len(w.MangaIDs)

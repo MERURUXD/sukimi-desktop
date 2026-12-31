@@ -982,11 +982,10 @@ func (a *app) startWorkRead(d *detail, mangaID, chapterID int, entry string) {
 	valid := func() bool {
 		return a.shownDetail() == d && a.screen == screenMain && a.readerRequest == request && w.open == open && w.mode == mode
 	}
-	conn, store, ctx, current := a.conn, a.offStore(), w.ctx, d.m.id
-	hasLocal := func(id int) bool { return store != nil && store.Has(id) }
+	conn, files, ctx, current := a.conn, a.chapterFiles(), w.ctx, d.m.id
 	bookmarkRevision, downloadRevision, progressRevision := a.bookmarkSnapshot(), a.downloadSnapshot(), a.progressSnapshot()
 	a.later(func() func() {
-		target, err := resolveWorkRead(ctx, conn, current, mangaID, chapterID, hasLocal)
+		target, err := resolveWorkRead(ctx, conn, current, mangaID, chapterID, files)
 		return func() {
 			w.reading = false
 			if !valid() {
@@ -1051,11 +1050,10 @@ func (a *app) openWorkStep(d *detail, to step, st readerStart, entry string, val
 
 // checkWorkReadable verifies ch is readable before calling open. Offer a source choice if it is unavailable; report check errors instead.
 func (a *app) checkWorkReadable(d *detail, ch chapter, sourceID string, valid func() bool, done, open func()) {
-	w, conn, store := d.work, a.conn, a.offStore()
-	hasLocal := func(id int) bool { return store != nil && store.Has(id) }
+	w, conn, files := d.work, a.conn, a.chapterFiles()
 	w.reading = true
 	a.later(func() func() {
-		ok, err := readable(w.ctx, conn, ch, sourceID, hasLocal)
+		ok, err := readable(w.ctx, conn, ch, sourceID, files)
 		return func() {
 			done()
 			if !valid() {
@@ -1095,7 +1093,7 @@ func (a *app) openWorkTarget(d *detail, target workReadTarget, entry string, boo
 	a.openChapter(next, next.indexOf(target.chapterID), entry)
 }
 
-func resolveWorkRead(ctx context.Context, conn backend.Conn, current, mangaID, chapterID int, hasLocal func(int) bool) (workReadTarget, error) {
+func resolveWorkRead(ctx context.Context, conn backend.Conn, current, mangaID, chapterID int, files chapterFiles) (workReadTarget, error) {
 	var target workReadTarget
 	works := conn.(backend.Works)
 	group, err := workForManga(ctx, works, current)
@@ -1140,7 +1138,7 @@ func resolveWorkRead(ctx context.Context, conn backend.Conn, current, mangaID, c
 	}
 	selected := d.indexOf(chapterID)
 	if chapterID == 0 {
-		selected, _ = d.nextToRead(hasLocal)
+		selected, _ = d.nextToRead(files)
 	}
 	if selected < 0 {
 		return workReadTarget{unavailable: true}, nil
@@ -1154,7 +1152,7 @@ func resolveWorkRead(ctx context.Context, conn backend.Conn, current, mangaID, c
 	last := -1
 	if latest.ChapterID != 0 {
 		last = d.indexOf(latest.ChapterID)
-		if last < 0 || d.chapters[last].missing && !d.chapters[last].downloaded && !hasLocal(latest.ChapterID) {
+		if last < 0 || d.chapters[last].missing && !files.saved(&d.chapters[last]) {
 			return workReadTarget{unavailable: true}, nil
 		}
 	}
@@ -1166,15 +1164,15 @@ func resolveWorkRead(ctx context.Context, conn backend.Conn, current, mangaID, c
 	if !pinned && chapterID == 0 && latest.ChapterID == 0 && !toRead.inProgress() && len(group.MangaIDs) > 1 {
 		return workReadTarget{manga: sum, detail: data, chapterID: toRead.id, chapter: toRead, sourceID: sourceID, begin: true}, nil
 	}
-	if ok, err := readable(ctx, conn, toRead, sourceID, hasLocal); err != nil || !ok {
+	if ok, err := readable(ctx, conn, toRead, sourceID, files); err != nil || !ok {
 		return workReadTarget{unavailable: err == nil}, err
 	}
 	return workReadTarget{manga: sum, detail: data, chapterID: toRead.id}, nil
 }
 
 // readable accepts a download or local copy immediately. Otherwise the chapter must not be withdrawn, and any nonempty source ID must be installed. Return lookup failures as errors.
-func readable(ctx context.Context, conn backend.Conn, ch chapter, sourceID string, hasLocal func(int) bool) (bool, error) {
-	if ch.downloaded || hasLocal(ch.id) {
+func readable(ctx context.Context, conn backend.Conn, ch chapter, sourceID string, files chapterFiles) (bool, error) {
+	if files.saved(&ch) {
 		return true, nil
 	}
 	if ch.missing {
@@ -1187,7 +1185,7 @@ func readable(ctx context.Context, conn backend.Conn, ch chapter, sourceID strin
 	if err != nil {
 		return false, err
 	}
-	return slices.ContainsFunc(sources, func(src backend.Source) bool { return src.ID == sourceID }), nil
+	return slices.ContainsFunc(sources, func(src backend.Source) bool { return src.ID == sourceID && !src.Unavailable }), nil
 }
 
 type workActivity struct {

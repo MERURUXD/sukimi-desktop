@@ -20,6 +20,11 @@ func (s *Session) Fetch(ctx context.Context, path string) ([]byte, error) {
 	}
 	return call(ctx, s, func(c *client.Client) ([]byte, error) {
 		res, err := c.Open(ctx, path, "")
+		if err != nil && strings.HasPrefix(path, "/api/v1/downloads/completed/") {
+			if problem := downloadTransferProblem(err); problem != nil {
+				return nil, problem
+			}
+		}
 		var ce *client.Error
 		if errors.As(err, &ce) && ce.Code != api.CodeUnauthorized {
 			return nil, &backend.FileStatusError{Path: path, Status: fmt.Sprintf("%d %s", ce.Status, http.StatusText(ce.Status))}

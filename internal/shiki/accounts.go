@@ -38,7 +38,7 @@ func (s *Session) ChangePassword(ctx context.Context, current, next string) erro
 	cancelReading := s.resetReadingCtxLocked()
 	s.epoch++
 	s.c, s.user, s.admin, s.lost = s.newClient(s.epoch), 0, false, false
-	s.names = nil
+	s.names = sourceNames{}
 	s.store.Clear()
 	s.mu.Unlock()
 	cancelReading()

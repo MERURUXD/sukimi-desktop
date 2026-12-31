@@ -1,7 +1,6 @@
 package app
 
 import (
-	"cmp"
 	"context"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"log"
@@ -154,6 +153,22 @@ func (a *app) progress() *progress.Syncer {
 				return nil, err
 			}
 			held = true
+			if w.Verify {
+				// A timed-out direct open must not overwrite a later position
+				// just because the connection recovered before the next turn.
+				r, err := backend.DownloadDetail(ctx, s, w.Manga)
+				if err != nil {
+					return nil, err
+				}
+				i := slices.IndexFunc(r.Chapters, func(c backend.Chapter) bool { return c.ID == w.Chapter })
+				if i < 0 {
+					return nil, backend.ErrIncomplete
+				}
+				c := r.Chapters[i]
+				if _, ok := replay(offline.Progress{Page: w.Page, Read: w.Read}, c.Read, c.LastPage); !ok {
+					return c, nil
+				}
+			}
 			at := w.At
 			if at == 0 {
 				at = time.Now().Unix()
@@ -171,7 +186,21 @@ func (a *app) progress() *progress.Syncer {
 			}
 			if gen == a.gen && a.quitting != quitDone {
 				st := a.offStore()
+				// A deletion can checkpoint a newer turn while this request
+				// is in flight. Only the last queued write may retire it.
+				newer := slices.ContainsFunc(a.syncer.Queued(), func(next progress.Write) bool { return next.Chapter == w.Chapter })
+				if newer && st != nil && a.pendingOfflineSet()[w.Chapter] {
+					// The checkpoint already folded in the previous read flag.
+					a.syncer.Absorb(w)
+					st = nil
+				}
+				current, alreadySaved := res.(backend.Chapter)
 				switch {
+				case alreadySaved:
+					a.progressSaved(w.Chapter)
+					if st != nil {
+						st.Record(offline.Progress{Chapter: w.Chapter, Page: current.LastPage, Read: current.Read, At: current.LastReadAt}, false)
+					}
 				case err == nil:
 					a.progressSaved(w.Chapter)
 					a.resendProgress(false) // The server is taking writes again.
@@ -194,12 +223,13 @@ func (a *app) progress() *progress.Syncer {
 						// Mirror the confirmed progress to the offline chapter record, if present, without queuing another server write.
 						st.Record(offline.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: at}, false)
 					}
-				case st != nil && st.Has(w.Chapter):
+				case st != nil && (st.Has(w.Chapter) || a.pendingOfflineSet()[w.Chapter]):
 					// Queue progress for this offline copy to replay after reconnecting.
 					a.keepProgress(st, w)
 				default:
 					a.progressFailed(w, err)
 				}
+				a.holdOpenChapters()
 			}
 			// While quitting, flush progress recorded during the wait as well. Failed writes must not leave shutdown waiting for its timeout.
 			if a.quitting == quitFlushing {
@@ -213,20 +243,45 @@ func (a *app) progress() *progress.Syncer {
 	return a.syncer
 }
 
+// Failed and queued turns are disjoint: setProgress supersedes a failure
+// when a new turn is queued for the same chapter.
+func (a *app) outstandingProgress() []progress.Write {
+	var writes []progress.Write
+	if a.syncer != nil {
+		writes = a.syncer.Queued()
+	}
+	return append(writes, a.unsaved.writes...)
+}
+
+// Flush before a deletion or session change so pending turns are final
+// and earlier completion flags are included. A nil filter keeps all turns.
+func (a *app) keepUnsentCopies(st *offline.Store, ids []int) error {
+	if a.syncer != nil {
+		a.syncer.Flush()
+	}
+	var err error
+	for _, w := range a.outstandingProgress() {
+		if ids != nil && !slices.Contains(ids, w.Chapter) || !st.Has(w.Chapter) {
+			continue
+		}
+		if e := st.Record(a.offlineProgress(w), true); e != nil {
+			err = e
+			continue
+		}
+		a.progressSaved(w.Chapter)
+	}
+	return err
+}
+
 // keepUnsentProgress queues writes the ending session has not finished, so chapters with a local copy keep them for replay.
 // A write that did reach the server is harmless to replay: replay only moves progress forward.
 func (a *app) keepUnsentProgress() {
 	st := a.offStore()
-	if a.syncer == nil || st == nil {
+	if st == nil {
 		return
 	}
-	for _, w := range a.syncer.Unsent() {
-		if !st.Has(w.Chapter) {
-			continue
-		}
-		if err := st.Record(offline.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: cmp.Or(w.At, time.Now().Unix())}, true); err != nil {
-			log.Printf("Could not keep unsent reading progress: %v", err)
-		}
+	if err := a.keepUnsentCopies(st, nil); err != nil {
+		log.Printf("Could not keep unsent reading progress: %v", err)
 	}
 }
 
@@ -261,6 +316,8 @@ func (a *app) progressSaved(chapter int) {
 // preserves its read flag in the new write.
 func (a *app) setProgress(s step, w progress.Write) {
 	w.Manga, w.Chapter = s.d.m.id, s.id
+	// A stale listing also supplies the position for adjacent online chapters.
+	w.Verify = a.reader != nil && a.reader.unverifiedDownload == s.d
 	if old, ok := a.unsaved.take(w.Chapter); ok {
 		w.Read = w.Read || old.Read
 	}
@@ -352,7 +409,7 @@ func (a *app) resendProgress(again bool) {
 			if _, asked := books[w.Manga]; asked {
 				continue
 			}
-			d, err := s.MangaDetail(ctx, w.Manga, false)
+			d, err := backend.DownloadDetail(ctx, s, w.Manga)
 			books[w.Manga] = err == nil
 			if err != nil {
 				log.Printf("Could not check reading progress before resending it: %v", err)
