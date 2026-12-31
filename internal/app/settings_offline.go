@@ -283,29 +283,41 @@ func (a *app) openOfflineDir() {
 
 // The filesystem move or rollback has finished, but commands still need a store for their receipts.
 func (a *app) reopenAfterMove(owner backend.Account, moved bool) {
-	gen := a.gen
-	a.downloadJournal.moveReopenGen = &gen
-	a.reopenOffline(owner, moved)
+	// A rollback may have restored the same path. Never reuse a pre-move open.
+	a.downloadJournal.reopening = nil
+	if request := a.reopenOffline(owner, moved); request != nil {
+		request.move = true
+	}
 }
 
 // When connected, use the current account, which may have changed during the move.
 // On the offline shelf, use its previous owner. An open failure after a successful move gets a separate notice; otherwise use the startup error path.
-func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) {
+func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) *offlineReopen {
 	owner := shelfOwner
 	if a.conn != nil {
 		owner = a.account
 	}
 	location, addr := a.offlineLocation(), a.cfg.Server
 	if !owner.Resolved() || location.Root == "" {
-		a.downloadJournal.moveReopenGen = nil
-		return
+		return nil
 	}
-	move := a.downloadJournal.moveReopenGen
+	if pending := a.downloadJournal.reopening; pending != nil && pending.owner == owner && pending.root == location.Root {
+		return pending
+	}
+	request := &offlineReopen{owner: owner, root: location.Root}
+	a.downloadJournal.reopening = request
 	a.later(func() func() {
 		st, err := openOffline(location, owner, addr)
 		return func() {
-			if a.downloadJournal.moveReopenGen == move {
-				a.downloadJournal.moveReopenGen = nil
+			if a.downloadJournal.reopening != request {
+				return
+			}
+			a.downloadJournal.reopening = nil
+			if request.command != nil {
+				defer request.command()
+			}
+			if request.ahead != nil {
+				defer request.ahead()
 			}
 			if a.offlineMoving || a.offlineRoot != location.Root || a.off != nil || (a.conn != nil && a.account != owner) {
 				return
@@ -315,6 +327,9 @@ func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) {
 					a.offlineOpenErr = err
 					m := a.messages()
 					a.fail(m.SettingsOfflineMoveOpenedFailed(offlineErrorText(m, err)))
+				} else if errors.Is(err, offline.ErrLocationUnavailable) && errors.Is(a.offlineOpenErr, offline.ErrLocationUnavailable) {
+					// Avoid repeated disconnect toasts for background rechecks.
+					a.offlineOpenErr = err
 				} else {
 					a.noteOfflineOpen(err)
 				}
@@ -332,6 +347,7 @@ func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) {
 			a.unparkOffline()
 		}
 	})
+	return request
 }
 
 // activeOfflineRoot is empty during a move so no caller opens the store until reopenOffline can reattach it.
@@ -343,8 +359,8 @@ func (a *app) activeOfflineRoot() string {
 }
 
 func (a *app) downloadStoreMoving() bool {
-	gen := a.downloadJournal.moveReopenGen
-	return a.offlineMoving || gen != nil && *gen == a.gen && a.offStore() == nil
+	request := a.downloadJournal.reopening
+	return a.offlineMoving || request != nil && request.move && a.offStore() == nil
 }
 
 func (a *app) offlineDirLocked() bool {

@@ -535,6 +535,7 @@ func (a *app) resetSession() {
 	a.homePage = nil
 	a.barHomeID, a.barChapterID = 0, 0
 	a.search, a.searchInput, a.downloads = nil, "", nil
+	a.downloadJournal.reopening = nil
 	a.resetDownloadPolicy()
 	a.covers, a.coverBytes = nil, 0
 	// Clear private search text and category IDs before showing the next library.

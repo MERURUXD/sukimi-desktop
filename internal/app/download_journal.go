@@ -14,7 +14,7 @@ type downloadJournal struct {
 	store *offline.Store
 
 	// UI thread only. A session change discards the pending reopen callback.
-	moveReopenGen *int
+	reopening *offlineReopen
 }
 
 func (j *downloadJournal) bind(st *offline.Store) {

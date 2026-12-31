@@ -211,6 +211,41 @@ func (a *app) runDownload(cmd downloadCommand) {
 	}
 	cmd.ids, cmd.keep = slices.Clone(cmd.ids), slices.Clone(cmd.keep)
 	q.command, q.failed, q.actionErr, q.notice = &cmd, nil, nil, nil
+	if cmd.kind == downloadUnread || cmd.kind == downloadEnqueue && len(cmd.ids) != 0 {
+		if open := a.checkLegacyDownloads(); open != nil {
+			open.command = func() {
+				if a.downloads != q || q.command != &cmd {
+					return
+				}
+				if a.account != open.owner || a.activeOfflineRoot() != open.root || a.migrationActive() || !a.embeddedDownloads() {
+					q.command = nil
+					a.fail(a.messages().DownloadsChanged())
+					return
+				}
+				a.submitDownload(q, cmd)
+			}
+			return
+		}
+	}
+	a.submitDownload(q, cmd)
+}
+
+func (a *app) submitDownload(q *downloads, cmd downloadCommand) {
+	if cmd.kind == downloadEnqueue && a.embeddedDownloads() {
+		cmd.ids = slices.DeleteFunc(cmd.ids, a.offlineHas)
+		if len(cmd.ids) == 0 && len(cmd.keep) == 0 {
+			q.command = nil
+			q.notice = locales.Messages.DownloadsSelectedAlreadyDownloaded
+			// A queue timer or inventory response may have arrived during the check.
+			if q.collection.again {
+				a.refreshDownloadCollection(q)
+			}
+			if !q.polling {
+				a.loadDownloads()
+			}
+			return
+		}
+	}
 	revision := q.invalidateQueue()
 	s, ctx := a.conn, a.sessionCtx
 	st, embedded := a.offStore(), a.embeddedDownloads()
