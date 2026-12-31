@@ -184,5 +184,6 @@ func (a *app) unparkOffline() {
 	a.off.noticed = p.noticed
 	a.off.failed, a.off.full, a.off.batchDone = p.failed, p.full, p.batchDone
 	a.off.enqueue(jobs)
+	a.off.dropClearedRecords()
 	a.pumpOffline()
 }

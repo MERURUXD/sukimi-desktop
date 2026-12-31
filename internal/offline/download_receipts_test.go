@@ -68,7 +68,7 @@ func TestDownloadHistoryFinishesWhenLastRequestLeaves(t *testing.T) {
 				if len(done) != 0 || len(st.DownloadHistory(time.Now())) != 0 {
 					t.Fatalf("cleared history resurfaced: %v", done)
 				}
-			} else if len(done) != 1 || done[0].Batch != batch || !slices.Equal(done[0].Chapters, []int{1}) {
+			} else if len(done) != 1 || done[0].Batch != batch || !slices.Equal(done[0].Tasks, tasks[:1]) {
 				t.Fatalf("missing partial completion: %v", done)
 			}
 			if done, err := open(t, root).SettleDownloads(batch+1, files, queue, true); err != nil || len(done) != 0 {
@@ -105,7 +105,7 @@ func TestDownloadHistoryLateCompletion(t *testing.T) {
 	st = open(t, root)
 	files[1] = backend.CompletedDownload{Chapter: 1, TaskID: "paused", CompletedAt: now.Unix()}
 	done, err := st.SettleDownloads(now.UnixNano(), files, nil, true)
-	if err != nil || len(done) != 1 || !slices.Equal(done[0].Chapters, []int{1}) || st.HasPendingDownloads() {
+	if err != nil || len(done) != 1 || !slices.Equal(done[0].Tasks, []backend.DownloadTask{{Chapter: 1, TaskID: "paused"}}) || st.HasPendingDownloads() {
 		t.Fatalf("wrong completions after resuming: %v, %v", done, err)
 	}
 	if got := st.DownloadHistory(now); len(got) != 1 || got[0].TaskID != "paused" || got[0].Completed != now.Unix() {

@@ -74,6 +74,27 @@ func (o *offlineState) enqueue(jobs []offlineJob) {
 	o.failed = slices.DeleteFunc(o.failed, func(j offlineJob) bool { return o.hasQueued(j.chapter) })
 }
 
+func (o *offlineState) dropClearedRecords() {
+	cleared := func(j offlineJob) bool { return j.historyCleared != nil && j.historyCleared.Load() }
+	o.failed = slices.DeleteFunc(o.failed, cleared)
+	// The running worker still owns its slot until finishOfflineJob.
+	first := 0
+	if o.running && len(o.jobs) > 0 {
+		first = 1
+	}
+	remaining := slices.DeleteFunc(o.jobs[first:], func(j offlineJob) bool {
+		if !cleared(j) {
+			return false
+		}
+		delete(o.queued, j.chapter)
+		return true
+	})
+	o.jobs = o.jobs[:first+len(remaining)]
+	if len(o.jobs) == 0 {
+		o.full = false
+	}
+}
+
 func (o *offlineState) finishHead() {
 	if len(o.jobs) == 0 {
 		return
@@ -109,7 +130,10 @@ type offlineJob struct {
 	snapshot       *offline.Manga // Shared fallback listing for this detail's jobs.
 	waited         bool
 	historyOnly    bool // The file committed, but its completion record still needs writing.
-	tries          int  // Attempts cut off by the connection.
+	// Shared by the worker, retries and any queue parked for reconnect.
+	// Clearing history can retire the record after the manifest committed.
+	historyCleared *atomic.Bool
+	tries          int // Attempts cut off by the connection.
 }
 
 type offlineWork struct {
@@ -365,6 +389,9 @@ func (a *app) pumpOffline() {
 	if o == nil || o.running || o.paused || o.full || a.conn == nil || len(o.jobs) == 0 {
 		return
 	}
+	if head := &o.jobs[0]; head.batch != 0 && head.historyCleared == nil {
+		head.historyCleared = new(atomic.Bool)
+	}
 	o.running, o.done, o.total = true, 0, 0
 	job, st, s, ctx, gen, limit, disk := o.jobs[0], o.store, a.conn, a.sessionCtx, a.gen, a.cfg.offlineLimit(), a.coverCache()
 	step := func(done, total int) {
@@ -388,6 +415,9 @@ func (a *app) pumpOffline() {
 		}
 		if err == nil && job.batch != 0 {
 			err = a.downloadJournal.write(ctx, st, func() error {
+				if job.historyCleared.Load() {
+					return nil
+				}
 				return st.FinishDeviceDownload(offline.DownloadActivity{Batch: job.batch, Chapter: job.chapter, Manga: job.manga, Title: job.title, Name: job.name})
 			})
 			job.historyOnly = err != nil
@@ -415,6 +445,8 @@ func (a *app) finishOfflineJob(o *offlineState, job offlineJob, err error, down 
 		}
 	}
 	switch {
+	case job.historyCleared != nil && job.historyCleared.Load():
+		// Its file committed before Clear. Do not queue a late history error.
 	case err == nil:
 		o.batchDone++
 		o.noticed = false

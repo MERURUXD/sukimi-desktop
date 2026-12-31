@@ -344,7 +344,10 @@ func (a *app) editionActions(q *downloads, e savedEdition, batch int64) []menuIt
 		{label: m.CommonViewDetails(), icon: iconLibrary, do: func() { a.openDetailFrom(a.downloadRef(e), sectionDownload) }},
 	}
 	if !a.embeddedDownloads() && !e.device && a.off != nil && !a.offlineQueued(e.Chapter) {
-		items = append(items, menuItem{label: m.DetailSaveLocally(), icon: iconOffline, do: func() { a.copyDownloadsToDevice(q, []int{e.Chapter}, batch) }})
+		task := backend.DownloadTask{Chapter: e.Chapter, TaskID: e.TaskID}
+		items = append(items, menuItem{label: m.DetailSaveLocally(), icon: iconOffline, do: func() {
+			a.copyDownloadsToDevice(q, []backend.DownloadTask{task}, batch)
+		}})
 	}
 	if a.canDownloadEdition(q, e) {
 		items = append(items, menuItem{label: m.DetailDownload(), icon: iconDownloaded, do: func() {
@@ -388,6 +391,13 @@ func (a *app) editionActions(q *downloads, e savedEdition, batch int64) []menuIt
 	return items
 }
 
+// A chapter can acquire a different file while an action is pending.
+// An empty receipt matches only a listing that also lacks a receipt.
+func (c *downloadCollection) fileForTask(chapter int, taskID string) (backend.CompletedDownload, bool) {
+	file, ok := c.byChapter[chapter]
+	return file, ok && file.TaskID == taskID
+}
+
 // The command toast only confirms submission. Offer an offline download
 // after the files have actually appeared, using the same activity record.
 func (a *app) downloadCompleted(q *downloads, b offline.DownloadCompletion) {
@@ -395,29 +405,29 @@ func (a *app) downloadCompleted(q *downloads, b offline.DownloadCompletion) {
 		return
 	}
 	m := a.messages()
-	var ids []int
+	var tasks []backend.DownloadTask
 	count := 0
-	for _, id := range b.Chapters {
-		if _, ok := q.collection.byChapter[id]; !ok {
+	for _, task := range b.Tasks {
+		if _, ok := q.collection.fileForTask(task.Chapter, task.TaskID); !ok {
 			continue
 		}
 		count++
-		if !a.offlineHas(id) && !a.offlineQueued(id) {
-			ids = append(ids, id)
+		if !a.offlineHas(task.Chapter) && !a.offlineQueued(task.Chapter) {
+			tasks = append(tasks, task)
 		}
 	}
 	if count == 0 {
 		return
 	}
 	t := ui.Toast{ID: "download-completed", Title: m.DownloadsConfirmedCount(count), Type: toastDone}
-	if len(ids) > 0 && a.off != nil && !a.embeddedDownloads() {
+	if len(tasks) > 0 && a.off != nil && !a.embeddedDownloads() {
 		t.Action, t.Timeout = m.DetailSaveLocally(), undoLife
-		t.OnAction = func() { a.copyDownloadsToDevice(q, ids, b.Batch) }
+		t.OnAction = func() { a.copyDownloadsToDevice(q, tasks, b.Batch) }
 	}
 	a.toast(t)
 }
 
-func (a *app) copyDownloadsToDevice(q *downloads, ids []int, batch int64) {
+func (a *app) copyDownloadsToDevice(q *downloads, tasks []backend.DownloadTask, batch int64) {
 	if a.downloads != q || q.serverFilesBlocked() || a.embeddedDownloads() || a.conn == nil || a.off == nil {
 		return
 	}
@@ -430,13 +440,20 @@ func (a *app) copyDownloadsToDevice(q *downloads, ids []int, batch int64) {
 		record = time.Now().UnixNano()
 	}
 	var files []backend.CompletedDownload
-	for _, id := range ids {
-		if item, ok := q.collection.byChapter[id]; ok && !a.offlineHas(id) && !a.offlineQueued(id) {
+	changed := false
+	for _, task := range tasks {
+		if item, ok := q.collection.fileForTask(task.Chapter, task.TaskID); !ok {
+			changed = true
+		} else if !a.offlineHas(task.Chapter) && !a.offlineQueued(task.Chapter) {
 			files = append(files, item)
 		}
 	}
 	if len(files) == 0 {
-		a.say(a.messages().OfflineAlreadySaved())
+		if changed {
+			a.fail(a.messages().DownloadsChanged())
+		} else {
+			a.say(a.messages().OfflineAlreadySaved())
+		}
 		return
 	}
 	if o.copyCtx == nil {
@@ -467,7 +484,8 @@ func (a *app) copyDownloadsToDevice(q *downloads, ids []int, batch int64) {
 			details := map[int]*detail{}
 			var locs []chapterLoc
 			for _, e := range files {
-				if _, ok := q.collection.byChapter[e.Chapter]; !ok {
+				if current, ok := q.collection.fileForTask(e.Chapter, e.TaskID); !ok || current.Manga != e.Manga {
+					changed = true
 					continue
 				}
 				d, seen := details[e.Manga]
@@ -490,6 +508,9 @@ func (a *app) copyDownloadsToDevice(q *downloads, ids []int, batch int64) {
 					continue
 				}
 				locs = append(locs, chapterLoc{d, i})
+			}
+			if changed {
+				a.fail(m.DownloadsChanged())
 			}
 			if len(locs) > 0 {
 				a.saveOfflineBatch(locs, record)

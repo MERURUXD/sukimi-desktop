@@ -222,7 +222,12 @@ func (a *app) runDownload(cmd downloadCommand) {
 				return
 			}
 			cmd.assignDownloadBooks(tasks)
-			write(func() error { return st.StartDownloads(batch, tasks) })
+			write(func() error {
+				if cmd.kind == downloadRetry {
+					return st.RestartDownloads(batch, tasks)
+				}
+				return st.StartDownloads(batch, tasks)
+			})
 		})
 		if err == nil && cmd.kind == downloadRemove {
 			write(func() error { return st.CancelDownloads(batch, cmd.ids) })

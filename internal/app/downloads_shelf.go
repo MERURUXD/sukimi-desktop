@@ -3,6 +3,7 @@ package app
 import (
 	"slices"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -140,12 +141,34 @@ func (a *app) clearDownloadHistory() {
 	if st == nil {
 		return
 	}
-	ctx := a.sessionCtx
+	o, ctx := a.off, a.sessionCtx
+	// Clear the records of transfers that already committed, including
+	// blocked history writes. Never cancel a pending page transfer.
+	var completed []*atomic.Bool
+	for _, jobs := range [][]offlineJob{o.jobs, o.failed} {
+		for _, job := range jobs {
+			if job.historyCleared != nil && (job.historyOnly || st.Has(job.chapter)) {
+				completed = append(completed, job.historyCleared)
+			}
+		}
+	}
 	a.later(func() func() {
-		if err := a.downloadJournal.write(ctx, st, st.ClearDownloadHistory); err != nil {
+		if err := a.downloadJournal.write(ctx, st, func() error {
+			if err := st.ClearDownloadHistory(); err != nil {
+				return err
+			}
+			for _, cleared := range completed {
+				cleared.Store(true)
+			}
+			return nil
+		}); err != nil {
 			return func() { a.fail(a.messages().DownloadsHistoryProblem()) }
 		}
-		return nil
+		return func() {
+			if a.off == o {
+				o.dropClearedRecords()
+			}
+		}
 	})
 }
 

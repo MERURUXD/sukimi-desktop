@@ -80,7 +80,8 @@ func TestDownloadDurableCancelPendingCopy(t *testing.T) {
 	release := h.fake.Hold("MangaDetail")
 	defer release()
 	before := h.fake.Requests("ChapterPages")
-	h.post(func() { h.a.copyDownloadsToDevice(h.a.downloads, []int{id}, 0) })
+	tasks := []backend.DownloadTask{{Chapter: id}}
+	h.post(func() { h.a.copyDownloadsToDevice(h.a.downloads, tasks, 0) })
 	h.until("copy waiting for listing", func() bool { n, _ := h.fake.Held("MangaDetail"); return n == 1 })
 	h.click(zh.DownloadsDeviceCancel())
 	h.until("queue cancelled", func() bool { return len(o.jobs) == 0 && !o.full })
@@ -89,7 +90,7 @@ func TestDownloadDurableCancelPendingCopy(t *testing.T) {
 	if len(o.jobs) != 0 || o.store.Has(id) || h.fake.Requests("ChapterPages") != before {
 		t.Fatal("a cancelled copy restarted when the stale listing arrived")
 	}
-	h.post(func() { h.a.copyDownloadsToDevice(h.a.downloads, []int{id}, 0) })
+	h.post(func() { h.a.copyDownloadsToDevice(h.a.downloads, tasks, 0) })
 	h.until("new copy accepted", func() bool { return h.allSaved([]int{id}) })
 }
 

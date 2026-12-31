@@ -39,7 +39,7 @@ func TestDownloadReceiptsSurviveInterruptedCommand(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var stop func()
-			want := []int{1, api.MaxBatch + 1}
+			want := []backend.DownloadTask{{Chapter: 1, TaskID: "1"}, {Chapter: api.MaxBatch + 1, TaskID: itoa(api.MaxBatch + 1)}}
 			if len(cmd.works) != 0 {
 				want = want[:1]
 			}
@@ -69,7 +69,7 @@ func TestDownloadReceiptsSurviveInterruptedCommand(t *testing.T) {
 					return
 				case "POST /api/v1/downloads/keep", "POST /api/v1/downloads":
 					if len(accepted) < len(want) {
-						id := want[len(accepted)]
+						id := want[len(accepted)].Chapter
 						accepted[id] = backend.CompletedDownload{Chapter: id, TaskID: itoa(id)}
 						enc.Encode(api.DownloadEnqueued{Queued: 1, Tasks: []api.DownloadTask{{ChapterID: int64(id), TaskID: itoa(id)}}})
 						return
@@ -90,7 +90,7 @@ func TestDownloadReceiptsSurviveInterruptedCommand(t *testing.T) {
 			}
 			st := receiptStore(t, root)
 			done, err := st.SettleDownloads(time.Now().UnixNano(), accepted, nil, false)
-			if err != nil || len(done) != 1 || !slices.Equal(done[0].Chapters, want) || st.HasPendingDownloads() {
+			if err != nil || len(done) != 1 || !slices.Equal(done[0].Tasks, want) || st.HasPendingDownloads() {
 				t.Fatalf("after restart: done=%v pending=%v err=%v", done, st.HasPendingDownloads(), err)
 			}
 		})

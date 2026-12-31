@@ -112,12 +112,18 @@ func (s *Store) saveDownloads(next []DownloadActivity) error {
 	return nil
 }
 
+// A laptop may sleep through the retention window without reopening
+// its store. Discard expired entries before they can own a new request
+// or acquire a fresh completion time from a receipt-less inventory.
+func (s *Store) currentDownloads(now time.Time) []DownloadActivity {
+	return slices.DeleteFunc(slices.Clone(s.downloads), func(d DownloadActivity) bool { return d.expired(now) })
+}
+
 // DownloadHistory returns confirmed completions only, even between cleanup passes.
 func (s *Store) DownloadHistory(now time.Time) []DownloadActivity {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := slices.Clone(s.downloads)
-	return slices.DeleteFunc(out, func(d DownloadActivity) bool { return d.Completed == 0 || d.expired(now) })
+	return slices.DeleteFunc(s.currentDownloads(now), func(d DownloadActivity) bool { return d.Completed == 0 })
 }
 
 // DownloadMangaIDs gives a limited inventory lookup hints from both pending
@@ -139,7 +145,10 @@ func (s *Store) DownloadMangaIDs(now time.Time) map[int]bool {
 func (s *Store) HasPendingDownloads() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.ContainsFunc(s.downloads, func(d DownloadActivity) bool { return d.Completed == 0 || d.PendingNotice })
+	now := time.Now()
+	return slices.ContainsFunc(s.downloads, func(d DownloadActivity) bool {
+		return (d.Completed == 0 || d.PendingNotice) && !d.expired(now)
+	})
 }
 
 // DownloadRevision covers recent activity and the manifest positions used
@@ -151,9 +160,19 @@ func (s *Store) DownloadRevision() uint64 {
 }
 
 func (s *Store) StartDownloads(batch int64, tasks []backend.DownloadTask) error {
+	return s.startDownloads(batch, tasks, false)
+}
+
+// RestartDownloads is called only for accepted retries. Older servers
+// can replace a failed job without issuing a new task identifier.
+func (s *Store) RestartDownloads(batch int64, tasks []backend.DownloadTask) error {
+	return s.startDownloads(batch, tasks, true)
+}
+
+func (s *Store) startDownloads(batch int64, tasks []backend.DownloadTask, retry bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := slices.Clone(s.downloads)
+	next := s.currentDownloads(time.Now())
 	pending := make(map[int]int)
 	for i, d := range next {
 		if d.Completed == 0 {
@@ -169,7 +188,10 @@ func (s *Store) StartDownloads(batch int64, tasks []backend.DownloadTask) error 
 			d.Manga = task.Manga
 		}
 		if i, ok := pending[d.Chapter]; ok {
-			if d.TaskID != "" && d.TaskID != next[i].TaskID && next[i].Batch <= batch {
+			old := next[i]
+			fresh := d.TaskID != "" && d.TaskID != old.TaskID
+			legacyRetry := retry && d.TaskID == "" && old.TaskID == ""
+			if (fresh || legacyRetry) && old.Batch <= batch {
 				next[i] = d
 			}
 			continue
@@ -198,8 +220,8 @@ func (s *Store) CancelDownloads(through int64, ids []int) error {
 // DownloadCompletion contains files from a single action. It is emitted
 // once, when the last outstanding chapter finishes or leaves the batch.
 type DownloadCompletion struct {
-	Batch    int64
-	Chapters []int
+	Batch int64
+	Tasks []backend.DownloadTask
 }
 
 // DownloadSuccessors maps tracked receipts to a file ID or zero if absent.
@@ -238,16 +260,18 @@ func (d DownloadActivity) availableIn(files map[int]backend.CompletedDownload) b
 func (s *Store) SettleDownloads(through int64, files map[int]backend.CompletedDownload, queued map[int]string, complete bool) ([]DownloadCompletion, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	receipts := DownloadSuccessors(s.downloads, files, func(f backend.CompletedDownload) string { return f.TaskID })
+	at := time.Now()
+	current := s.currentDownloads(at)
+	receipts := DownloadSuccessors(current, files, func(f backend.CompletedDownload) string { return f.TaskID })
 	for id, task := range queued {
 		if matched, tracked := receipts[task]; tracked && matched == 0 {
 			receipts[task] = id
 		}
 	}
-	next := make([]DownloadActivity, 0, len(s.downloads))
-	now := time.Now().Unix()
+	next := current[:0]
+	now := at.Unix()
 	waiting, finished := map[int64]bool{}, map[int64]bool{}
-	for _, d := range s.downloads {
+	for _, d := range current {
 		id, unambiguous := receipts[d.TaskID]
 		if d.Batch <= through && id > 0 && id != d.Chapter {
 			if d.Completed == 0 {
@@ -280,6 +304,7 @@ func (s *Store) SettleDownloads(through int64, files map[int]backend.CompletedDo
 		}
 		next = append(next, d)
 	}
+	clear(current[len(next):])
 	// Cancellation or a retry can remove the last request between scans.
 	// Keep the notice with its history so clearing history also clears it.
 	for batch := range waiting {
@@ -308,7 +333,7 @@ func (s *Store) SettleDownloads(through int64, files map[int]backend.CompletedDo
 			index[d.Batch] = i
 			out = append(out, DownloadCompletion{Batch: d.Batch})
 		}
-		out[i].Chapters = append(out[i].Chapters, d.Chapter)
+		out[i].Tasks = append(out[i].Tasks, backend.DownloadTask{Chapter: d.Chapter, TaskID: d.TaskID})
 	}
 	return out, nil
 }
@@ -318,7 +343,8 @@ func (s *Store) SettleDownloads(through int64, files map[int]backend.CompletedDo
 func (s *Store) FinishDeviceDownload(d DownloadActivity) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.saved[d.Chapter]; !ok {
+	owner, ok := s.saved[d.Chapter]
+	if !ok {
 		return ErrChapterNotSaved
 	}
 	if slices.ContainsFunc(s.downloads, func(v DownloadActivity) bool { return v.Batch == d.Batch && v.Chapter == d.Chapter }) {
@@ -326,8 +352,13 @@ func (s *Store) FinishDeviceDownload(d DownloadActivity) error {
 	}
 	// A standalone copy proves only a device write. A copy added to an
 	// existing server batch keeps that batch's original receipt above.
+	_, file := s.chapterIn(owner, d.Chapter)
+	if file == nil || file.SavedAt <= 0 {
+		// A legacy file with no timestamp is not proof of a recent transfer.
+		return nil
+	}
 	d.DeviceChapter = d.Chapter
-	d.Completed = time.Now().Unix()
+	d.Completed = file.SavedAt
 	return s.saveDownloads(append(slices.Clone(s.downloads), d))
 }
 

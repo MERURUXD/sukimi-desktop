@@ -3,6 +3,7 @@ package offline
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -34,7 +35,7 @@ func TestDownloadHistoryBelongsToThisDeviceAndAccount(t *testing.T) {
 	}
 	files[2] = backend.CompletedDownload{Chapter: 2, Manga: 2, Name: "Two"}
 	files[3] = backend.CompletedDownload{Chapter: 3, Manga: 2, Name: "Cancelled elsewhere"}
-	if done, err := re.SettleDownloads(batch, files, nil, true); err != nil || len(done) != 1 || done[0].Batch != batch || len(done[0].Chapters) != 1 || done[0].Chapters[0] != 2 {
+	if done, err := re.SettleDownloads(batch, files, nil, true); err != nil || len(done) != 1 || done[0].Batch != batch || !slices.Equal(done[0].Tasks, []backend.DownloadTask{{Chapter: 2}}) {
 		t.Fatalf("unexpected completion %v, err %v", done, err)
 	}
 	if done, err := re.SettleDownloads(batch, files, nil, true); err != nil || len(done) != 0 {
@@ -159,7 +160,7 @@ func TestDownloadHistoryFollowsAReceiptThroughChapterMerges(t *testing.T) {
 	}
 	files := map[int]backend.CompletedDownload{9: {Chapter: 9, TaskID: "same-task"}}
 	done, err := st.SettleDownloads(batch, files, nil, true)
-	if err != nil || len(done) != 1 || len(done[0].Chapters) != 1 || done[0].Chapters[0] != 9 {
+	if err != nil || len(done) != 1 || !slices.Equal(done[0].Tasks, []backend.DownloadTask{{Chapter: 9, TaskID: "same-task"}}) {
 		t.Fatalf("completed after second move = %+v, %v", done, err)
 	}
 }

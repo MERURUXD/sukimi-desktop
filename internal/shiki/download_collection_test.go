@@ -414,7 +414,7 @@ func TestDownloadReceiptsEmbedded(t *testing.T) {
 	}
 	st = reopen()
 	done, err := st.SettleDownloads(batch+2, files, nil, true)
-	if err != nil || len(done) != 1 || !slices.Equal(done[0].Chapters, []int{1}) || st.HasPendingDownloads() {
+	if err != nil || len(done) != 1 || !slices.Equal(done[0].Tasks, tasks[:1]) || st.HasPendingDownloads() {
 		t.Fatalf("personal activity = %+v, err = %v", done, err)
 	}
 	if _, err := conn.DeleteCompletedDownload(ctx, tasks[1]); !errors.Is(err, backend.ErrDownloadChanged) {

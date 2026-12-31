@@ -68,11 +68,11 @@ func TestDownloadHistoryDelayedNoticeChecksReceipt(t *testing.T) {
 		name      string
 		first     string
 		successor bool
-		want      []int
+		want      []backend.DownloadTask
 	}{
-		{"replaced", "first", false, []int{72}},
-		{"legacy replaced", "", false, []int{72}},
-		{"moved", "first", true, []int{81, 72}},
+		{"replaced", "first", false, []backend.DownloadTask{{Chapter: 72, TaskID: "last"}}},
+		{"legacy replaced", "", false, []backend.DownloadTask{{Chapter: 72, TaskID: "last"}}},
+		{"moved", "first", true, []backend.DownloadTask{{Chapter: 81, TaskID: "first"}, {Chapter: 72, TaskID: "last"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			st := open(t, t.TempDir())
@@ -90,7 +90,7 @@ func TestDownloadHistoryDelayedNoticeChecksReceipt(t *testing.T) {
 				files[81] = backend.CompletedDownload{Chapter: 81, TaskID: tc.first}
 			}
 			done, err := st.SettleDownloads(batch, files, nil, true)
-			if err != nil || len(done) != 1 || !slices.Equal(done[0].Chapters, tc.want) || st.HasPendingDownloads() {
+			if err != nil || len(done) != 1 || !slices.Equal(done[0].Tasks, tc.want) || st.HasPendingDownloads() {
 				t.Fatalf("notice = %+v, %v, want %v", done, err, tc.want)
 			}
 		})
