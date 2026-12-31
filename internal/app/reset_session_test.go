@@ -320,8 +320,16 @@ func TestResetSessionReleasesStoresUndoStateAndRecheckTimers(t *testing.T) {
 		}
 	}
 
-	t.Logf("after %d switches + forgetAccount + idle GC: bmMediaStores=%d aliveBMWeak=%d/%d aliveOffStoreWeak=%d/%d offlineDamageNotedNil=%v prefsConfirm=%v prefsDone=%q prefsUndoRecNil=%v prefsUndoNil=%v stillArmedRecheckTimers=%d/%d HeapAlloc=%d B (%.2f MiB) goroutines=%d",
-		accountCount, len(a.bmMediaStores), aliveBM, len(bmWeaks), aliveOff, len(offWeaks),
+	liveMapEntries := 0
+	for _, wp := range a.bmMediaStores {
+		if wp.Value() != nil {
+			liveMapEntries++
+		}
+	}
+	a.pruneBookmarkMediaStores()
+
+	t.Logf("after %d switches + forgetAccount + idle GC: bmMediaStores=%d (liveBeforePrune=%d) aliveBMWeak=%d/%d aliveOffStoreWeak=%d/%d offlineDamageNotedNil=%v prefsConfirm=%v prefsDone=%q prefsUndoRecNil=%v prefsUndoNil=%v stillArmedRecheckTimers=%d/%d HeapAlloc=%d B (%.2f MiB) goroutines=%d",
+		accountCount, len(a.bmMediaStores), liveMapEntries, aliveBM, len(bmWeaks), aliveOff, len(offWeaks),
 		a.offlineDamageNoted.Value() == nil,
 		a.prefsConfirm, a.prefsDone, a.prefsUndoRec == nil, a.prefsUndo == nil,
 		stillArmed, accountCount, ms.HeapAlloc, float64(ms.HeapAlloc)/(1<<20), runtime.NumGoroutine())
@@ -330,8 +338,11 @@ func TestResetSessionReleasesStoresUndoStateAndRecheckTimers(t *testing.T) {
 		t.Errorf("offlineDamageNoted still points to an offline.Store after forgetAccount + GC")
 	}
 
+	if liveMapEntries != 0 {
+		t.Errorf("bmMediaStores still has live entries after forgetAccount + GC: got %d, want 0", liveMapEntries)
+	}
 	if len(a.bmMediaStores) != 0 {
-		t.Errorf("bmMediaStores not cleared: got %d entries, want 0", len(a.bmMediaStores))
+		t.Errorf("bmMediaStores not cleared after post-GC prune: got %d entries, want 0", len(a.bmMediaStores))
 	}
 	if aliveBM != 0 {
 		t.Errorf("old bookmarkmedia.Store instances still alive: %d/%d, want 0", aliveBM, len(bmWeaks))
@@ -494,6 +505,367 @@ func TestOfflineStateTransitionsStopRecheckTimers(t *testing.T) {
 		got, err := os.ReadFile(sentinelPath)
 		if err != nil || !bytes.Equal(got, sentinelData) {
 			t.Fatalf("sentinel changed after same-state reuse: err=%v got=%x", err, got)
+		}
+	})
+}
+
+func TestBookmarkMediaStoreReuseAcrossSessionSwitchDuringMateDeleteAndRebuild(t *testing.T) {
+	const addr = "https://fake-bm-lifecycle.example"
+
+	newTestApp := func(t *testing.T) (*app, chan func(), string, backend.Account, backend.Account, string, []byte) {
+		t.Helper()
+		baseDir := t.TempDir()
+		offRoot := filepath.Join(baseDir, "offline-root")
+		cfg := &config{
+			path:       filepath.Join(baseDir, "config.json"),
+			Server:     addr,
+			OfflineDir: offRoot,
+		}
+		post := make(chan func(), 64)
+		a := newApp(cfg, nil, func(fn func()) { post <- fn })
+		a.offlineRoot = offRoot
+		a.server = addr
+		t.Cleanup(func() {
+			if a.stop != nil {
+				a.stop()
+			}
+			a.bmMediaWork.Wait()
+		})
+
+		acctA := backend.AccountOf(backend.Instance{Kind: backend.Shiki, ID: "fake-bm-inst-a"}, 101)
+		acctB := backend.AccountOf(backend.Instance{Kind: backend.Shiki, ID: "fake-bm-inst-b"}, 202)
+		stA, err := offline.Open(offRoot, acctA, addr)
+		if err != nil {
+			t.Fatalf("offline.Open(acctA): %v", err)
+		}
+		if err := stA.PutManga(offline.Manga{ID: 7001, Title: "虚构离线哨兵"}, 1); err != nil {
+			t.Fatalf("PutManga: %v", err)
+		}
+		sentinelPath := filepath.Join(offline.Dir(offRoot, acctA), "sentinel-bm.bin")
+		sentinelData := []byte("offline-sentinel-bm-lifecycle-\x00\xfe\xff")
+		if err := os.WriteFile(sentinelPath, sentinelData, 0o644); err != nil {
+			t.Fatalf("write sentinel: %v", err)
+		}
+		a.useAccount(acctA, stA, offRoot, nil)
+		return a, post, offRoot, acctA, acctB, sentinelPath, sentinelData
+	}
+
+	drainPosts := func(post chan func()) {
+		for {
+			select {
+			case fn := <-post:
+				fn()
+			default:
+				return
+			}
+		}
+	}
+
+	t.Run("mateDeleteAcrossForgetAndRelogin", func(t *testing.T) {
+		a, post, offRoot, acctA, acctB, sentinelPath, sentinelData := newTestApp(t)
+		k1 := bookmarkmedia.Key{MangaID: 91, ChapterID: 911, Page: 0}
+		kNew := bookmarkmedia.Key{MangaID: 91, ChapterID: 911, Page: 10}
+		mateDel := bookmarkmedia.Key{MangaID: 91, ChapterID: 911, Page: 1}  // neighbor of k1 (Page+1)
+		mateNew := bookmarkmedia.Key{MangaID: 91, ChapterID: 911, Page: 11} // unrelated mate saved concurrently
+
+		var mainWeak, mateWeak weak.Pointer[bookmarkmedia.Store]
+		func() {
+			mainSt, err := a.bookmarkMediaStore()
+			if err != nil || mainSt == nil {
+				t.Fatalf("bookmarkMediaStore(1): st=%v err=%v", mainSt, err)
+			}
+			mateSt, err := a.bookmarkMateStore()
+			if err != nil || mateSt == nil {
+				t.Fatalf("bookmarkMateStore(1): st=%v err=%v", mateSt, err)
+			}
+			mainWeak, mateWeak = weak.Make(mainSt), weak.Make(mateSt)
+
+			if _, _, err := mainSt.Save(k1, bookmarkmedia.Meta{Ext: ".png"}, makeGalleryTestPNG(tColor(10, 20, 30))); err != nil {
+				t.Fatalf("seed main k1: %v", err)
+			}
+			if _, _, err := mateSt.Save(mateDel, bookmarkmedia.Meta{Ext: ".png"}, makeGalleryTestPNG(tColor(40, 50, 60))); err != nil {
+				t.Fatalf("seed mate mateDel: %v", err)
+			}
+
+			// Gate deleteBookmarkMediaForPages behind a pending channel so the background worker
+			// is guaranteed to still hold mainSt and mateSt while session resets & account switches run.
+			gate := make(chan struct{})
+			a.bmPendingDeletes = map[bmPendingDeleteKey]chan struct{}{
+				{dir: mainSt.Dir(), key: k1}: gate,
+			}
+			a.deleteBookmarkMediaForPages(k1.MangaID, k1.ChapterID, k1.Page)
+
+			// Exercise sign-out, server switch, and switching to a different fake account while delete is in flight.
+			a.resetSession()
+			a.forgetAccount()
+			a.changeServer()
+			stB, err := offline.Open(offRoot, acctB, addr)
+			if err != nil {
+				t.Fatalf("offline.Open(acctB): %v", err)
+			}
+			a.useAccount(acctB, stB, offRoot, nil)
+			if _, err := a.bookmarkMediaStore(); err != nil {
+				t.Fatalf("bookmarkMediaStore(acctB): %v", err)
+			}
+			if _, err := a.bookmarkMateStore(); err != nil {
+				t.Fatalf("bookmarkMateStore(acctB): %v", err)
+			}
+			a.forgetAccount()
+
+			// Quickly re-login acctA while the old delete goroutine is still active.
+			stA2, err := offline.Open(offRoot, acctA, addr)
+			if err != nil {
+				t.Fatalf("offline.Open(acctA2): %v", err)
+			}
+			a.useAccount(acctA, stA2, offRoot, nil)
+
+			reMain, err := a.bookmarkMediaStore()
+			if err != nil || reMain == nil {
+				t.Fatalf("bookmarkMediaStore(2): st=%v err=%v", reMain, err)
+			}
+			reMate, err := a.bookmarkMateStore()
+			if err != nil || reMate == nil {
+				t.Fatalf("bookmarkMateStore(2): st=%v err=%v", reMate, err)
+			}
+			if reMain != mainSt {
+				close(gate)
+				t.Fatal("re-login created a second main bookmarkmedia.Store while background delete still held the first")
+			}
+			if reMate != mateSt {
+				close(gate)
+				t.Fatal("re-login created a second mate bookmarkmedia.Store while background delete still held the first")
+			}
+
+			// Release the blocked delete and run concurrent Saves on the reused main & mate stores.
+			close(gate)
+			var wg sync.WaitGroup
+			wg.Add(2)
+			go func() {
+				defer wg.Done()
+				if _, _, err := reMain.Save(kNew, bookmarkmedia.Meta{Ext: ".png"}, makeGalleryTestPNG(tColor(70, 80, 90))); err != nil {
+					t.Errorf("concurrent reMain.Save(kNew): %v", err)
+				}
+			}()
+			go func() {
+				defer wg.Done()
+				if _, _, err := reMate.Save(mateNew, bookmarkmedia.Meta{Ext: ".png"}, makeGalleryTestPNG(tColor(100, 110, 120))); err != nil {
+					t.Errorf("concurrent reMate.Save(mateNew): %v", err)
+				}
+			}()
+			wg.Wait()
+			a.bmMediaWork.Wait()
+			drainPosts(post)
+
+			// Reopen fresh from disk to verify manifest consistency (neither Save nor Delete lost).
+			root := a.bookmarkMediaRoot()
+			owner := a.offlineOwner().Key()
+			diskMain, err := bookmarkmedia.Open(root, owner)
+			if err != nil || diskMain == nil {
+				t.Fatalf("reopen main from disk: st=%v err=%v", diskMain, err)
+			}
+			if diskMain.Has(k1) || !diskMain.Has(kNew) {
+				t.Fatalf("disk main state mismatch: has(k1)=%v has(kNew)=%v", diskMain.Has(k1), diskMain.Has(kNew))
+			}
+			if stats := diskMain.Stats(); stats.MissingFiles != 0 || stats.Count != 1 {
+				t.Fatalf("disk main stats = %+v, want Count=1 MissingFiles=0", stats)
+			}
+			diskMate, err := bookmarkmedia.Open(bookmarkMateRoot(root), owner)
+			if err != nil || diskMate == nil {
+				t.Fatalf("reopen mate from disk: st=%v err=%v", diskMate, err)
+			}
+			if diskMate.Has(mateDel) || !diskMate.Has(mateNew) {
+				t.Fatalf("disk mate state mismatch: has(mateDel)=%v has(mateNew)=%v", diskMate.Has(mateDel), diskMate.Has(mateNew))
+			}
+			if stats := diskMate.Stats(); stats.MissingFiles != 0 || stats.Count != 1 {
+				t.Fatalf("disk mate stats = %+v, want Count=1 MissingFiles=0", stats)
+			}
+
+			// Switch away after background work finished so old stores become reclaimable.
+			a.resetSession()
+			a.forgetAccount()
+		}()
+
+		for range 4 {
+			runtime.GC()
+		}
+		if mainWeak.Value() != nil || mateWeak.Value() != nil {
+			t.Fatalf("old stores not reclaimed after background delete finished and session switched: mainAlive=%v mateAlive=%v",
+				mainWeak.Value() != nil, mateWeak.Value() != nil)
+		}
+		a.pruneBookmarkMediaStores()
+		if len(a.bmMediaStores) != 0 {
+			t.Fatalf("bmMediaStores not pruned after GC: got %d entries, want 0", len(a.bmMediaStores))
+		}
+		got, err := os.ReadFile(sentinelPath)
+		if err != nil || !bytes.Equal(got, sentinelData) {
+			t.Fatalf("offline sentinel changed: err=%v got=%x", err, got)
+		}
+	})
+
+	t.Run("rebuildAcrossSessionSwitchAndRelogin", func(t *testing.T) {
+		a, post, offRoot, acctA, acctB, sentinelPath, sentinelData := newTestApp(t)
+		k1 := bookmarkmedia.Key{MangaID: 92, ChapterID: 921, Page: 0}
+		kNew := bookmarkmedia.Key{MangaID: 92, ChapterID: 921, Page: 5}
+		mate1 := bookmarkmedia.Key{MangaID: 92, ChapterID: 921, Page: 1}
+		mateNew := bookmarkmedia.Key{MangaID: 92, ChapterID: 921, Page: 6}
+
+		root := a.bookmarkMediaRoot()
+		owner := a.offlineOwner().Key()
+		// Seed valid backing files, then corrupt both manifests on disk before opening through app.
+		seedMain, err := bookmarkmedia.Open(root, owner)
+		if err != nil {
+			t.Fatalf("seed main Open: %v", err)
+		}
+		if _, _, err := seedMain.Save(k1, bookmarkmedia.Meta{Ext: ".png"}, makeGalleryTestPNG(tColor(11, 22, 33))); err != nil {
+			t.Fatalf("seed main Save: %v", err)
+		}
+		seedMate, err := bookmarkmedia.Open(bookmarkMateRoot(root), owner)
+		if err != nil {
+			t.Fatalf("seed mate Open: %v", err)
+		}
+		if _, _, err := seedMate.Save(mate1, bookmarkmedia.Meta{Ext: ".png"}, makeGalleryTestPNG(tColor(44, 55, 66))); err != nil {
+			t.Fatalf("seed mate Save: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(seedMain.Dir(), "manifest.json"), []byte(`{"version":1,"entries":[`), 0o600); err != nil {
+			t.Fatalf("corrupt main manifest: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(seedMate.Dir(), "manifest.json"), []byte(`{"version":1,"entries":[`), 0o600); err != nil {
+			t.Fatalf("corrupt mate manifest: %v", err)
+		}
+		seedMain, seedMate = nil, nil
+
+		var mainWeak, mateWeak weak.Pointer[bookmarkmedia.Store]
+		func() {
+			// Prevent auto-rebuild during initial Open so we control the in-flight rebuild window explicitly.
+			mainDir := bookmarkmedia.Dir(root, owner)
+			mateDir := bookmarkmedia.Dir(bookmarkMateRoot(root), owner)
+			a.bmMediaAutoTried = map[string]bool{mainDir: true, mateDir: true}
+
+			mainSt, mainErr := a.bookmarkMediaStore()
+			if mainSt == nil || !isRecoverableManifestErr(mainErr) {
+				t.Fatalf("bookmarkMediaStore(1): st=%v err=%v, want recoverable manifest error", mainSt, mainErr)
+			}
+			mateSt, mateErr := a.bookmarkMateStore()
+			if mateSt == nil || !isRecoverableManifestErr(mateErr) {
+				t.Fatalf("bookmarkMateStore(1): st=%v err=%v, want recoverable manifest error", mateSt, mateErr)
+			}
+			mainWeak, mateWeak = weak.Make(mainSt), weak.Make(mateSt)
+
+			// Simulate an in-flight background rebuild goroutine holding both mainSt and mateSt.
+			rebuildStarted := make(chan struct{})
+			releaseRebuild := make(chan struct{})
+			var rebuildWG sync.WaitGroup
+			rebuildWG.Add(1)
+			go func() {
+				defer rebuildWG.Done()
+				close(rebuildStarted)
+				<-releaseRebuild
+				if _, err := mainSt.Rebuild(); err != nil {
+					t.Errorf("background mainSt.Rebuild: %v", err)
+				}
+				if _, err := mateSt.Rebuild(); err != nil {
+					t.Errorf("background mateSt.Rebuild: %v", err)
+				}
+			}()
+			<-rebuildStarted
+
+			// Switch session / sign out / switch server / login acctB while rebuild goroutine holds mainSt & mateSt.
+			a.resetSession()
+			a.forgetAccount()
+			a.changeServer()
+			stB, err := offline.Open(offRoot, acctB, addr)
+			if err != nil {
+				t.Fatalf("offline.Open(acctB): %v", err)
+			}
+			a.useAccount(acctB, stB, offRoot, nil)
+			if _, err := a.bookmarkMediaStore(); err != nil {
+				t.Fatalf("bookmarkMediaStore(acctB): %v", err)
+			}
+			a.forgetAccount()
+
+			// Quickly re-login acctA while rebuild is still in flight.
+			stA2, err := offline.Open(offRoot, acctA, addr)
+			if err != nil {
+				t.Fatalf("offline.Open(acctA2): %v", err)
+			}
+			a.useAccount(acctA, stA2, offRoot, nil)
+			// Mark auto-tried so re-login exercises explicit concurrent Save against the in-flight Rebuild.
+			a.bmMediaAutoTried = map[string]bool{mainDir: true, mateDir: true}
+
+			reMain, _ := a.bookmarkMediaStore()
+			reMate, _ := a.bookmarkMateStore()
+			if reMain != mainSt {
+				close(releaseRebuild)
+				rebuildWG.Wait()
+				t.Fatal("re-login created a second main bookmarkmedia.Store while background rebuild still held the first")
+			}
+			if reMate != mateSt {
+				close(releaseRebuild)
+				rebuildWG.Wait()
+				t.Fatal("re-login created a second mate bookmarkmedia.Store while background rebuild still held the first")
+			}
+
+			// Release background Rebuild and concurrently Save new entries on the reused stores.
+			close(releaseRebuild)
+			var saveWG sync.WaitGroup
+			saveWG.Add(2)
+			go func() {
+				defer saveWG.Done()
+				if _, _, err := reMain.Save(kNew, bookmarkmedia.Meta{Ext: ".png"}, makeGalleryTestPNG(tColor(77, 88, 99))); err != nil {
+					t.Errorf("concurrent reMain.Save(kNew): %v", err)
+				}
+			}()
+			go func() {
+				defer saveWG.Done()
+				if _, _, err := reMate.Save(mateNew, bookmarkmedia.Meta{Ext: ".png"}, makeGalleryTestPNG(tColor(111, 122, 133))); err != nil {
+					t.Errorf("concurrent reMate.Save(mateNew): %v", err)
+				}
+			}()
+			rebuildWG.Wait()
+			saveWG.Wait()
+			a.bmMediaWork.Wait()
+			drainPosts(post)
+
+			// Reopen fresh from disk: manifest must be healthy and contain both rebuilt and concurrently saved entries.
+			diskMain, err := bookmarkmedia.Open(root, owner)
+			if err != nil || diskMain == nil {
+				t.Fatalf("reopen main from disk after rebuild: st=%v err=%v", diskMain, err)
+			}
+			if !diskMain.Has(k1) || !diskMain.Has(kNew) {
+				t.Fatalf("disk main state mismatch after rebuild: has(k1)=%v has(kNew)=%v", diskMain.Has(k1), diskMain.Has(kNew))
+			}
+			if stats := diskMain.Stats(); stats.MissingFiles != 0 || stats.Count != 2 {
+				t.Fatalf("disk main stats = %+v, want Count=2 MissingFiles=0", stats)
+			}
+			diskMate, err := bookmarkmedia.Open(bookmarkMateRoot(root), owner)
+			if err != nil || diskMate == nil {
+				t.Fatalf("reopen mate from disk after rebuild: st=%v err=%v", diskMate, err)
+			}
+			if !diskMate.Has(mate1) || !diskMate.Has(mateNew) {
+				t.Fatalf("disk mate state mismatch after rebuild: has(mate1)=%v has(mateNew)=%v", diskMate.Has(mate1), diskMate.Has(mateNew))
+			}
+			if stats := diskMate.Stats(); stats.MissingFiles != 0 || stats.Count != 2 {
+				t.Fatalf("disk mate stats = %+v, want Count=2 MissingFiles=0", stats)
+			}
+
+			a.resetSession()
+			a.forgetAccount()
+		}()
+
+		for range 4 {
+			runtime.GC()
+		}
+		if mainWeak.Value() != nil || mateWeak.Value() != nil {
+			t.Fatalf("old stores not reclaimed after rebuild finished and session switched: mainAlive=%v mateAlive=%v",
+				mainWeak.Value() != nil, mateWeak.Value() != nil)
+		}
+		a.pruneBookmarkMediaStores()
+		if len(a.bmMediaStores) != 0 {
+			t.Fatalf("bmMediaStores not pruned after GC: got %d entries, want 0", len(a.bmMediaStores))
+		}
+		got, err := os.ReadFile(sentinelPath)
+		if err != nil || !bytes.Equal(got, sentinelData) {
+			t.Fatalf("offline sentinel changed: err=%v got=%x", err, got)
 		}
 	})
 }

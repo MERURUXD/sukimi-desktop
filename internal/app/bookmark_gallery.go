@@ -346,31 +346,14 @@ func (a *app) resetBookmarkGallery() {
 	a.pruneBookmarkMediaStores()
 }
 
+// pruneBookmarkMediaStores removes directory entries whose weak pointer has
+// already been cleared by GC. Entries whose Store is still live (whether held
+// by the current gallery or by any in-flight background delete/rebuild/save/
+// spread/export goroutine) are intentionally retained so re-entering the same
+// directory always reuses that instance and its persistMu write lock.
 func (a *app) pruneBookmarkMediaStores() {
-	if len(a.bmMediaStores) == 0 {
-		a.bmMediaStores = nil
-		return
-	}
-	var curMain, curMate string
-	if root := a.bookmarkMediaRoot(); root != "" {
-		if owner := a.offlineOwner().Key(); owner != "" {
-			curMain = bookmarkmedia.Dir(root, owner)
-			curMate = bookmarkmedia.Dir(bookmarkMateRoot(root), owner)
-		}
-	}
-	var pendingDirs map[string]bool
-	for pk := range a.bmPendingDeletes {
-		if pendingDirs == nil {
-			pendingDirs = map[string]bool{}
-		}
-		pendingDirs[pk.dir] = true
-	}
 	for dir, wp := range a.bmMediaStores {
 		if wp.Value() == nil {
-			delete(a.bmMediaStores, dir)
-			continue
-		}
-		if dir != curMain && dir != curMate && !pendingDirs[dir] {
 			delete(a.bmMediaStores, dir)
 		}
 	}
@@ -1467,6 +1450,10 @@ func (a *app) bookmarkMediaStore() (*bookmarkmedia.Store, error) {
 	if st == nil {
 		g.media, g.mediaOwner, g.mediaRoot = nil, owner, root
 		return nil, err
+	}
+	a.pruneBookmarkMediaStores()
+	if a.bmMediaStores == nil {
+		a.bmMediaStores = map[string]weak.Pointer[bookmarkmedia.Store]{}
 	}
 	a.bmMediaStores[dir] = weak.Make(st)
 	g.media, g.mediaOwner, g.mediaRoot = st, owner, root

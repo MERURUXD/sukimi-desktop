@@ -127,6 +127,7 @@ func (a *app) bookmarkMateStore() (*bookmarkmedia.Store, error) {
 		if st == nil {
 			return nil, err
 		}
+		a.pruneBookmarkMediaStores()
 		if a.bmMediaStores == nil {
 			a.bmMediaStores = map[string]weak.Pointer[bookmarkmedia.Store]{}
 		}
