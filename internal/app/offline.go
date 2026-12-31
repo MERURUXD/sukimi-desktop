@@ -653,6 +653,9 @@ func (a *app) releaseOfflineSyncGuard(account backend.Account, g *offlineSyncAcc
 }
 
 func (a *app) syncOffline() {
+	if a.offlineMoving {
+		return
+	}
 	st, s, ctx := a.offStore(), a.conn, a.sessionCtx
 	// Replay only to the account that owns the offline store. Reusing an address with a different server or account does not make chapter IDs interchangeable.
 	if st == nil || s == nil || st.Owner() != a.account {
@@ -700,7 +703,9 @@ func (a *app) syncOffline() {
 		})
 		return u.Manga, w.Read
 	}
+	a.offlineSyncWG.Add(1)
 	a.later(func() func() {
+		defer a.offlineSyncWG.Done()
 		if ctx.Err() != nil {
 			return func() {
 				a.offlineSyncing = false
@@ -726,7 +731,7 @@ func (a *app) syncOffline() {
 			}
 			if a.offlineSyncAgain {
 				a.offlineSyncAgain = false
-				if ctx.Err() == nil {
+				if ctx.Err() == nil && !a.offlineMoving {
 					a.syncOffline()
 				}
 			}

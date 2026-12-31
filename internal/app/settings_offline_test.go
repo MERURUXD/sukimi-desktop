@@ -1458,3 +1458,413 @@ func TestOfflineMoveBlocksManagedDirectoriesAndSymlinkedRoots(t *testing.T) {
 		t.Fatalf("valid target should contain moved offline dir: %v", err)
 	}
 }
+
+func TestOfflineMoveWaitsForInFlightSync(t *testing.T) {
+	from := t.TempDir()
+	to := t.TempDir()
+	cfgDir := t.TempDir()
+	addr := "https://offline.example"
+	owner := suwayomiAccount(addr)
+
+	st, err := offline.Open(from, owner, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutManga(offline.Manga{
+		ID:       1,
+		Title:    "虚构作品",
+		Chapters: []offline.Chapter{{ID: 1001, Order: 1, Name: "第 1 话"}},
+	}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Record(offline.Progress{Chapter: 1001, Page: 5, Read: true, At: 200}, true); err != nil {
+		t.Fatal(err)
+	}
+
+	moveStarted := make(chan struct{}, 1)
+	origMove := moveOfflineRoot
+	moveOfflineRoot = func(src, dst string) (func() (func() error, error), string, error) {
+		select {
+		case moveStarted <- struct{}{}:
+		default:
+		}
+		return origMove(src, dst)
+	}
+	t.Cleanup(func() { moveOfflineRoot = origMove })
+
+	saveStarted := make(chan struct{})
+	releaseSave := make(chan struct{})
+	var saveOnce atomic.Bool
+	conn := &stubSyncConn{
+		details: map[int]backend.MangaDetail{
+			1: {
+				Chapters: []backend.Chapter{{ID: 1001, Pages: 10, LastPage: 0, Read: false}},
+			},
+		},
+		onSave: func(p backend.Progress) {
+			if saveOnce.CompareAndSwap(false, true) {
+				close(saveStarted)
+				<-releaseSave
+			}
+		},
+	}
+
+	h := newSyncAppHarness(t, owner, st, conn)
+	h.do(func() {
+		h.a.offlineRoot = from
+		h.a.cfg = &config{path: filepath.Join(cfgDir, "config.json"), Server: addr, OfflineDir: from}
+		if err := h.a.cfg.save(); err != nil {
+			t.Fatal(err)
+		}
+		h.a.syncOffline()
+	})
+
+	select {
+	case <-saveStarted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for SaveProgress to start")
+	}
+
+	// Trigger offline directory move while SaveProgress is still in flight.
+	// Also verify syncOffline and a second startOfflineMove are ignored while moving.
+	h.do(func() {
+		h.a.startOfflineMove(to)
+		h.a.startOfflineMove(to)
+		h.a.syncOffline()
+		if h.a.offlineSyncAgain {
+			t.Error("syncOffline should not set offlineSyncAgain while offlineMoving is true")
+		}
+	})
+
+	select {
+	case <-moveStarted:
+		close(releaseSave)
+		t.Fatal("moveOfflineRoot started before in-flight syncOffline finished")
+	case <-time.After(150 * time.Millisecond):
+	}
+	close(releaseSave)
+
+	// Wait until move, reopen, and any follow-up sync settle completely.
+	deadline := time.NewTimer(5 * time.Second)
+	defer deadline.Stop()
+	for {
+		var done bool
+		h.do(func() {
+			done = !h.a.offlineMoving && !h.a.offlineCleaning && !h.a.offlineSyncing && !h.a.offlineSyncAgain &&
+				h.a.inflight.Load() == 0 && h.a.offlineRoot == to && h.a.off != nil && h.a.off.store != nil
+		})
+		if done {
+			break
+		}
+		select {
+		case <-deadline.C:
+			t.Fatalf("timed out waiting for move and sync to settle (moving=%v syncing=%v inflight=%d)",
+				h.a.offlineMoving, h.a.offlineSyncing, h.a.inflight.Load())
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+
+	if got := len(conn.savedProgress()); got != 1 {
+		t.Errorf("SaveProgress calls = %d; want 1", got)
+	}
+	if _, err := os.Stat(filepath.Join(from, "offline")); !os.IsNotExist(err) {
+		t.Errorf("old offline directory should not be recreated after move: stat err = %v", err)
+	}
+	reopened, err := offline.Open(to, owner, addr)
+	if err != nil {
+		t.Fatalf("reopen moved store: %v", err)
+	}
+	if pending := reopened.PendingByManga(); len(pending) != 0 {
+		t.Errorf("moved store pending queue = %+v; want empty", pending)
+	}
+}
+
+func TestOfflineMoveBlockedWhileSyncing(t *testing.T) {
+	from := t.TempDir()
+	to := t.TempDir()
+	cfgDir := t.TempDir()
+
+	var dialogCalls atomic.Int32
+	dialogStarted := make(chan struct{}, 1)
+	releaseDialog := make(chan struct{})
+	post := make(chan func(), 8)
+
+	a := &app{
+		offlineRoot:    from,
+		offlineSyncing: true,
+		cfg:            &config{path: filepath.Join(cfgDir, "config.json"), OfflineDir: from},
+		post:           func(apply func()) { post <- apply },
+		shell: shell{
+			openFile: func(mygo.OpenDialogOptions) ([]string, error) {
+				dialogCalls.Add(1)
+				select {
+				case dialogStarted <- struct{}{}:
+				default:
+				}
+				<-releaseDialog
+				return []string{to}, nil
+			},
+		},
+	}
+
+	// 1. UI button must be disabled while offlineSyncing is true.
+	tt := newTester(a.offlineSettings)
+	_ = tt.Click(zh.SettingsOfflineChange())
+	if got := dialogCalls.Load(); got != 0 {
+		t.Fatalf("change button opened folder picker while offlineSyncing=true (calls=%d)", got)
+	}
+
+	// 2. Pre-dialog pickOfflineDir gate must return early while offlineSyncing is true.
+	if err := a.pickOfflineDir(); err != nil {
+		t.Fatalf("pickOfflineDir returned unexpected error: %v", err)
+	}
+	if a.offlinePicking || dialogCalls.Load() != 0 {
+		t.Fatalf("pickOfflineDir should not start picker while offlineSyncing=true (picking=%v calls=%d)", a.offlinePicking, dialogCalls.Load())
+	}
+
+	// 3. Post-dialog pickOfflineDir gate: syncOffline starts while the folder dialog is open.
+	a.offlineSyncing = false
+	if err := a.pickOfflineDir(); err != nil {
+		t.Fatalf("pickOfflineDir returned unexpected error: %v", err)
+	}
+	select {
+	case <-dialogStarted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for folder dialog to open")
+	}
+
+	a.offlineSyncing = true
+	close(releaseDialog)
+	runPosts(t, post, "等待目录选择器返回并被同步态拦截", func() bool {
+		return !a.offlinePicking && a.inflight.Load() == 0
+	})
+	if a.offlineMoving || a.offlineRoot != from {
+		t.Fatalf("move should not start when offlineSyncing became true during dialog (moving=%v root=%q)", a.offlineMoving, a.offlineRoot)
+	}
+}
+
+type lateReturnSyncConn struct {
+	*stubSyncConn
+	saveStarted chan struct{}
+	releaseSave chan struct{}
+	once        atomic.Bool
+}
+
+func (c *lateReturnSyncConn) SaveProgress(ctx context.Context, p backend.Progress) (backend.Unread, error) {
+	if c.once.CompareAndSwap(false, true) {
+		close(c.saveStarted)
+		<-c.releaseSave
+		// Return success even if ctx was cancelled while in flight, simulating a response
+		// arriving right as resetSession ran so syncOffline still calls st.Settle(p).
+		c.stubSyncConn.mu.Lock()
+		c.stubSyncConn.saved = append(c.stubSyncConn.saved, p)
+		c.stubSyncConn.mu.Unlock()
+		return backend.Unread{Manga: p.Chapter / 1000}, nil
+	}
+	return c.stubSyncConn.SaveProgress(ctx, p)
+}
+
+func TestOfflineMoveDrainsStaleSyncAcrossSessionReset(t *testing.T) {
+	from := t.TempDir()
+	to := t.TempDir()
+	cfgDir := t.TempDir()
+	addr := "https://offline.example"
+	owner := suwayomiAccount(addr)
+
+	st, err := offline.Open(from, owner, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutManga(offline.Manga{
+		ID:       1,
+		Title:    "虚构作品",
+		Chapters: []offline.Chapter{{ID: 1001, Order: 1, Name: "第 1 话"}},
+	}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Record(offline.Progress{Chapter: 1001, Page: 5, Read: true, At: 200}, true); err != nil {
+		t.Fatal(err)
+	}
+
+	moveStarted := make(chan struct{}, 1)
+	origMove := moveOfflineRoot
+	moveOfflineRoot = func(src, dst string) (func() (func() error, error), string, error) {
+		select {
+		case moveStarted <- struct{}{}:
+		default:
+		}
+		return origMove(src, dst)
+	}
+	t.Cleanup(func() { moveOfflineRoot = origMove })
+
+	saveStarted := make(chan struct{})
+	releaseSave := make(chan struct{})
+	conn := &lateReturnSyncConn{
+		stubSyncConn: &stubSyncConn{
+			details: map[int]backend.MangaDetail{
+				1: {
+					Chapters: []backend.Chapter{{ID: 1001, Pages: 10, LastPage: 0, Read: false}},
+				},
+			},
+		},
+		saveStarted: saveStarted,
+		releaseSave: releaseSave,
+	}
+
+	h := newSyncAppHarness(t, owner, st, conn)
+	h.do(func() {
+		h.a.offlineRoot = from
+		h.a.cfg = &config{path: filepath.Join(cfgDir, "config.json"), Server: addr, OfflineDir: from}
+		if err := h.a.cfg.save(); err != nil {
+			t.Fatal(err)
+		}
+		h.a.syncOffline()
+	})
+
+	select {
+	case <-saveStarted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for session 1 SaveProgress to start")
+	}
+
+	// resetSession clears a.offlineSyncing, but the old goroutine is still active on the old store.
+	h.do(func() {
+		h.a.resetSession()
+		if h.a.offlineSyncing {
+			t.Error("resetSession should clear offlineSyncing")
+		}
+		h.a.startOfflineMove(to)
+	})
+
+	select {
+	case <-moveStarted:
+		close(releaseSave)
+		t.Fatal("moveOfflineRoot started before stale pre-reset syncOffline finished")
+	case <-time.After(150 * time.Millisecond):
+	}
+	close(releaseSave)
+
+	deadline := time.NewTimer(5 * time.Second)
+	defer deadline.Stop()
+	for {
+		var done bool
+		h.do(func() {
+			done = !h.a.offlineMoving && !h.a.offlineCleaning && h.a.inflight.Load() == 0 && h.a.offlineRoot == to
+		})
+		if done {
+			break
+		}
+		select {
+		case <-deadline.C:
+			t.Fatalf("timed out waiting for move after session reset (moving=%v inflight=%d)",
+				h.a.offlineMoving, h.a.inflight.Load())
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+
+	if got := len(conn.savedProgress()); got != 1 {
+		t.Errorf("SaveProgress calls = %d; want 1", got)
+	}
+	if _, err := os.Stat(filepath.Join(from, "offline")); !os.IsNotExist(err) {
+		t.Errorf("old offline directory should not be recreated by stale sync: stat err = %v", err)
+	}
+	reopened, err := offline.Open(to, owner, addr)
+	if err != nil {
+		t.Fatalf("reopen moved store: %v", err)
+	}
+	if pending := reopened.PendingByManga(); len(pending) != 0 {
+		t.Errorf("moved store pending queue = %+v; want empty", pending)
+	}
+}
+
+func TestOfflineMoveUnblocksWhenSyncCancelledBySessionReset(t *testing.T) {
+	from := t.TempDir()
+	to := t.TempDir()
+	cfgDir := t.TempDir()
+	addr := "https://offline.example"
+	owner := suwayomiAccount(addr)
+
+	st, err := offline.Open(from, owner, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutManga(offline.Manga{
+		ID:       1,
+		Title:    "虚构作品",
+		Chapters: []offline.Chapter{{ID: 1001, Order: 1, Name: "第 1 话"}},
+	}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Record(offline.Progress{Chapter: 1001, Page: 5, Read: true, At: 200}, true); err != nil {
+		t.Fatal(err)
+	}
+
+	saveStarted := make(chan struct{})
+	var saveOnce atomic.Bool
+	conn := &stubSyncConn{
+		details: map[int]backend.MangaDetail{
+			1: {
+				Chapters: []backend.Chapter{{ID: 1001, Pages: 10, LastPage: 0, Read: false}},
+			},
+		},
+		onSaveCtx: func(ctx context.Context, p backend.Progress) {
+			if saveOnce.CompareAndSwap(false, true) {
+				close(saveStarted)
+			}
+			<-ctx.Done()
+		},
+	}
+
+	h := newSyncAppHarness(t, owner, st, conn)
+	h.do(func() {
+		h.a.offlineRoot = from
+		h.a.cfg = &config{path: filepath.Join(cfgDir, "config.json"), Server: addr, OfflineDir: from}
+		if err := h.a.cfg.save(); err != nil {
+			t.Fatal(err)
+		}
+		h.a.syncOffline()
+	})
+
+	select {
+	case <-saveStarted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for SaveProgress to block")
+	}
+
+	// Start the move while SaveProgress is blocked on a slow network, then sign out (resetSession + clear conn).
+	h.do(func() {
+		h.a.startOfflineMove(to)
+		h.a.conn = nil
+		h.a.resetSession()
+	})
+
+	deadline := time.NewTimer(5 * time.Second)
+	defer deadline.Stop()
+	for {
+		var done bool
+		h.do(func() {
+			done = !h.a.offlineMoving && !h.a.offlineCleaning && h.a.inflight.Load() == 0 && h.a.offlineRoot == to
+		})
+		if done {
+			break
+		}
+		select {
+		case <-deadline.C:
+			t.Fatalf("timed out waiting for move to unblock after session cancel (moving=%v inflight=%d)",
+				h.a.offlineMoving, h.a.inflight.Load())
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+
+	if _, err := os.Stat(filepath.Join(from, "offline")); !os.IsNotExist(err) {
+		t.Errorf("old offline directory should not exist after move: stat err = %v", err)
+	}
+	reopened, err := offline.Open(to, owner, addr)
+	if err != nil {
+		t.Fatalf("reopen moved store: %v", err)
+	}
+	// Because SaveProgress was cancelled before completing, the pending item should remain preserved in the moved store.
+	if pending := reopened.PendingByManga(); len(pending[1]) != 1 {
+		t.Errorf("moved store pending queue = %+v; want 1 preserved item after cancelled sync", pending)
+	}
+}
