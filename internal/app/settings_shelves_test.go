@@ -160,6 +160,80 @@ func TestShelfPageOrdersCreatesAndDeletes(t *testing.T) {
 	}
 }
 
+func TestShelfPageDuplicateNameFollowsDraft(t *testing.T) {
+	for _, action := range []string{"create", "rename"} {
+		t.Run(action, func(t *testing.T) {
+			w := manageShelves(t)
+			label := zh.ShelfNameNew()
+			if action == "rename" {
+				label = zh.ShelfName()
+				w.click(zh.ShelfEdit("周更"))
+				w.settle()
+			}
+			replace := func(name string) {
+				w.click(label)
+				w.tt.Key(ui.Cmd, ui.KeyA)
+				w.tt.Type(name)
+			}
+			check := func(name string, taken bool) {
+				t.Helper()
+				field, ok := w.tt.AccessNamed(label)
+				if !ok || field.Value != name {
+					t.Fatalf("field %q = %q, want %q", label, field.Value, name)
+				}
+				if got := w.tt.HasText(zh.ShelfErrorNameTaken()); got != taken {
+					t.Errorf("duplicate warning for %q = %v, want %v", name, got, taken)
+				}
+			}
+			replace("短篇")
+			check("短篇", false)
+			w.tt.Key(0, ui.KeyEnter)
+			w.settle()
+			check("短篇", true)
+			if action == "rename" {
+				w.typeInto(zh.ShelfNameNew(), "新书")
+				check("短篇", true)
+			}
+			replace("　短篇 ")
+			check("　短篇 ", true)
+			for range "　短篇 " {
+				w.tt.Key(0, ui.KeyBackspace)
+			}
+			check("", false)
+			typeKeys(w.tt, "睡前")
+			check("睡前", false)
+			replace("周更")
+			check("周更", action == "create")
+			replace("短篇")
+			check("短篇", true)
+			w.tt.SetLocale("en")
+			if !w.tt.HasText(locales.In("en").ShelfErrorNameTaken()) || w.tt.HasText(zh.ShelfErrorNameTaken()) {
+				t.Errorf("duplicate warning did not follow the locale: %q", w.tt.Texts())
+			}
+		})
+	}
+}
+
+func TestShelfPageNameEditKeepsWriteFailure(t *testing.T) {
+	w := manageShelves(t)
+	w.down.Store(true)
+	w.typeInto(zh.ShelfNameNew(), "睡前")
+	w.click(zh.SettingsCategoryCreate())
+	w.managed("failed create and reload")
+	w.down.Store(false)
+	check := func() {
+		t.Helper()
+		for _, text := range []string{zh.ShelfNewFailed(zh.ErrorNetworkUnavailable()), zh.LibraryCategoriesLoadFailed(zh.ErrorNetworkUnavailable())} {
+			if !w.tt.HasText(text) {
+				t.Fatalf("missing failure %q: %q", text, w.tt.Texts())
+			}
+		}
+	}
+	check()
+	w.typeInto(zh.ShelfNameNew(), "读")
+	check()
+}
+
 // Escape closes the open row first, then the page, and drops the draft.
 func TestShelfPageEscape(t *testing.T) {
 	w := manageShelves(t)
@@ -550,6 +624,9 @@ func TestShelfPageSmartErrorBelongsToSmartSection(t *testing.T) {
 	smartHead, _ = w.tt.Find(zh.ShelfSmart())
 	if manualProb.Y <= manualHead.Y || manualProb.Y >= smartHead.Y {
 		t.Fatalf("manual error rendered outside manual section: probY=%v manualY=%v smartY=%v", manualProb.Y, manualHead.Y, smartHead.Y)
+	}
+	if !w.tt.HasText(smartErr) {
+		t.Fatal("manual name validation replaced the smart shelf write failure")
 	}
 }
 
