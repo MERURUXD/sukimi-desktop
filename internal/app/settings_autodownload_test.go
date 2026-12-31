@@ -538,6 +538,169 @@ func TestDownloadScopeGroupErrorsDoNotOverwriteEachOther(t *testing.T) {
 	})
 }
 
+func TestDownloadScopeNormalReloadBlocksWritesAndShowsRemoteChange(t *testing.T) {
+	w, ic := openDownloadScopeForTest(t)
+
+	var weeklyCatID, shortCatID int
+	for _, s := range w.a.scopeShelves(zh) {
+		switch s.name {
+		case "周更":
+			weeklyCatID = s.category
+		case "短篇":
+			shortCatID = s.category
+		}
+	}
+	if weeklyCatID == 0 || shortCatID == 0 {
+		t.Fatalf("missing expected categories: weekly=%d short=%d", weeklyCatID, shortCatID)
+	}
+
+	// 1. Trigger an ordinary smart shelf save failure so the Retry ("重新读取") action appears.
+	ic.setScopeFn = func(context.Context, backend.DownloadScopePatch) (backend.DownloadScope, error) {
+		return backend.DownloadScope{}, backend.ErrServerBusy
+	}
+	w.pick(zh.SettingsDownloadScopeSmart(), zh.SettingsDownloadScopeSmartNone(), "快追平")
+	w.until("smart write failed", func() bool {
+		return w.a.inflight.Load() == 0 && w.a.dlPolicy.status == dlPolicyReady && errors.Is(w.a.dlPolicy.smartSaveErr, backend.ErrServerBusy)
+	})
+	w.settle()
+	if w.a.dlPolicy.scopeUnconfirmed {
+		t.Fatalf("ordinary smart save failure must not set scopeUnconfirmed")
+	}
+	if node, ok := w.tt.AccessNamed(zh.SettingsPickerAria("周更", zh.SettingsDownloadScopeUnset())); !ok || node.Disabled {
+		t.Fatalf("other group picker must remain usable after ordinary save failure: ok=%v disabled=%v", ok, node.Disabled)
+	}
+
+	// 2. Prepare a delayed authoritative DownloadScope reload carrying a remote change to another category ("短篇").
+	reloadStarted := make(chan struct{})
+	releaseReload := make(chan struct{})
+	var closeReloadOnce sync.Once
+	closeReload := func() { closeReloadOnce.Do(func() { close(releaseReload) }) }
+	t.Cleanup(closeReload)
+
+	var setScopeCalls, setCategoryCalls atomic.Int32
+	ic.scopeFn = func(ctx context.Context) (backend.DownloadScope, error) {
+		close(reloadStarted)
+		<-releaseReload
+		scope, err := ic.DownloadPolicy.DownloadScope(ctx)
+		if err != nil {
+			return scope, err
+		}
+		if scope.Categories == nil {
+			scope.Categories = map[int]backend.Inclusion{}
+		}
+		scope.Categories[shortCatID] = backend.InclusionExclude
+		return scope, nil
+	}
+	ic.setScopeFn = func(ctx context.Context, patch backend.DownloadScopePatch) (backend.DownloadScope, error) {
+		setScopeCalls.Add(1)
+		return ic.DownloadPolicy.SetDownloadScope(ctx, patch)
+	}
+	ic.setCategoryFn = func(ctx context.Context, categoryID int, include backend.Inclusion) error {
+		setCategoryCalls.Add(1)
+		return ic.DownloadPolicy.SetCategoryDownload(ctx, categoryID, include)
+	}
+
+	// 3. Click Retry on the smart save error; while the normal reload is in flight, controls must disable and writes must be rejected.
+	w.click(zh.CommonRetry())
+	<-reloadStarted
+	w.settle()
+
+	if w.a.dlPolicy.status != dlPolicyLoading || !w.a.dlPolicy.scopeLoaded || w.a.dlPolicy.scopeUnconfirmed {
+		t.Fatalf("during normal reload: status=%v scopeLoaded=%v scopeUnconfirmed=%v", w.a.dlPolicy.status, w.a.dlPolicy.scopeLoaded, w.a.dlPolicy.scopeUnconfirmed)
+	}
+	pickers := []string{
+		zh.SettingsPickerAria("周更", zh.SettingsDownloadScopeUnset()),
+		zh.SettingsPickerAria("短篇", zh.SettingsDownloadScopeUnset()),
+		zh.SettingsPickerAria(zh.SettingsDownloadScopeSmart(), zh.SettingsDownloadScopeSmartNone()),
+	}
+	for _, label := range pickers {
+		node, ok := w.tt.AccessNamed(label)
+		if !ok {
+			t.Fatalf("missing picker %q during normal reload", label)
+		}
+		if !node.Disabled {
+			t.Fatalf("picker %q must be disabled while normal reload is in flight", label)
+		}
+	}
+
+	var manualErr, smartErr error
+	act(func() {
+		manualErr = w.a.setCategoryDownload(weeklyCatID, backend.InclusionInclude)
+		id := w.shelf("快追平").key.id
+		smartErr = w.a.setDownloadScope(dlScopeTargetSmart, backend.DownloadScopePatch{ShelfID: &id})
+	})()
+	if !errors.Is(manualErr, errDownloadPolicyBusy) || !errors.Is(smartErr, errDownloadPolicyBusy) {
+		t.Fatalf("writes during normal reload must return errDownloadPolicyBusy, got manual=%v smart=%v", manualErr, smartErr)
+	}
+	if setCategoryCalls.Load() != 0 || setScopeCalls.Load() != 0 {
+		t.Fatalf("expected 0 writes during normal reload, got category=%d scope=%d", setCategoryCalls.Load(), setScopeCalls.Load())
+	}
+
+	// 4. Release the delayed reload and verify the remote change on "短篇" is reflected in both state and UI.
+	ic.scopeFn = nil
+	ic.setScopeFn = nil
+	ic.setCategoryFn = nil
+	closeReload()
+	w.until("normal reload completed", func() bool {
+		return w.a.inflight.Load() == 0 && w.a.dlPolicy.status == dlPolicyReady
+	})
+	w.settle()
+
+	if got := w.a.dlPolicy.scope.Categories[shortCatID]; got != backend.InclusionExclude {
+		t.Fatalf("remote change on 短篇 lost: got %q, want %q", got, backend.InclusionExclude)
+	}
+	shortPicker, ok := w.tt.AccessNamed(zh.SettingsPickerAria("短篇", zh.SettingsDownloadScopeExclude()))
+	if !ok {
+		t.Fatalf("UI did not reflect remote change on 短篇; texts=%q", w.tt.Texts())
+	}
+	if shortPicker.Disabled {
+		t.Fatalf("picker for 短篇 must re-enable after reload completes")
+	}
+}
+
+func TestDownloadScopeUnloadedWriteFailureIsRecoverable(t *testing.T) {
+	w, ic := openDownloadScopeForTest(t)
+	ic.setScopeFn = func(context.Context, backend.DownloadScopePatch) (backend.DownloadScope, error) {
+		return backend.DownloadScope{}, backend.ErrServerBusy
+	}
+
+	// Direct smart write while scope is unloaded (!scopeLoaded) fails with a non-ErrIncomplete error.
+	act(func() {
+		w.a.resetDownloadPolicy()
+		id := w.shelf("快追平").key.id
+		if err := w.a.setDownloadScope(dlScopeTargetSmart, backend.DownloadScopePatch{ShelfID: &id}); err != nil {
+			t.Errorf("unloaded direct write should be allowed, got %v", err)
+		}
+	})()
+	w.until("unloaded write failed", func() bool {
+		return w.a.inflight.Load() == 0 && w.a.dlPolicy != nil && w.a.dlPolicy.status != dlPolicySaving
+	})
+	w.settle()
+
+	st := w.a.dlPolicy
+	if st.scopeLoaded || st.status != dlPolicyFailed || !st.scopeUnconfirmed || !errors.Is(st.err, backend.ErrServerBusy) || !errors.Is(st.smartSaveErr, backend.ErrServerBusy) {
+		t.Fatalf("unexpected unloaded write failure state: loaded=%v status=%v unconfirmed=%v err=%v smartSaveErr=%v",
+			st.scopeLoaded, st.status, st.scopeUnconfirmed, st.err, st.smartSaveErr)
+	}
+
+	wantErrMsg := settingsErrorMessage(zh, backend.ErrServerBusy)
+	if !w.tt.HasText(wantErrMsg) {
+		t.Fatalf("unloaded write failure must display recoverable error %q instead of spinning; texts=%q", wantErrMsg, w.tt.Texts())
+	}
+
+	// Clicking Retry recovers by loading the scope cleanly.
+	ic.setScopeFn = nil
+	w.click(zh.CommonRetry())
+	w.until("recovered after retry", func() bool {
+		return w.a.inflight.Load() == 0 && w.a.dlPolicy.status == dlPolicyReady && w.a.dlPolicy.scopeLoaded && !w.a.dlPolicy.scopeUnconfirmed && w.a.dlPolicy.err == nil
+	})
+	w.settle()
+
+	if node, ok := w.tt.AccessNamed(zh.SettingsPickerAria("周更", zh.SettingsDownloadScopeUnset())); !ok || node.Disabled {
+		t.Fatalf("manual picker must be enabled after recovery: ok=%v disabled=%v", ok, node.Disabled)
+	}
+}
+
 // The count outlives the session and drives the window: with 3 ahead, chapter
 // 10 asks for 11 to 13 and chapter 11 for 12 to 14, of which only 14 is new.
 func TestDownloadAheadFollowsSavedCount(t *testing.T) {

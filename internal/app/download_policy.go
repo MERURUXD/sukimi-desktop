@@ -423,7 +423,7 @@ func (a *app) setDownloadScope(target downloadScopeTarget, patch backend.Downloa
 		st.scopeUnconfirmed = false
 		return backend.ErrNotSupported
 	}
-	if st.status == dlPolicySaving || st.status == dlPolicyFailed || st.scopeUnconfirmed {
+	if st.status == dlPolicySaving || st.status == dlPolicyLoading || st.status == dlPolicyFailed || st.scopeUnconfirmed {
 		return errDownloadPolicyBusy
 	}
 	if patch.ShelfID != nil {
@@ -483,6 +483,8 @@ func (a *app) saveDownloadPolicy(st *downloadPolicyState, target downloadScopeTa
 					st.status = dlPolicyReady
 				} else {
 					st.status = dlPolicyFailed
+					st.err = err
+					st.scopeUnconfirmed = true
 				}
 				if again || errors.Is(err, backend.ErrIncomplete) {
 					a.loadDownloadPolicy()
@@ -524,7 +526,7 @@ func (a *app) setCategoryDownload(categoryID int, include backend.Inclusion) err
 		st.scopeUnconfirmed = false
 		return backend.ErrNotSupported
 	}
-	if st.status == dlPolicySaving || st.status == dlPolicyFailed || st.scopeUnconfirmed {
+	if st.status == dlPolicySaving || st.status == dlPolicyLoading || st.status == dlPolicyFailed || st.scopeUnconfirmed {
 		return errDownloadPolicyBusy
 	}
 	if categoryID < 0 || !validDownloadInclusion(include) {
