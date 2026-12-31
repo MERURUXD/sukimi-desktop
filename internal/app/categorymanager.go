@@ -298,12 +298,19 @@ func (a *app) requestCategoryDeletion(id int) {
 	copy := *a.categoryManager.find(id)
 	m := a.categoryManager
 	m.remove, m.actionStatus, m.actionProblem = &copy, nil, false
+	a.armSettingsConfirmCancel(catDeleteKey(id))
 }
 
 func (a *app) cancelCategoryDeletion() {
 	if m := a.categoryManager; m != nil && m.action == categoryIdle {
 		if m.remove != nil {
-			a.settingsConfirmRefocus = catDeleteKey(m.remove.id)
+			key := catDeleteKey(m.remove.id)
+			if a.settingsConfirmFocusCancel == key {
+				a.settingsConfirmFocusCancel = ""
+			}
+			if m.find(m.remove.id) != nil {
+				a.settingsConfirmRefocus = key
+			}
 		}
 		m.remove = nil
 	}

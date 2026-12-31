@@ -240,18 +240,22 @@ type app struct {
 	serverConf       *serverConf
 	serverBackups    *serverBackups
 	// dial identifies servers and opens sessions, including embedded Shiki.
-	dial                      *connect.Dialer
-	syncBackend               backend.Sync // nil uses the server's implementation; tests can inject one.
-	settingsTab, settingsBack string
-	settingsPage              string // Key in settingsPages for the open subpage; empty shows the section itself.
-	settingsPageOpener        string // settingsLinkRow key on the parent tab to restore focus to when leaving settingsPage.
-	settingsPageFresh         bool   // Focus settings-page-back once when entering a subpage.
-	settingsPageRefocus       bool   // Restore focus to settingsPageOpener once when returning from a subpage.
-	settingsConfirmRefocus    string // Trigger button key to focus once after dismissing a settings inline confirmation.
-	settingsSeen              string
-	settingsFresh             bool
-	drafts                    settingsDrafts
-	askOut                    bool
+	dial                       *connect.Dialer
+	syncBackend                backend.Sync // nil uses the server's implementation; tests can inject one.
+	settingsTab, settingsBack  string
+	settingsPage               string                // Key in settingsPages for the open subpage; empty shows the section itself.
+	settingsPageOpener         string                // settingsLinkRow key on the parent tab to restore focus to when leaving settingsPage.
+	settingsPageFresh          bool                  // Focus settings-page-back once when entering a subpage.
+	settingsPageRefocus        bool                  // Restore focus to settingsPageOpener once when returning from a subpage.
+	settingsConfirmFocusCancel string                // Confirmation key whose Cancel button should AutoFocus once when opened.
+	settingsConfirmRefocus     string                // Trigger button key to focus once after dismissing a settings inline confirmation.
+	settingsNavEl              map[string]ui.Element // Mounted settings sidebar items for fallback focus restoration.
+	settingsBackEl             ui.Element            // Mounted top-left settings back button for fallback focus restoration.
+	settingsPageBackEl         ui.Element            // Mounted subpage back button for fallback focus restoration.
+	settingsSeen               string
+	settingsFresh              bool
+	drafts                     settingsDrafts
+	askOut                     bool
 
 	detail            *detail
 	flight            *flight

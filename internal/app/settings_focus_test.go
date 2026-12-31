@@ -1,6 +1,10 @@
 package app
 
 import (
+	"bytes"
+	"log"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -285,6 +289,7 @@ func TestSettingsFocus_InlineConfirm(t *testing.T) {
 		v := h.a.accounts
 		act(func() {
 			v.deleteFor, v.busy = 2, true
+			h.a.armSettingsConfirmCancel(userDeleteKey(2))
 		})()
 		h.tt.Frame()
 		if h.tt.Focused(zh.CommonCancel()) {
@@ -387,5 +392,240 @@ func TestSettingsFocus_SubpageEnterAndReturn(t *testing.T) {
 		pressEscapeSettings(h)
 		h.until("returned to read tab", func() bool { return h.a.settingsPage == "" })
 		assertFocusedName(t, h.tt, opener, "return from reader-keys via Escape")
+	})
+
+	t.Run("unmountedOpener_fallsBackToActiveTab", func(t *testing.T) {
+		h := libraryUIHarness(t)
+		h.tt.Resize(float32(testerW), float32(1600))
+		openSettingsTab(h, "storage")
+		act(func() { h.a.openSettingsPage(pageOfflineStorage) })()
+		h.until("offline page open", func() bool {
+			return h.a.settingsPage == pageOfflineStorage && h.tt.HasText(zh.SettingsOfflineReading())
+		})
+		assertFocusedName(t, h.tt, zh.SettingsBackTo(zh.SettingsTabStorage()), "enter offline storage subpage")
+
+		// Unmount the pageOfflineStorage opener row on the parent storage tab before returning.
+		act(func() { h.a.offlineRoot = "" })()
+		pressEscapeSettings(h)
+		h.until("returned to storage tab", func() bool { return h.a.settingsPage == "" })
+		if h.a.settingsPageRefocus || h.a.settingsPageOpener != "" {
+			t.Fatalf("stale subpage refocus left armed: refocus=%v opener=%q", h.a.settingsPageRefocus, h.a.settingsPageOpener)
+		}
+		assertFocusedName(t, h.tt, zh.SettingsTabStorage(), "fallback focus on active storage tab when opener unmounted")
+	})
+}
+
+func TestSettingsFocus_AsyncRefreshAndRecovery(t *testing.T) {
+	// 1. Background async UI refresh (touch) must not pull user-moved focus from Confirm back to Cancel.
+	t.Run("asyncRefresh_keepsFocusOnConfirm_layoutIndex", func(t *testing.T) {
+		h := layoutSettings(t)
+		h.until("count of two manga", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(2)) })
+		clearLabel := zh.ReaderClear()
+
+		focusButtonByName(t, h.tt, clearLabel)
+		pressKeySettings(h, ui.KeyEnter)
+		h.until("layout clear confirm open", func() bool { return h.a.layoutIndex != nil && h.a.layoutIndex.confirm })
+		assertFocusedName(t, h.tt, zh.ReaderCancel(), "initial focus on Cancel")
+
+		// Normal keyboard Tab moves focus from Cancel to Confirm.
+		pressKeySettings(h, ui.KeyTab)
+		assertFocusedName(t, h.tt, zh.ReaderClearAll(), "after Tab to Confirm")
+
+		// Background async UI refresh rebuilds the ui.Dynamic reading epoch.
+		touch()
+		h.tt.Frame()
+		assertFocusedName(t, h.tt, zh.ReaderClearAll(), "after background touch() while Confirm focused")
+
+		// Shift+Tab back to Cancel and Enter cancels cleanly and restores focus to Clear.
+		h.tt.Key(ui.Shift, ui.KeyTab)
+		h.tt.Frame()
+		assertFocusedName(t, h.tt, zh.ReaderCancel(), "after Shift+Tab back to Cancel")
+		pressKeySettings(h, ui.KeyEnter)
+		h.until("layout clear canceled", func() bool { return !h.a.layoutIndex.confirm })
+		assertFocusedName(t, h.tt, clearLabel, "after canceling layout clear")
+	})
+
+	t.Run("asyncRefresh_keepsFocusOnConfirm_offlineOrphan", func(t *testing.T) {
+		h := libraryUIHarness(t)
+		h.tt.Resize(float32(testerW), float32(1600))
+		openSettingsTab(h, "storage")
+		act(func() { h.a.openSettingsPage(pageOfflineStorage) })()
+		h.until("offline page settled", func() bool {
+			return h.tt.HasText(zh.SettingsOfflineReading()) && !h.a.offlineOrphans.busy
+		})
+		owner := backend.Account{Instance: backend.Instance{Kind: backend.Suwayomi, ID: "old-instance"}}
+		act(func() {
+			h.a.offlineOrphans.items = []offline.Orphan{{Owner: owner, Chapters: 2, Bytes: 4096}}
+		})()
+		h.until("orphan row visible", func() bool { return h.tt.HasText(zh.SettingsOfflineOrphan("Suwayomi")) })
+
+		focusButtonByName(t, h.tt, zh.SettingsDelete())
+		pressKeySettings(h, ui.KeyEnter)
+		h.until("orphan confirm open", func() bool { return h.a.offlineOrphans.confirm != nil })
+		assertFocusedName(t, h.tt, zh.CommonCancel(), "initial focus on orphan Cancel")
+
+		pressKeySettings(h, ui.KeyTab)
+		assertFocusedName(t, h.tt, zh.SettingsDelete(), "after Tab to orphan Confirm")
+
+		// Background async refresh rebuilds offlineOrphanRows.
+		touch()
+		h.tt.Frame()
+		assertFocusedName(t, h.tt, zh.SettingsDelete(), "after background touch() while orphan Confirm focused")
+	})
+
+	// 2. Canceling while the trigger button is temporarily disabled must not swallow the refocus flag;
+	// focus restores reliably once the button becomes enabled.
+	t.Run("disabledTarget_preservesRefocusUntilEnabled", func(t *testing.T) {
+		h := libraryUIHarness(t)
+		h.tt.Resize(float32(testerW), float32(1600))
+		openSettingsTab(h, "library")
+		h.until("category list ready", func() bool {
+			return h.a.categoryManager != nil && h.a.categoryManager.state.loaded && !h.a.categoryRowBusy() && h.tt.HasText("完结")
+		})
+		delLabel := zh.SettingsDeleteCategory("完结")
+
+		hoverRow(h, "完结")
+		focusButtonByName(t, h.tt, delLabel)
+		pressKeySettings(h, ui.KeyEnter)
+		h.until("category delete confirm open", func() bool { return h.a.categoryManager.remove != nil })
+		assertFocusedName(t, h.tt, zh.CommonCancel(), "open category delete confirm")
+		catID := h.a.categoryManager.remove.id
+
+		// Background reload marks the row busy (off=true) while m.action is still idle.
+		act(func() { h.a.categoryManager.state.loading = true })()
+		h.tt.Frame()
+
+		// Pressing Escape cancels the confirmation while the delete button is disabled.
+		pressEscapeSettings(h)
+		if h.a.categoryManager.remove != nil {
+			t.Fatal("Escape did not dismiss category delete confirm while loading")
+		}
+		if h.a.settingsConfirmRefocus != catDeleteKey(catID) {
+			t.Fatalf("refocus flag was swallowed while target disabled: got %q, want %q", h.a.settingsConfirmRefocus, catDeleteKey(catID))
+		}
+
+		// Background reload finishes -> delete button re-enables and receives focus.
+		act(func() { h.a.categoryManager.state.loading = false })()
+		h.tt.Frame()
+		assertFocusedName(t, h.tt, delLabel, "after disabled category delete button re-enables")
+		if h.a.settingsConfirmRefocus != "" {
+			t.Fatalf("refocus flag not cleared after restoring focus: %q", h.a.settingsConfirmRefocus)
+		}
+	})
+
+	// 3. When the trigger target is unmounted on cancel, clear the refocus flag and move focus
+	// to an available mounted Settings control instead of leaving focus at <NONE>.
+	t.Run("unmountedTarget_fallsBackReliably", func(t *testing.T) {
+		t.Run("offlineOrphan_unmounted", func(t *testing.T) {
+			h := libraryUIHarness(t)
+			h.tt.Resize(float32(testerW), float32(1600))
+			openSettingsTab(h, "storage")
+			act(func() { h.a.openSettingsPage(pageOfflineStorage) })()
+			h.until("offline page settled", func() bool {
+				return h.tt.HasText(zh.SettingsOfflineReading()) && !h.a.offlineOrphans.busy
+			})
+			owner := backend.Account{Instance: backend.Instance{Kind: backend.Suwayomi, ID: "old-instance"}}
+			act(func() {
+				h.a.offlineOrphans.items = []offline.Orphan{{Owner: owner, Chapters: 2, Bytes: 4096}}
+			})()
+			h.until("orphan row visible", func() bool { return h.tt.HasText(zh.SettingsOfflineOrphan("Suwayomi")) })
+
+			focusButtonByName(t, h.tt, zh.SettingsDelete())
+			pressKeySettings(h, ui.KeyEnter)
+			h.until("orphan confirm open", func() bool { return h.a.offlineOrphans.confirm != nil })
+
+			// Simulate orphan list clearing in the background before user presses Escape.
+			act(func() { h.a.offlineOrphans.items = nil })()
+			pressEscapeSettings(h)
+			if h.a.offlineOrphans.confirm != nil {
+				t.Fatal("Escape did not dismiss orphan confirm")
+			}
+			if h.a.settingsConfirmRefocus != "" {
+				t.Fatalf("stale refocus flag left after unmounted orphan: %q", h.a.settingsConfirmRefocus)
+			}
+			assertFocusedName(t, h.tt, zh.SettingsBackTo(zh.SettingsTabStorage()), "fallback focus on subpage back button")
+		})
+
+		t.Run("layoutIndex_unmounted", func(t *testing.T) {
+			h := layoutSettings(t)
+			h.until("count of two manga", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(2)) })
+			focusButtonByName(t, h.tt, zh.ReaderClear())
+			pressKeySettings(h, ui.KeyEnter)
+			h.until("layout clear confirm open", func() bool { return h.a.layoutIndex != nil && h.a.layoutIndex.confirm })
+
+			// Simulate remembered layouts becoming empty before cancel.
+			act(func() { h.a.prefAccount(false).ClearAll() })()
+			pressEscapeSettings(h)
+			if h.a.layoutIndex.confirm {
+				t.Fatal("Escape did not dismiss layout clear confirm")
+			}
+			if h.a.settingsConfirmRefocus != "" {
+				t.Fatalf("stale refocus flag left after unmounted layout clear: %q", h.a.settingsConfirmRefocus)
+			}
+			assertFocusedName(t, h.tt, zh.SettingsTabRead(), "fallback focus on active Read tab")
+		})
+	})
+
+	// 4. Two simultaneous inline confirmations on the same tab must not produce duplicate-key warnings.
+	t.Run("simultaneousConfirms_noDuplicateKeyWarning", func(t *testing.T) {
+		var logged bytes.Buffer
+		log.SetOutput(&logged)
+		t.Cleanup(func() { log.SetOutput(os.Stderr) })
+
+		h := shikiSettingsHarness(t)
+		openSettingsTab(h, tabServer)
+		h.until("server users ready", func() bool {
+			return h.a.accounts != nil && h.a.accounts.loaded && !h.a.accounts.loading && h.tt.HasText("读者丁")
+		})
+
+		// Open sign-out confirm via keyboard, then also open user-delete confirm simultaneously.
+		focusButtonByName(t, h.tt, zh.SettingsServerSignOut())
+		pressKeySettings(h, ui.KeyEnter)
+		h.until("sign out confirm open", func() bool { return h.a.askOut })
+
+		hoverRow(h, "读者丁")
+		focusButtonByName(t, h.tt, zh.SettingsDeleteUser("读者丁"))
+		pressKeySettings(h, ui.KeyEnter)
+		h.until("both confirms open", func() bool { return h.a.askOut && h.a.accounts.deleteFor != 0 })
+		h.tt.Frame()
+
+		if s := logged.String(); strings.Contains(s, "given twice") {
+			t.Fatalf("simultaneous inline confirmations triggered duplicate key warning: %s", s)
+		}
+	})
+
+	// 5. Canceling a store key change before the store list is loaded must not leave a stale refocus
+	// key that later steals focus when the store list arrives.
+	t.Run("storeKeyChange_canceledBeforeListLoaded_doesNotStealFocusLater", func(t *testing.T) {
+		h := shikiSettingsHarness(t)
+		openSettingsTab(h, "sources")
+		h.until("sources tab open", func() bool { return h.a.settingsTab == "sources" })
+
+		// Simulate key change recorded while store list is still empty/unloaded.
+		act(func() {
+			e := h.a.openExtensionStores()
+			e.items = nil
+			e.change = &backend.StoreKeyChange{Store: "store-1", Fingerprint: "old-fp", NewFingerprint: "new-fp"}
+		})()
+		h.tt.Frame()
+
+		// Pressing Escape dismisses e.change without arming an unmatchable refocus key.
+		pressEscapeSettings(h)
+		if h.a.extensionStores.change != nil {
+			t.Fatal("Escape did not dismiss pending store key change")
+		}
+		if h.a.settingsConfirmRefocus != "" {
+			t.Fatalf("unloaded store key change left stale refocus key: %q", h.a.settingsConfirmRefocus)
+		}
+
+		// Focus something else, then load the store into e.items -> refresh button must not steal focus.
+		focusButtonByName(t, h.tt, zh.SettingsActionBack())
+		act(func() {
+			e := h.a.extensionStores
+			e.state.loaded = true
+			e.items = []extensionStore{{id: "store-1", indexURL: "https://example.invalid/repo", name: "虚构签名仓库", fingerprint: "old-fp"}}
+		})()
+		h.tt.Frame()
+		assertFocusedName(t, h.tt, zh.SettingsActionBack(), "loading stores later must not steal focus")
 	})
 }

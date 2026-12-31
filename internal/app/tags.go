@@ -678,6 +678,7 @@ func (a *app) tagRows(m locales.Messages) {
 		}
 		usage := marks.TagUsage(a.managedTagEdits())
 		if len(usage) == 0 {
+			a.finishSettingsConfirmRefocus("tag-delete-", "library")
 			settingsNote(m.LibraryTagsEmpty())
 			return
 		}
@@ -689,15 +690,20 @@ func (a *app) tagRows(m locales.Messages) {
 			hovered := ui.NewSignal(false)
 			tile.OnHover(hovered.Set).Children(func() {
 				if tm.confirm == name {
+					key := tagDeleteKey(name)
 					settingsConfirmRow(settingsConfirmOpts{
 						Title:        m.LibraryDeleteTagPrompt(name),
+						CancelKey:    key + "-cancel",
 						ConfirmLabel: m.SettingsActionDelete(),
 						ConfirmKey:   "tag-delete-confirm",
+						FocusCancel:  a.takeSettingsConfirmCancelFocus(key, false),
 						OnCancel: func() {
-							a.settingsConfirmRefocus = tagDeleteKey(name)
+							a.settingsConfirmFocusCancel = ""
+							a.settingsConfirmRefocus = key
 							tm.confirm = ""
 						},
 						OnConfirm: func() {
+							a.settingsConfirmFocusCancel = ""
 							tm.confirm = ""
 							a.saveTags(marks.ChangedTags(a.managedTagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, name) }))
 						},
@@ -730,12 +736,19 @@ func (a *app) tagRows(m locales.Messages) {
 					settingsRowActions(func() bool { return hovered.Get() || tile.FocusWithin() }, func() {
 						toolButton("rename", m.LibraryRenameTag(name), iconRename, false, func() { tm.editing, tm.text, tm.confirm = name, name, "" })
 						a.returnSettingsConfirmFocus(
-							toolButton("delete", m.LibraryDeleteTagEverywhere(name), iconTrash, false, func() { tm.confirm = name }),
+							toolButton("delete", m.LibraryDeleteTagEverywhere(name), iconTrash, false, func() {
+								tm.confirm = name
+								a.armSettingsConfirmCancel(tagDeleteKey(name))
+							}),
 							tagDeleteKey(name),
+							false,
 						)
 					})
 				})
 			})
+		}
+		if tm.confirm == "" {
+			a.finishSettingsConfirmRefocus("tag-delete-", "library")
 		}
 	})
 }

@@ -195,6 +195,7 @@ func (a *app) offlineOrphanRows() {
 	ui.Dynamic(func() {
 		epoch.Get()
 		if len(o.items) == 0 {
+			a.finishSettingsConfirmRefocus("offline-orphan-delete-", "storage")
 			return
 		}
 		settingsSection("", "", func() {
@@ -222,17 +223,23 @@ func (a *app) offlineOrphanRows() {
 						settingsConfirmRow(settingsConfirmOpts{
 							Title:           m.SettingsOfflineOrphanPrompt(),
 							Hint:            m.SettingsOfflineOrphanPromptHint(),
+							CancelKey:       orphanKey + "-cancel",
 							ConfirmLabel:    m.SettingsDelete(),
 							ConfirmKey:      "settings-offline-orphan-delete",
 							ConfirmVariant:  btnDanger,
+							FocusCancel:     a.takeSettingsConfirmCancelFocus(orphanKey, off),
 							CancelDisabled:  off,
 							ConfirmDisabled: off,
 							AskedAt:         &o.askedAt,
 							OnCancel: func() {
+								a.settingsConfirmFocusCancel = ""
 								a.settingsConfirmRefocus = orphanKey
 								o.confirm = nil
 							},
-							OnConfirm: func() { a.discardOfflineOrphan(owner) },
+							OnConfirm: func() {
+								a.settingsConfirmFocusCancel = ""
+								a.discardOfflineOrphan(owner)
+							},
 						})
 						return
 					}
@@ -242,10 +249,17 @@ func (a *app) offlineOrphanRows() {
 							settingHint(strings.Join(facts, " · "))
 							settingHint(m.SettingsOfflineOrphanHint())
 						})
-						b := kitButton(m.SettingsDelete(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Ink: kitTokens().Danger}).Key(orphanKey).Disabled(off || o.confirm != nil).OnClick(act(func() { o.confirm, o.askedAt = &owner, c.Now() }))
-						a.returnSettingsConfirmFocus(b, orphanKey)
+						btnOff := off || o.confirm != nil
+						b := kitButton(m.SettingsDelete(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Ink: kitTokens().Danger}).Key(orphanKey).Disabled(btnOff).OnClick(act(func() {
+							o.confirm, o.askedAt = &owner, c.Now()
+							a.armSettingsConfirmCancel(orphanKey)
+						}))
+						a.returnSettingsConfirmFocus(b, orphanKey, btnOff)
 					})
 				})
+			}
+			if !off && o.confirm == nil {
+				a.finishSettingsConfirmRefocus("offline-orphan-delete-", "storage")
 			}
 		})
 	})

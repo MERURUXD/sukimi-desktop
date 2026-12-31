@@ -609,9 +609,11 @@ type settingsConfirmOpts struct {
 	Title, Hint     string
 	Body            func() // Optional left-side content; when nil, Title and Hint render via rowText.
 	CancelLabel     string // Defaults to CommonCancel().
+	CancelKey       string // Optional key for the Cancel button; defaults to ConfirmKey+"-cancel" when ConfirmKey is set.
 	ConfirmLabel    string
 	ConfirmKey      string
 	ConfirmVariant  kitButtonVariant // Defaults to btnDanger when zero: glass is never a confirm button.
+	FocusCancel     bool             // One-shot: focus Cancel when first rendered and !CancelDisabled.
 	CancelDisabled  bool
 	ConfirmDisabled bool
 	AskedAt         *time.Time // When the confirmation was asked for. Required where a refresh remakes the row; see onConfirmClickSince.
@@ -673,8 +675,15 @@ func settingsConfirmActions(o settingsConfirmOpts) {
 			o.OnConfirm()
 		}
 	})
-	back := settingsQuietButton(cancelLabel).Key("settings-confirm-cancel").Disabled(o.CancelDisabled).OnClick(cancel)
-	if !o.CancelDisabled {
+	back := settingsQuietButton(cancelLabel).Disabled(o.CancelDisabled).OnClick(cancel)
+	cancelKey := o.CancelKey
+	if cancelKey == "" && o.ConfirmKey != "" {
+		cancelKey = o.ConfirmKey + "-cancel"
+	}
+	if cancelKey != "" {
+		back.Key(cancelKey)
+	}
+	if o.FocusCancel && !o.CancelDisabled {
 		back.AutoFocus(ui.FocusOptions{PreventScroll: true})
 	}
 	btn := kitButton(o.ConfirmLabel, kitButtonOpts{

@@ -110,6 +110,9 @@ func (a *app) noteStoreKeyChange(err error) bool {
 	}
 	e := a.openExtensionStores()
 	e.change, e.remove = &changed.Change, nil
+	if a.section == sectionSettings && a.settingsTab == "sources" && a.settingsPage == "" {
+		a.armSettingsConfirmCancel(storeTrustKey(changed.Change.Store))
+	}
 	return true
 }
 
@@ -123,7 +126,13 @@ func (a *app) refreshExtensionStore(id string) {
 func (a *app) cancelStoreKeyChange() {
 	if e := a.extensionStores; e != nil && e.action == extensionStoreIdle {
 		if e.change != nil {
-			a.settingsConfirmRefocus = storeTrustKey(e.change.Store)
+			key := storeTrustKey(e.change.Store)
+			if a.settingsConfirmFocusCancel == key {
+				a.settingsConfirmFocusCancel = ""
+			}
+			if _, signed := a.conn.(backend.SignedStores); signed && e.hasID(e.change.Store) {
+				a.settingsConfirmRefocus = key
+			}
 		}
 		e.change = nil
 	}
@@ -175,6 +184,7 @@ func (a *app) requestExtensionStoreRemoval(indexURL string) {
 	for _, s := range e.items {
 		if s.indexURL == indexURL {
 			e.remove, e.change, e.actionStatus, e.actionProblem = &s, nil, nil, false
+			a.armSettingsConfirmCancel(storeRemoveKey(indexURL))
 			return
 		}
 	}
@@ -183,7 +193,13 @@ func (a *app) requestExtensionStoreRemoval(indexURL string) {
 func (a *app) cancelExtensionStoreRemoval() {
 	if e := a.extensionStores; e != nil && e.action == extensionStoreIdle {
 		if e.remove != nil {
-			a.settingsConfirmRefocus = storeRemoveKey(e.remove.indexURL)
+			key := storeRemoveKey(e.remove.indexURL)
+			if a.settingsConfirmFocusCancel == key {
+				a.settingsConfirmFocusCancel = ""
+			}
+			if e.contains(e.remove.indexURL) {
+				a.settingsConfirmRefocus = key
+			}
 		}
 		e.remove = nil
 		e.actionProblem = false
