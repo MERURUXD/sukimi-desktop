@@ -591,7 +591,7 @@ type lineFace struct {
 	estDur                                   time.Duration
 	hasEst                                   bool
 	read, inProgress, downloaded, bookmarked bool
-	missing, next, offline, offlineWait      bool
+	missing, next, offlineWait               bool
 	versions                                 int
 	expanded, tail, unified                  bool
 	progW, dateW                             float32
@@ -627,13 +627,13 @@ func (a *app) lineFace(d *detail, key lineKey, m locales.Messages, t *ui.Theme) 
 	f.num, f.numWord = chapterNumText(m, l.head)
 	f.name, f.full, f.title = l.name, ch.name, chapterTitle(m, l.head, l.name)
 	f.uploaded, f.pages, f.lastPage = st.uploaded, st.pages, st.lastPage
-	f.read, f.inProgress, f.downloaded, f.bookmarked = st.read, st.inProgress(), st.downloaded, st.bookmarked
+	f.read, f.inProgress, f.downloaded, f.bookmarked = st.read, st.inProgress(), st.saved(), st.bookmarked
 	if !st.read {
 		if est, ok := a.detailWorkChapterRemaining(d, *ch, ""); ok && est.Duration > 0 {
 			f.estDur, f.hasEst = est.Duration, true
 		}
 	}
-	f.missing, f.offline, f.offlineWait = st.missing, st.offline, st.offlineWait
+	f.missing, f.offlineWait = st.missing, st.offlineWait
 	f.versions, f.expanded, f.tail, f.repID = len(l.versions), l.expanded, l.tail, ch.id
 	switch {
 	case key.kind == lineVersion:
@@ -860,19 +860,14 @@ func (a *app) chapterRow(d *detail, key lineKey, f lineFace, m locales.Messages,
 	rise(line, d.opened, 3*riseStep+time.Duration(min(f.pos, 10))*20*time.Millisecond, 10)
 }
 
-// chapterMarks reserves separate icon slots for the local copy, server download, and bookmark so even empty slots stay aligned.
+// Keep one slot for a saved chapter, even when several copies exist.
 func chapterMarks(m locales.Messages, f lineFace) {
 	ui.Box().Style(style.Width(chIconW), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).Children(func() {
 		switch {
-		case f.offline:
-			ui.Icon(iconOffline).Label(m.DetailStoredLocally()).Style(style.Width(14), style.Height(14), style.Opacity(0.6))
+		case f.downloaded:
+			ui.Icon(iconDownloaded).Label(m.DetailDownloaded()).Style(style.Width(14), style.Height(14), style.Opacity(0.6))
 		case f.offlineWait:
 			spinner().Label(m.DetailSavingLocally()).Style(style.Width(13), style.Height(13))
-		}
-	})
-	ui.Box().Style(style.Width(chIconW), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).Children(func() {
-		if f.downloaded {
-			ui.Icon(iconDownloaded).Label(m.DetailDownloaded()).Style(style.Width(14), style.Height(14), style.Opacity(0.6))
 		}
 	})
 	ui.Box().Style(style.Width(chIconW), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).Children(func() {
@@ -945,7 +940,7 @@ func (a *app) versionRow(d *detail, key lineKey, f lineFace, m locales.Messages,
 				if f.pages > 0 {
 					pages = m.DetailVersionPages(f.pages)
 				}
-				ui.Text(pages).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(3*chIconW+2*chGap), style.SingleLine(true), style.NoShrink(true))
+				ui.Text(pages).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(2*chIconW+chGap), style.SingleLine(true), style.NoShrink(true))
 				ui.Text(state).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(f.progW), style.SingleLine(true), style.NoShrink(true))
 				ui.Text(chapterDate(m, f.uploaded, now)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(f.dateW), style.TextAlign(style.End), style.SingleLine(true), style.NoShrink(true))
 				ui.Row().Style(style.Width(chVerW), style.Justify(style.End), style.NoShrink(true)).Children(func() { chapterMarks(m, f) })

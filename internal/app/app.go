@@ -276,6 +276,7 @@ type app struct {
 	offlineSyncGuards map[backend.Account]*offlineSyncAccountGuard
 	// offlineSyncWG tracks in-flight syncOffline goroutines across session resets so offline directory moves can drain writers on the old store.
 	offlineSyncWG     sync.WaitGroup
+	downloadJournal   downloadJournal
 	unsaved           unsavedProgress // Progress writes that failed and are not superseded.
 	updateStarting    bool
 	updatePoll        int // Update-check polling generation; see pollUpdates.
@@ -625,6 +626,10 @@ func (a *app) enterMain(resumed bool) {
 	// Start cover workers with the session so Home, Updates, and History still get images if loading the library fails.
 	a.startCoverWorkers()
 	a.libraryRead = new(atomic.Bool)
+	if st := a.offStore(); st != nil && st.HasPendingDownloads() {
+		a.watchQueue()
+		a.downloads.collection.again = true
+	}
 	a.loadLibrary()
 	if resumed {
 		a.showLibrarySnap()

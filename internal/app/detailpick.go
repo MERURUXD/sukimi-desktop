@@ -67,11 +67,12 @@ func (a *app) lineRep(d *detail, key lineKey) (chapterLoc, bool) {
 // lineScope collects the chapter IDs each action should touch across selected rows.
 type lineScope struct {
 	read, unread                 []int // Mark the representative read; mark every read or partially read version unread.
-	download, save               []int // Use the representative; skip rows already satisfying the operation.
+	download, save, keep         []int // Use the representative; skip rows already satisfying the operation.
 	stored                       []int // All versions with an offline copy.
 	bookmark, unbookmark         []int // Add to the representative; remove from every bookmarked version.
 	rows, readRows, unreadRows   int
 	allBookmarked, allStored     bool
+	canDownload, onServer        bool
 	anyOfflineWait, extraUnreads bool
 }
 
@@ -130,10 +131,20 @@ func (a *app) scopeOf(v *chapterView, lines []*chapterLine) lineScope {
 			s.unreadRows++
 		}
 		s.extraUnreads = s.extraUnreads || changed > 1
-		if !st.downloaded {
-			s.download = append(s.download, rep.id)
+		if a.canDownloadChapter(st.rep) {
+			s.canDownload = true
+			if !st.downloaded && !(a.embeddedDownloads() && st.offline) {
+				s.download = append(s.download, rep.id)
+			}
 		}
-		if !st.offline && !st.offlineWait {
+		if st.downloaded {
+			s.onServer = true
+			if id := a.automaticDownload(l.versions); id != 0 {
+				s.canDownload = true
+				s.keep = append(s.keep, id)
+			}
+		}
+		if !a.embeddedDownloads() && !st.offline && !st.offlineWait && (!rep.missing || rep.downloaded && a.serverFileAvailable(rep.id)) {
 			s.save = append(s.save, rep.id)
 		}
 		if !st.bookmarked {
@@ -229,7 +240,49 @@ func (a *app) chapterMenuItems(d *detail, id int, m locales.Messages) []menuItem
 	return append(items, a.keepItems(d, s, m)...)
 }
 
-// keepItems builds bookmark and offline-copy actions.
+// Menus can stay open while the source directory changes.
+func (a *app) downloadPicked(d *detail, s lineScope) {
+	locs := a.locsOf(d, s.download)
+	locs = slices.DeleteFunc(locs, func(l chapterLoc) bool { return !a.canDownloadChapter(l) })
+	if len(s.download) > 0 && len(locs) == 0 && len(s.keep) == 0 {
+		return
+	}
+	a.downloadSelection(locs, s.keep)
+}
+
+func (s lineScope) downloadLabel(m locales.Messages) string {
+	if len(s.download) == 0 && len(s.keep) > 0 {
+		return m.DownloadsKeep()
+	}
+	return m.DetailDownload()
+}
+
+// In embedded mode both files are on this device. Only the old format
+// lives in the offline store. Name it explicitly on removal.
+func (a *app) deviceRemovalLabels(m locales.Messages, count int) (label, confirm string) {
+	if count > 1 {
+		if a.embeddedDownloads() {
+			return m.DownloadsDeleteLegacyFiles(count), m.DownloadsConfirmDeleteLegacyFiles(count)
+		}
+		return m.DownloadsDeleteDeviceFiles(count), m.DownloadsConfirmDeleteDeviceFiles(count)
+	}
+	if a.embeddedDownloads() {
+		return m.DownloadsDeleteLegacy(), m.DownloadsConfirmDeleteLegacy()
+	}
+	return m.DetailDeleteLocalCopy(), m.DetailConfirmDeleteLocalCopy()
+}
+
+func (a *app) deviceRemovalHint(m locales.Messages, onServer bool) string {
+	if !onServer {
+		return ""
+	}
+	if a.embeddedDownloads() {
+		return m.DownloadsKeepEmbedded()
+	}
+	return m.DownloadsNoDeviceChanges()
+}
+
+// keepItems builds bookmark and download actions for one logical chapter.
 func (a *app) keepItems(d *detail, s lineScope, m locales.Messages) []menuItem {
 	var items []menuItem
 	switch {
@@ -242,14 +295,22 @@ func (a *app) keepItems(d *detail, s lineScope, m locales.Messages) []menuItem {
 		ids := s.bookmark
 		items = append(items, menuItem{label: m.DetailAddChapterBookmark(), icon: iconBookmarkOutline, do: func() { a.setChapterBookmarks(d, a.locsOf(d, ids), true) }})
 	}
+	if len(s.download)+len(s.keep) > 0 {
+		items = append(items, menuItem{label: s.downloadLabel(m), icon: iconDownloaded, do: func() { a.downloadPicked(d, s) }})
+	}
 	switch {
 	case a.off == nil:
 	case s.anyOfflineWait:
 		items = append(items, menuItem{label: m.DetailSavingLocallyBusy(), icon: iconOffline})
 	case s.allStored:
 		ids := s.stored
-		items = append(items, menuItem{label: m.DetailDeleteLocalCopy(), icon: iconTrash, danger: true, do: func() { a.deleteOffline(ids) }})
-	default:
+		label, confirm := a.deviceRemovalLabels(m, len(ids))
+		item := menuItem{label: label, icon: iconTrash, danger: true, do: func() { a.deleteOffline(ids) }}
+		if len(ids) > 1 || s.onServer || a.embeddedDownloads() {
+			item = a.confirmItem(item, confirm, a.deviceRemovalHint(m, s.onServer))
+		}
+		items = append(items, item)
+	case len(s.save) > 0:
 		ids := s.save
 		items = append(items, menuItem{label: m.DetailSaveLocally(), icon: iconOffline, do: func() { a.saveOfflineLocs(a.locsOf(d, ids)) }})
 	}
@@ -270,6 +331,7 @@ type chapterPickBarKey struct {
 	extraUnreads         bool
 	unreadArmed          bool
 	downloadBusy         bool
+	canDownload          bool
 	bookmarkPending      bool
 	idsHash              uint64
 }
@@ -308,6 +370,7 @@ func (a *app) chapterPickBarKey(d *detail, w float32, locale string) chapterPick
 	h = mixHashIntSlice(h, s.read)
 	h = mixHashIntSlice(h, s.unread)
 	h = mixHashIntSlice(h, s.download)
+	h = mixHashIntSlice(h, s.keep)
 	h = mixHashIntSlice(h, s.stored)
 	h = mixHashIntSlice(h, s.save)
 	h = mixHashIntSlice(h, s.bookmark)
@@ -318,7 +381,7 @@ func (a *app) chapterPickBarKey(d *detail, w float32, locale string) chapterPick
 		unified:              v.mode == listUnified,
 		pickedCount:          len(picked),
 		allPicked:            allPicked,
-		hasOffline:           a.off != nil,
+		hasOffline:           a.off != nil && (!a.embeddedDownloads() || s.allStored),
 		deleteLocal:          s.allStored,
 		deleteLocalConfirmed: s.allStored && a.offlineDeleteConfirmed(s.stored),
 		allBookmarked:        s.allBookmarked,
@@ -326,6 +389,7 @@ func (a *app) chapterPickBarKey(d *detail, w float32, locale string) chapterPick
 		extraUnreads:         s.extraUnreads,
 		unreadArmed:          d.unreadArmed(s.unread, a),
 		downloadBusy:         a.downloadBusy(),
+		canDownload:          s.canDownload,
 		bookmarkPending:      a.bookmarkIDsPending(append(slices.Clone(s.bookmark), s.unbookmark...)),
 		idsHash:              h,
 	}
@@ -347,16 +411,17 @@ func (a *app) chapterPickBar(d *detail, w float32) {
 	}
 	s := a.scopeOf(v, picked)
 	status := ""
-	if v.mode == listUnified {
+	if v.mode == listUnified && !(s.allStored && len(s.stored) > len(picked)) {
 		status = m.DetailPickRepresentatives(len(picked))
 	}
 	deleteLocal := s.allStored
 	deleteLocalConfirmed := deleteLocal && a.offlineDeleteConfirmed(s.stored)
 	localLabel := m.DetailSaveLocally()
 	if deleteLocal {
-		localLabel = m.DetailDeleteLocalCopy()
+		var confirm string
+		localLabel, confirm = a.deviceRemovalLabels(m, len(s.stored))
 		if deleteLocalConfirmed {
-			localLabel = m.DetailConfirmDeleteLocalCopy()
+			localLabel = confirm
 		}
 	}
 	bookmarkLabel := m.DetailAddBookmarks()
@@ -368,8 +433,13 @@ func (a *app) chapterPickBar(d *detail, w float32) {
 	if unreadArmed {
 		unreadLabel = m.DetailConfirmMarkUnread()
 	}
-	actionLabels := []string{m.DetailMarkRead(), unreadLabel, m.DetailDownload(), bookmarkLabel}
-	if a.off != nil {
+	actionLabels := []string{m.DetailMarkRead(), unreadLabel, bookmarkLabel}
+	showDownload := len(picked) == 0 || s.canDownload
+	if showDownload {
+		actionLabels = append(actionLabels, s.downloadLabel(m))
+	}
+	showLocal := a.off != nil && (!a.embeddedDownloads() || deleteLocal)
+	if showLocal {
 		actionLabels = append(actionLabels, localLabel)
 	}
 	a.raiseFloor(20 + barH)
@@ -391,16 +461,18 @@ func (a *app) chapterPickBar(d *detail, w float32) {
 		barAction("mark-unread", unreadLabel, iconCircle, unreadArmed, none, compact).OnClick(act(func() {
 			a.markUnread(d, s, d.togglePicking)
 		}))
-		barAction("download", m.DetailDownload(), iconDownloaded, false, none || a.downloadBusy(), compact).OnClick(act(func() {
-			a.downloadLocs(a.locsOf(d, s.download))
-		}))
-		if a.off != nil {
+		if showDownload {
+			barAction("download", s.downloadLabel(m), iconDownloaded, false, none || a.downloadBusy(), compact).OnClick(act(func() {
+				a.downloadPicked(d, s)
+			}))
+		}
+		if showLocal {
 			if deleteLocal {
 				barAction("delete-local", localLabel, iconOffline, deleteLocalConfirmed, none, compact).OnClick(act(func() {
 					a.askDeleteOffline(s.stored)
 				}))
 			} else {
-				barAction("save-local", localLabel, iconOffline, false, none, compact).OnClick(act(func() {
+				barAction("save-local", localLabel, iconOffline, false, none || len(s.save) == 0, compact).OnClick(act(func() {
 					a.saveOfflineLocs(a.locsOf(d, s.save))
 				}))
 			}

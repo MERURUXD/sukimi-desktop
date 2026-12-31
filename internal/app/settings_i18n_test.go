@@ -18,7 +18,7 @@ func TestSettingsEnglishCatalogUsesCountsAndDates(t *testing.T) {
 	}{
 		{"category singular", m.SettingsCategoryCount(1), "1 manga"},
 		{"category plural", m.SettingsCategoryCount(2), "2 manga"},
-		{"offline plural", m.SettingsOfflineStored(2, "40 MB"), "2 chapters stored · 40 MB"},
+		{"offline plural", m.SettingsOfflineStored(2, "40 MB"), "2 chapters on this device · 40 MB"},
 	} {
 		if tt.got != tt.want {
 			t.Errorf("%s = %q, want %q", tt.name, tt.got, tt.want)

@@ -199,7 +199,7 @@ func (l *labState) screensPage() {
 		})
 		l.screensInertNote()
 	})
-	l.labSpecimen(m.LabScreenDownloads(), "downloadsStatus · downloadsTools · downloadSectionHead · downloadCell · downloadGroupView · downloadRowView", func() {
+	l.labSpecimen(m.LabScreenDownloads(), "downloadToolbar · downloadSectionHead · downloadCell · downloadGroupView · downloadRowView", func() {
 		l.downloadsSpecimen(sd)
 	})
 	l.labSpecimen(m.LabScreenBrowse(), "sourceRow · extRow · iconTile · ratingTag · pinToggle", func() {
@@ -309,17 +309,14 @@ func (l *labState) downloadsSpecimen(sd *labScreenData) {
 	box := ui.Column().Style(s.Gap(feedGapY)).IgnoreInput(true)
 	size := box.Size()
 	box.Children(func() {
-		ui.Row().Style(s.Height(ctrlH), s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Box().Style(s.Grow(1), s.MinWidth(0)).Children(func() { a.downloadsStatus(q) })
-			a.downloadsTools(q)
-		})
+		a.downloadToolbar(q, m)
 		ui.DynamicOn(live(func() int { return dlColsFor(size.Get().Width) }), func(cols int) {
 			for _, r := range q.listRows(cols) {
 				switch r.kind {
-				case 1:
+				case dlQueueSection:
 					// Cancel the page margins normally applied to section headings because the specimen has none.
 					ui.Column().Key(r.key()).Style(s.Margin(-14, -shelfRight, 0, -a.pageLeft())).Children(func() { a.downloadSectionHead(q, r) })
-				case 2:
+				case dlQueueCells:
 					ui.Row().Key(r.key()).Style(s.Gap(feedGapX), s.Align(s.Start)).Children(func() {
 						for _, k := range r.cells[:r.cols] {
 							cell := ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0))

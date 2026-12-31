@@ -120,7 +120,7 @@ func (c compiledShelfFilter) pass(m *manga) bool {
 	if f.read != 0 && int(m.shelfReading()) != f.read {
 		return false
 	}
-	if !f.dl.admits(m.downloaded > 0) || !f.shelved.admits(m.shelved) ||
+	if !f.dl.admits(m.hasDownloads()) || !f.shelved.admits(m.shelved) ||
 		!f.done.admits(m.status == backend.StatusCompleted || m.status == backend.StatusPublishingFinished) {
 		return false
 	}
@@ -1100,11 +1100,13 @@ func (a *app) shelfPickActions(m locales.Messages, ids []int) []shelfPickAction 
 		removeLabel = m.LibraryConfirmRemoveFromLibrary()
 	}
 	writePending := a.libraryWriting
-	return append(actions,
+	actions = append(actions,
 		shelfPickAction{key: "mark-read", label: m.LibraryBulkMarkRead(), icon: iconCheckAll, disabled: writePending, run: func() { a.markLibrary(a.markTargets(ids), true) }},
 		shelfPickAction{key: "mark-unread", label: m.LibraryBulkMarkUnread(), icon: iconCircle, disabled: writePending, run: func() { a.markLibrary(a.markTargets(ids), false) }},
-		shelfPickAction{key: "download", label: m.LibraryBulkDownloadUnread(), icon: iconDownloaded, disabled: writePending || a.downloadBusy(),
-			run: func() { a.downloadUnread(ids) }},
-		shelfPickAction{key: "remove", label: removeLabel, icon: iconTrash, disabled: writePending, danger: true, named: a.removalConfirmed(ids), run: func() { a.askRemoveLibrary(ids) }},
 	)
+	if len(ids) == 0 || slices.ContainsFunc(ids, a.canDownloadUnread) {
+		actions = append(actions, shelfPickAction{key: "download", label: m.LibraryBulkDownloadUnread(), icon: iconDownloaded, disabled: writePending || a.downloadBusy(),
+			run: func() { a.downloadUnread(ids) }})
+	}
+	return append(actions, shelfPickAction{key: "remove", label: removeLabel, icon: iconTrash, disabled: writePending, danger: true, named: a.removalConfirmed(ids), run: func() { a.askRemoveLibrary(ids) }})
 }

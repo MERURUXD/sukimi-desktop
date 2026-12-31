@@ -100,6 +100,10 @@ func workChapters(ctx context.Context, s backend.Conn, sc trackScope) (workch.Un
 // unifyMembers returns the unified view and original chapter versions. It must fetch every member's current chapters:
 // unifying only some members could mistake a source-only chapter for a gap or count the same chapter twice.
 func unifyMembers(ctx context.Context, s backend.Books, primary int, members []int) (workch.Unified, map[workch.Ref]backend.Chapter, error) {
+	return unifyMembersWithSources(ctx, s, primary, members, nil)
+}
+
+func unifyMembersWithSources(ctx context.Context, s backend.Books, primary int, members []int, managed map[int]bool) (workch.Unified, map[workch.Ref]backend.Chapter, error) {
 	var sources []workch.Source
 	chs := map[workch.Ref]backend.Chapter{}
 	for _, id := range members {
@@ -109,6 +113,9 @@ func unifyMembers(ctx context.Context, s backend.Books, primary int, members []i
 		d, err := s.MangaDetail(ctx, id, false)
 		if err != nil {
 			return workch.Unified{}, nil, err
+		}
+		if managed != nil && d.Local {
+			managed[id] = true
 		}
 		src := workch.Source{Manga: id, Title: d.Title, Chapters: make([]workch.Chapter, len(d.Chapters))}
 		for i, c := range d.Chapters {

@@ -115,9 +115,9 @@ func (a *app) downloadsTouchBar(b *browseBar) {
 	if !q.loaded {
 		return
 	}
-	n := q.counts()
-	if len(q.queue) == 0 {
-		b.button(m.DownloadsEmptyTitle(), false, nil)
+	n := q.listedCounts()
+	if len(n) == 0 {
+		b.button(m.DownloadsQueueEmpty(), false, nil)
 	} else {
 		label, current, total, target := q.activityProgress(m, n)
 		b.scope(fmt.Sprintf("%s/%d", target.section, target.manga))
@@ -200,11 +200,13 @@ func (q *downloads) locateDownload(target dlCell) {
 		if row.state != target.section {
 			continue
 		}
-		if target.manga == 0 && row.kind == 1 {
+		if target.manga == 0 && row.kind == dlQueueSection {
+			q.tab = downloadAll
 			q.list.ScrollTo(i, style.Start)
 			return
 		}
-		if row.kind == 2 && slices.Contains(row.cells[:row.cols], target) {
+		if row.kind == dlQueueCells && slices.Contains(row.cells[:row.cols], target) {
+			q.tab = downloadAll
 			q.list.ScrollTo(i, style.Center)
 			return
 		}

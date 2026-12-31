@@ -141,7 +141,14 @@ func TestSaveFilterAsShelf(t *testing.T) {
 		}
 	}
 	w.tt.Type("在看")
-	w.settle()
+	w.waitShelfPreview()
+	// The first work mixes volumes and chapters. Only the other work has
+	// a known unread count, even though both pass the library filter.
+	slices.Sort(want)
+	if !slices.Equal(want, []int{w.ids[0], w.ids[3]}) || !slices.Equal(mangaIDs(e.preview.covers), []int{w.ids[3]}) ||
+		!slices.Equal(mangaIDs(e.preview.undecided), []int{w.ids[0]}) {
+		t.Fatalf("filter %v, preview %+v", want, e.preview)
+	}
 	w.click(zh.SettingsCategoryCreate())
 	w.until("the new shelf", func() bool {
 		return w.a.shelfEditor == nil && w.a.shelf.key.kind == shelfSmart && w.a.inflight.Load() == 0
@@ -150,11 +157,8 @@ func TestSaveFilterAsShelf(t *testing.T) {
 		t.Fatalf("showing %q with filter %+v", w.a.shelfViewName(zh), w.a.shelf.filter)
 	}
 	stored, _ := w.a.storedSmartShelf(w.a.shelf.key.id)
-	got := slices.Concat(stored.Matched, stored.Unknown) // Chapters and volumes together leave the first work's count open.
-	slices.Sort(got)
-	slices.Sort(want)
-	if len(want) == 0 || !slices.Equal(got, want) {
-		t.Fatalf("the shelf holds %v, the filter showed %v", got, want)
+	if !slices.Equal(stored.Matched, []int{w.ids[3]}) || !slices.Equal(stored.Unknown, []int{w.ids[0]}) {
+		t.Fatalf("saved matches %v, unknown %v, filter %v", stored.Matched, stored.Unknown, want)
 	}
 	if n := w.failures(); n != 0 {
 		t.Fatalf("%d failures: %q", n, w.tt.Texts())

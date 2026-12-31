@@ -879,6 +879,14 @@ func (a *app) scheduleReadAhead() {
 }
 
 func (a *app) planReadAhead(r *reader, cur step, count int) readahead.Plan {
+	plan := readerReadAhead(r, cur, count)
+	if a.embeddedDownloads() {
+		plan.Window.SkipSaved(a.offlineHas)
+	}
+	return plan
+}
+
+func readerReadAhead(r *reader, cur step, count int) readahead.Plan {
 	if r.rt != nil {
 		u := r.rt.unified()
 		// Work on a value copy of r.rt.path; PlanMulti never mutates the live path.

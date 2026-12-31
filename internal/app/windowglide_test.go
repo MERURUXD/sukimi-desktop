@@ -189,6 +189,7 @@ func TestDownloadsGlideWithWindow(t *testing.T) {
 	done := apitest.Download{Manga: 1, Chapter: apitest.ChapterID(1, 2), State: "FINISHED", Progress: 1}
 	queue = append(queue, done)
 	names = append(names, downloadRowLabel(done), zh.CommonSectionGroup(zh.DownloadsGroupFinished()))
+	h.fake.SetFailOperation("SavedChapters", true) // Keep the fallback queue section visible during the drag.
 	h.fake.SetQueue(queue)
 	h.connect()
 	h.until("library", func() bool { return len(h.a.mangas) == 6 })

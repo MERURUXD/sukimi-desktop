@@ -119,10 +119,11 @@ func (u *updates) readAt(k int) bool {
 // feedChapter is one chapter shown in the feed. It embeds the copy to open, with read and downloaded taken over all copies.
 type feedChapter struct {
 	update
-	sources []string // Of the copies released on the row's day.
-	ids     []int    // All copies.
-	here    []int    // Copies released on the row's day.
-	started []int    // Copies with reading progress, cleared by marking the chapter unread.
+	sources       []string // Of the copies released on the row's day.
+	ids           []int    // All copies.
+	downloadedIDs []int    // Editions with a server download, before file availability checks.
+	here          []int    // Copies released on the row's day.
+	started       []int    // Copies with reading progress, cleared by marking the chapter unread.
 }
 
 func (a *app) feedChapterAt(u *updates, k int) feedChapter {
@@ -136,7 +137,10 @@ func (a *app) feedChapterAt(u *updates, k int) feedChapter {
 	for _, i := range at {
 		r := u.rows[i]
 		ch.read = ch.read || r.read
-		ch.downloaded = ch.downloaded || r.downloaded
+		if r.downloaded {
+			ch.downloaded = true
+			ch.downloadedIDs = append(ch.downloadedIDs, r.id)
+		}
 		ch.ids = append(ch.ids, r.id)
 		if r.read || r.lastPage > 0 {
 			ch.started = append(ch.started, r.id)
@@ -168,7 +172,7 @@ func (a *app) copyToOpen(u *updates, at []int) update {
 		switch {
 		case !r.read && r.lastPage > 0:
 			return 0
-		case r.downloaded || a.offlineHas(r.id):
+		case a.updateCopySaved(r.id, r.downloaded):
 			return 1
 		}
 		return 2
@@ -187,6 +191,31 @@ func (a *app) copyToOpen(u *updates, at []int) update {
 		}
 	}
 	return best
+}
+
+func (a *app) canDownloadUpdate(ch feedChapter) bool {
+	return a.serverFileAvailable(ch.id) && a.downloadSourceAllowed(ch.sourceID)
+}
+
+// A download can complete between queue polls, after the feed was loaded.
+func (a *app) updateCopySaved(id int, downloaded bool) bool {
+	if q := a.downloads; q != nil && !downloaded {
+		_, downloaded = q.collection.byChapter[id]
+	}
+	return downloaded && a.serverFileAvailable(id) || a.offlineHas(id)
+}
+
+// Match availability to the same edition that supplied the download flag.
+func (a *app) updateSaved(ch feedChapter, queued *download) bool {
+	if queued != nil && queued.state == backend.DownloadFinished && a.serverFileAvailable(queued.chapter) {
+		return true
+	}
+	for _, id := range ch.ids {
+		if a.updateCopySaved(id, slices.Contains(ch.downloadedIDs, id)) {
+			return true
+		}
+	}
+	return false
 }
 
 // queuedCopy finds the chapter in the download queue under any of its copies, unfinished downloads first.

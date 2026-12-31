@@ -139,7 +139,8 @@ type upscaleViewKey struct {
 }
 
 type reader struct {
-	cfg *config
+	unverifiedDownload *detail // Device listing opened without current server progress.
+	cfg                *config
 	// d is the opening detail: use it for the title, cover, and saved layout. Chapter data and the chapter menu follow the page's step.
 	d      *detail
 	layout // Start with the default reading layout, then apply saved per-work settings where enabled.
@@ -392,7 +393,8 @@ func (a *app) openChapterAlone(d *detail, i int, from string) {
 
 // readerStart selects the work detail and optional preplanned route for opening the reader.
 type readerStart struct {
-	alone bool // Open without an existing detail view; the reader can own the multi-source work detail.
+	alone  bool // Open without an existing detail view; the reader can own the multi-source work detail.
+	device bool // Downloads can use a local listing without waiting for the server.
 	// When resumeWork already chose the next chapter, home is the planning detail and path ends at the chapter being opened.
 	// hint is the notice beside the back button to show on entry.
 	home *detail
@@ -444,6 +446,8 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 	a.readerReqCancel = reqCancel
 	a.readerReqDetail = origin.detail
 	load, ctx, loadMeta := a.pageLoader(), reqCtx, a.metaLoader(d)
+	conn, manga, progressAt := a.conn, d.m.id, a.progressSnapshot()
+	bookmarkAt, downloadAt := a.bookmarkSnapshot(), a.downloadSnapshot()
 	// Record pending metadata writes and the current sequence. Writes that complete during opening may be absent from both the fetched result and the pending set.
 	inFlight, stamp, clears, acks := a.metaWrites.pending(d.m.id), a.metaWrites.seq, a.metaWrites.clears, a.metaWrites.acks
 	// A restore during opening cannot mark this detail for bookmark refresh yet: it is not installed in the reader.
@@ -465,6 +469,10 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 		// Share the same opening delay between showing a loading reader and waiting for work settings. The page list can take longer; on a settings timeout, keep the saved layout.
 		metaCtx, cancel := context.WithTimeout(ctx, readerOpenWait)
 		defer cancel()
+		var listing <-chan backend.MangaDetail
+		if st.device && conn != nil {
+			listing = downloadListing(metaCtx, conn, manga)
+		}
 		type metaResult struct {
 			meta map[string]string
 			err  error
@@ -485,6 +493,13 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 		})
 		paths, err := load(ctx, ch.id)
 		timer.Stop()
+		var remote backend.MangaDetail
+		if listing != nil && err == nil {
+			select {
+			case remote = <-listing:
+			case <-metaCtx.Done():
+			}
+		}
 		var mr metaResult
 		if err == nil {
 			// Even if the page list takes longer, use a settings result already available before checking the timeout.
@@ -517,6 +532,11 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 				}
 				return
 			}
+			if st.device {
+				a.resumeDownload(d, ch.id, remote, progressAt)
+				a.restoreBookmarks(d, bookmarkAt)
+				a.restoreDetailDownloads(d, downloadAt)
+			}
 			// A live refresh may have replaced the snapshot and moved the chapter index. Look it up again by ID.
 			i := d.indexOf(ch.id)
 			if i < 0 {
@@ -541,6 +561,9 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 			}
 			ch := d.chapters[i]
 			r := a.newReader(d)
+			if st.device && !d.fresh {
+				r.unverifiedDownload = d
+			}
 			r.home = st.home
 			if r.home == nil {
 				r.home = a.workHome(d)
@@ -580,7 +603,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 				a.refetchLivePageMarks()
 			}
 			if st.home != nil {
-				r.rt = &route{home: st.home, path: st.path, dupes: map[int]bool{}, local: a.offlineHas}
+				r.rt = &route{home: st.home, path: st.path, dupes: map[int]bool{}, files: a.chapterFiles}
 				a.setHint(st.hint)
 			}
 			a.loadReaderPace()

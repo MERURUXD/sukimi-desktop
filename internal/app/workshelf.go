@@ -164,10 +164,35 @@ func (a *app) acceptShelfWorks(library backend.WorkLibrary) {
 	}
 	a.shelfWorks = works
 	a.workEditor = library.Editor
+	a.ensureDownloadListings()
+}
+
+// The same availability projection applies to a work outside the library,
+// including titles kept only in Read Later.
+func (a *app) projectDownloads(m *manga, members []int) {
+	var device map[int]bool
+	if a.off != nil {
+		device = a.off.savedManga
+	}
+	var server map[int]int
+	blocked := a.downloads != nil && a.downloads.serverFilesBlocked()
+	verified := false
+	if q := a.downloads; q != nil && !blocked {
+		server = q.collection.counts
+		// A transient failure does not make the previous inventory less
+		// authoritative than a summary that still counts inaccessible files.
+		verified = q.collection.byChapter != nil && !q.collection.partial
+	}
+	available := func(id int) bool { return device[id] || server[id] > 0 }
+	m.savedElsewhere = available(m.id) || slices.ContainsFunc(members, available)
+	m.serverUnavailable = blocked || verified && server[m.id] == 0
 }
 
 // With an older server, multi-select shows the actual library entries. With work-level edit support, it keeps the grouped cards.
 func (a *app) libraryShelfManga() []*manga {
+	for _, m := range a.mangas {
+		a.projectDownloads(m, nil)
+	}
 	if (a.picking && a.workEditor == nil) || len(a.shelfWorks) == 0 {
 		return a.mangas
 	}
@@ -186,6 +211,8 @@ func (a *app) libraryShelfManga() []*manga {
 	}
 	for card, members := range collected {
 		a.countWork(card, members)
+		a.projectDownloads(card, card.work.MangaIDs)
+		card.savedElsewhere = card.savedElsewhere || slices.ContainsFunc(members, (*manga).hasDownloads)
 	}
 	return books
 }

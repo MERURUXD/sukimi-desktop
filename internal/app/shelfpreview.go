@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/shelves"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -41,14 +43,17 @@ var (
 
 // shelfPreview is what the server last said the edited conditions would hold.
 type shelfPreview struct {
-	known   bool
-	count   int
-	unknown int
-	covers  []*manga
-	rules   map[int]shelfRulePreview // By row.
-	open    bool                     // The user asked to see the covers.
-	all     bool                     // More than one row of covers is unfolded.
-	late    bool
+	known               bool
+	count               int
+	unknown             int
+	covers              []*manga
+	undecided           []*manga
+	deviceFailed        bool
+	unverifiedDownloads bool
+	rules               map[int]shelfRulePreview // By row.
+	open                bool                     // The user asked to see the covers.
+	all                 bool                     // More than one row of covers is unfolded.
+	late                bool
 
 	// Only the answer to the latest question counts.
 	seq  int
@@ -74,6 +79,7 @@ func (p *shelfPreview) stop() {
 func (p *shelfPreview) clear() {
 	p.stop()
 	p.known, p.count, p.unknown, p.covers, p.rules, p.late, p.key = false, 0, 0, nil, nil, false, ""
+	p.undecided, p.deviceFailed, p.unverifiedDownloads = nil, false, false
 }
 
 // previewed returns the conditions to ask about: those that are filled in.
@@ -93,11 +99,14 @@ func (a *app) shelfPreviewKey(e *shelfEditor) string {
 	for i, r := range rows {
 		ids[i] = r.id
 	}
-	rev := uint64(0)
+	var rev, read uint64
 	if a.smartShelves != nil {
 		rev = a.smartShelves.rev
+		if shelves.HasDownloadDependentRule(rules) {
+			read = a.smartShelves.readSeq
+		}
 	}
-	return fmt.Sprintf("%d %d %s %v %#v", rev, e.id, e.match, ids, rules)
+	return fmt.Sprintf("%d %d %d %s %v %#v", rev, read, e.id, e.match, ids, rules)
 }
 
 // askShelfPreview asks for a preview of the conditions once they rest.
@@ -107,15 +116,18 @@ func (a *app) askShelfPreview(e *shelfEditor, after func(time.Duration, func()) 
 		p.stop() // The preview stays while the dialog closes.
 		return
 	}
-	if _, rules := e.previewed(); len(rules) == 0 || a.smartShelves == nil || !a.smartShelves.previews {
+	_, rules := e.previewed()
+	device := a.deviceForShelfRules(rules)
+	if len(rules) == 0 || a.smartShelves == nil || !a.smartShelves.previews || device.problem(device.count()) != nil {
 		p.clear()
 		return
 	}
 	p.stop()
-	if p.key == a.shelfPreviewKey(e) {
+	if p.key == a.shelfPreviewKey(e) && (p.known || device.count() == 0) {
 		p.late = false // Changed back, or the dialog was drawn anew.
 		return
 	}
+	p.deviceFailed = false
 	seq := p.seq
 	send := after(shelfPreviewWait, func() {
 		if seq == p.seq {
@@ -137,6 +149,8 @@ func (a *app) sendShelfPreview(e *shelfEditor) {
 		return
 	}
 	p := &e.preview
+	device := a.deviceForShelfRules(rules)
+	p.deviceFailed = false
 	p.seq++
 	seq, id, match, timers, key := p.seq, e.id, e.match, p.drop, a.shelfPreviewKey(e)
 	ctx, cancel := context.WithCancel(a.sessionCtx)
@@ -147,17 +161,23 @@ func (a *app) sendShelfPreview(e *shelfEditor) {
 		}
 	}
 	a.later(func() func() {
-		got, err := server.PreviewSmartShelf(ctx, id, match, rules)
+		got, err := device.preview(ctx, server, id, match, rules)
 		return func() {
 			if a.shelfEditor != e || seq != p.seq {
 				return
 			}
-			p.clear() // An old answer would be wrong, and the shelf can be saved without one.
+			if key != a.shelfPreviewKey(e) {
+				p.stop()
+				return
+			}
+			p.clear()
 			p.key = key
 			if err != nil || len(got.Rules) != len(rows) {
+				p.deviceFailed = device.count() > 0
 				return
 			}
 			a.showShelfPreview(p, got.Matched, got.Unknown)
+			p.unverifiedDownloads = len(got.UnverifiedDownloads) > 0
 			p.rules = make(map[int]shelfRulePreview, len(rows))
 			for i, r := range rows {
 				p.rules[r.id] = shelfRulePreview{got.Rules[i], rules[i].Field}
@@ -169,11 +189,18 @@ func (a *app) sendShelfPreview(e *shelfEditor) {
 func (a *app) showShelfPreview(p *shelfPreview, matched, unknown []int) {
 	p.known, p.late = true, false
 	p.count, p.unknown = len(matched), len(unknown)
-	on := make(map[int]bool, len(matched))
-	for _, id := range matched {
-		on[id] = true
+	books := a.libraryShelfManga()
+	byID := func(ids []int) []*manga {
+		if len(ids) == 0 {
+			return nil
+		}
+		on := make(map[int]bool, len(ids))
+		for _, id := range ids {
+			on[id] = true
+		}
+		return keepManga(books, func(m *manga) bool { return on[m.id] })
 	}
-	p.covers = keepManga(a.libraryShelfManga(), func(m *manga) bool { return on[m.id] })
+	p.covers, p.undecided = byID(matched), byID(unknown)
 }
 
 // shown returns the covers to draw below the conditions and how many more there are.
@@ -232,8 +259,6 @@ func (a *app) shelfPreviewNote(m locales.Messages, e *shelfEditor) shelfPreviewN
 		return shelfPreviewNote{text: m.ShelfPreviewTotal(p.count)}
 	case r != nil:
 		return shelfPreviewNote{text: m.ShelfPreviewNone(), row: r, drop: m.ShelfPreviewDrop(a.shelfRuleText(m, *r), n)}
-	case p.unknown > 0:
-		return shelfPreviewNote{text: m.ShelfPreviewUnknown(p.unknown)}
 	}
 	return shelfPreviewNote{text: m.ShelfPreviewNone()}
 }
@@ -273,10 +298,13 @@ func (a *app) shelfPaneView(m locales.Messages, e *shelfEditor, s *shelfPane) {
 				style.Position(style.Absolute), style.Left(0), style.Top(0), style.Bottom(0), style.Width(shelfPaneW), style.Padding(2, shelfPanePad),
 				style.Opacity(func() float32 { return clamp01(s.part.Get()) }),
 			).Children(func() {
-				ui.Show(live(func() bool { return p.known && p.count == 0 }), func() {
+				ui.Show(live(func() bool { return p.known && p.count == 0 && p.unknown == 0 }), func() {
 					ui.Text(m.ShelfPreviewNone()).Style(style.FontSize(fontBody), style.TextColor(kitTokens().InkMuted), style.Padding(6, 0))
 				})
-				ui.Column().Style(style.Opacity(p.dim()), ui.Animate(&shelfPreviewDim)).Children(func() { a.shelfPreviewCovers(m, p, true) })
+				ui.Column().Style(style.Opacity(p.dim()), ui.Animate(&shelfPreviewDim)).Children(func() {
+					a.shelfPreviewCovers(m, p, true)
+					a.shelfPreviewUnknown(m, e)
+				})
 			})
 		})
 	})
@@ -310,9 +338,24 @@ func (a *app) shelfPreviewView(m locales.Messages, e *shelfEditor, pane *shelfPa
 			p.stop()
 		}
 	})
+	ui.DynamicOn(live(func() string {
+		_, rules := e.previewed()
+		device := a.deviceForShelfRules(rules)
+		if problem := device.problem(device.count()); problem != nil {
+			return problem(m)
+		}
+		return ""
+	}), func(problem string) {
+		if problem != "" {
+			problemLine(problem, nil)
+		}
+	})
+	ui.Show(live(func() bool { return p.deviceFailed }), func() {
+		problemLine(m.ShelfDeviceFailed(), act(func() { a.sendShelfPreview(e) }))
+	})
 	shelfFold(live(func() bool { return p.known }), func() {
 		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.MinHeight(shelfWordH)).Children(func() {
-			ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Opacity(p.dim()), ui.Animate(&shelfPreviewDim)).Children(func() {
+			ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Align(style.Center), style.Wrap(true), style.Gap(12), style.Opacity(p.dim()), ui.Animate(&shelfPreviewDim)).Children(func() {
 				ui.DynamicOn(live(func() shelfPreviewNote { return a.shelfPreviewNote(m, e) }), func(n shelfPreviewNote) {
 					ui.Row().Style(style.Gap(6), style.Align(style.Center), style.MinWidth(0), style.Shrink(1)).Children(func() {
 						ui.Text(n.text).Style(style.FontSize(fontBody), style.FontWeight(600), style.FontFeatures("tnum"), style.NoShrink(true))
@@ -322,9 +365,12 @@ func (a *app) shelfPreviewView(m locales.Messages, e *shelfEditor, pane *shelfPa
 						}
 					})
 				})
+				ui.Show(live(func() bool { return p.unknown > 0 }), func() {
+					ui.Text(live(func() string { return m.ShelfPreviewUnknown(p.unknown) })).Style(style.FontSize(fontBody), style.TextColor(kitTokens().InkSecondary), style.FontFeatures("tnum"))
+				})
 			})
 			// Apart from the count, so it keeps the focus while the count changes.
-			ui.Show(live(func() bool { return p.open || p.count > 0 }), func() {
+			ui.Show(live(func() bool { return p.open || p.count > 0 || p.unknown > 0 }), func() {
 				kitButton("", kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Text: live(func() string {
 					if p.open {
 						return m.ShelfPreviewHide()
@@ -338,8 +384,46 @@ func (a *app) shelfPreviewView(m locales.Messages, e *shelfEditor, pane *shelfPa
 		shelfFold(func() bool { return open() && !pane.fits() }, func() {
 			// Kept, at some height, while empty: the last covers fade out as the dialog closes up.
 			ui.Column().Style(style.Overflow(style.Clip), style.Padding(6, 0, 0, 0), ui.Animate(&shelfFoldGrow)).Children(func() {
-				ui.Column().Style(style.Opacity(p.dim()), ui.Animate(&shelfPreviewDim)).Children(func() { a.shelfPreviewCovers(m, p, false) })
+				ui.Column().Style(style.Opacity(p.dim()), ui.Animate(&shelfPreviewDim)).Children(func() {
+					a.shelfPreviewCovers(m, p, false)
+					a.shelfPreviewUnknown(m, e)
+				})
 			})
+		})
+	})
+}
+
+func (a *app) shelfPreviewUnknown(m locales.Messages, e *shelfEditor) {
+	p := &e.preview
+	ui.Show(live(func() bool { return p.unknown > 0 }), func() {
+		ui.Column().Style(style.Gap(6), style.Padding(12, 0, 0, 0)).Children(func() {
+			ui.Text(live(func() string {
+				if p.unverifiedDownloads {
+					return m.ShelfDownloadsUnverified()
+				}
+				var fields []string
+				for _, row := range e.rules {
+					if r := p.rules[row.id]; r.Unknown > 0 {
+						name := m.ShelfRuleField(shelfRuleField(r.field))
+						if !slices.Contains(fields, name) {
+							fields = append(fields, name)
+						}
+					}
+				}
+				if len(fields) == 0 {
+					return m.ShelfPreviewUnknownWhy()
+				}
+				return m.ShelfPreviewUnknownFields(strings.Join(fields, m.BrowseListSeparator()))
+			})).Style(style.FontSize(fontBody), style.TextColor(kitTokens().InkSecondary))
+			ui.Text(live(func() string {
+				var titles []string
+				for _, mg := range p.undecided {
+					if !a.nsfwBlurred(mg) && !a.homeHidden(mg) {
+						titles = append(titles, mg.title)
+					}
+				}
+				return strings.Join(titles, m.BrowseListSeparator())
+			})).Style(style.FontSize(fontBody))
 		})
 	})
 }

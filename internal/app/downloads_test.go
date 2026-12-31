@@ -28,9 +28,9 @@ func TestDownloadsGroupedAndRefreshed(t *testing.T) {
 	var got []string
 	for _, r := range h.a.downloads.listRows(1) {
 		switch r.kind {
-		case 1:
+		case dlQueueSection:
 			got = append(got, string(r.state)+":"+itoa(r.count))
-		case 2:
+		case dlQueueCells:
 			k := r.cells[0]
 			got = append(got, "m"+itoa(k.manga)+"×"+itoa(len(h.a.downloads.chapters(k))))
 		}
@@ -92,7 +92,9 @@ func TestDownloadsEnglishQueueBehavior(t *testing.T) {
 
 	h.fake.SetQueue([]apitest.Download{})
 	h.until("empty English download queue", func() bool {
-		return len(h.a.downloads.queue) == 0 && h.tt.HasText("Nothing to download")
+		return len(h.a.downloads.queue) == 0 && len(h.a.downloads.books.rows) == 1 &&
+			h.tt.HasText("1 title") && h.tt.HasText("2 chapters") && !h.tt.HasText("Pause all") &&
+			!h.tt.HasText("Resume all") && !h.tt.HasText("Queue is empty") && !h.tt.HasText("No downloads yet")
 	})
 	if h.tt.HasText("Select chapters on a manga page") {
 		t.Fatalf("empty queue repeats the how-to text; text %q", h.tt.Texts())
@@ -317,6 +319,8 @@ func TestDownloadsFinishedRowKeyboardAccessibility(t *testing.T) {
 	h.fake.Mangas, h.fake.Chapters = 3, 4
 	finished := apitest.Download{Manga: 2, Chapter: apitest.ChapterID(2, 1), State: "FINISHED"}
 	failed := apitest.Download{Manga: 1, Chapter: apitest.ChapterID(1, 2), State: "ERROR", Tries: 3}
+	// A legacy queue remains usable when the completed inventory fails.
+	h.fake.SetFailOperation("SavedChapters", true)
 	h.fake.SetQueue([]apitest.Download{failed, finished})
 	h.connect()
 	h.until("library", func() bool { return len(h.a.mangas) == 3 })
@@ -435,6 +439,8 @@ func TestDownloadsHideBarBeforeInitialLoad(t *testing.T) {
 			h := newHarness(t, "NONE", nil, "")
 			h.fake.Mangas = 3
 			h.fake.SetQueue([]apitest.Download{})
+			h.fake.SetDownloaded(2001, false)
+			h.fake.SetDownloaded(2002, false)
 			h.tt.Resize(tc.w, tc.h)
 			if tc.dark {
 				h.tt.SetDark(true)
@@ -464,10 +470,8 @@ func TestDownloadsHideBarBeforeInitialLoad(t *testing.T) {
 			if h.tt.HasText(m.DownloadsQueueEmpty()) {
 				t.Errorf("initial loading should not show %q; texts=%q", m.DownloadsQueueEmpty(), h.tt.Texts())
 			}
-			if n, ok := h.tt.AccessByRole(ui.RoleButton, m.DownloadsResumeAll()); !ok {
-				t.Errorf("initial loading should keep %q button; texts=%q", m.DownloadsResumeAll(), h.tt.Texts())
-			} else if !n.Disabled {
-				t.Errorf("initial loading should keep %q button disabled", m.DownloadsResumeAll())
+			if _, ok := h.tt.AccessByRole(ui.RoleButton, m.DownloadsResumeAll()); ok {
+				t.Errorf("initial loading should not show %q before any queue is known", m.DownloadsResumeAll())
 			}
 			if _, ok := h.tt.AccessByRole(ui.RoleButton, m.DownloadsMore()); !ok {
 				t.Errorf("initial loading should keep %q button", m.DownloadsMore())
@@ -490,10 +494,8 @@ func TestDownloadsHideBarBeforeInitialLoad(t *testing.T) {
 			if h.tt.HasText(m.DownloadsQueueEmpty()) {
 				t.Errorf("initial load failure should not show %q; texts=%q", m.DownloadsQueueEmpty(), h.tt.Texts())
 			}
-			if n, ok := h.tt.AccessByRole(ui.RoleButton, m.DownloadsResumeAll()); !ok {
-				t.Errorf("initial load failure should keep %q button; texts=%q", m.DownloadsResumeAll(), h.tt.Texts())
-			} else if !n.Disabled {
-				t.Errorf("initial load failure should keep %q button disabled", m.DownloadsResumeAll())
+			if _, ok := h.tt.AccessByRole(ui.RoleButton, m.DownloadsResumeAll()); ok {
+				t.Errorf("initial load failure should not show %q before any queue is known", m.DownloadsResumeAll())
 			}
 			if _, ok := h.tt.AccessByRole(ui.RoleButton, m.DownloadsMore()); !ok {
 				t.Errorf("initial load failure should keep %q button", m.DownloadsMore())
@@ -509,8 +511,8 @@ func TestDownloadsHideBarBeforeInitialLoad(t *testing.T) {
 			})
 			h.settle()
 
-			if !h.tt.HasText(m.DownloadsQueueEmpty()) {
-				t.Errorf("loaded empty queue should show %q; texts=%q", m.DownloadsQueueEmpty(), h.tt.Texts())
+			if h.tt.HasText(m.DownloadsQueueEmpty()) || h.hasNamed(m.DownloadsPauseAll()) || h.hasNamed(m.DownloadsResumeAll()) {
+				t.Errorf("an empty library needs one empty state and no queue controls; texts=%q", h.tt.Texts())
 			}
 			if !h.tt.HasText(m.DownloadsEmptyTitle()) {
 				t.Errorf("loaded empty queue should show %q; texts=%q", m.DownloadsEmptyTitle(), h.tt.Texts())
@@ -522,7 +524,7 @@ func TestDownloadsHideBarBeforeInitialLoad(t *testing.T) {
 				t.Errorf("loaded empty queue should clear error banner; texts=%q", h.tt.Texts())
 			}
 
-			// State 4: subsequent refresh failure after initial load keeps control bar visible.
+			// A refresh failure still leaves the overflow menu and Retry available.
 			h.fake.FailDownload("Downloads", 1)
 			h.a.loadDownloads()
 			h.until("refresh failed after load", func() bool {
@@ -533,8 +535,8 @@ func TestDownloadsHideBarBeforeInitialLoad(t *testing.T) {
 			if !h.tt.HasText(m.CommonRetry()) {
 				t.Errorf("refresh failure should show retry button %q; texts=%q", m.CommonRetry(), h.tt.Texts())
 			}
-			if !h.tt.HasText(m.DownloadsQueueEmpty()) {
-				t.Errorf("refresh failure after initial load should keep %q visible; texts=%q", m.DownloadsQueueEmpty(), h.tt.Texts())
+			if h.tt.HasText(m.DownloadsQueueEmpty()) || h.hasNamed(m.DownloadsPauseAll()) || h.hasNamed(m.DownloadsResumeAll()) {
+				t.Errorf("refresh failure should not revive idle queue controls; texts=%q", h.tt.Texts())
 			}
 			if _, ok := h.tt.AccessByRole(ui.RoleButton, m.DownloadsMore()); !ok {
 				t.Errorf("refresh failure after initial load should keep %q button visible", m.DownloadsMore())

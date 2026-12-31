@@ -19,7 +19,7 @@ import (
 )
 
 // Tests can replace openOffline to simulate a failed open.
-var openOffline = offline.Open
+var openOffline = offline.Location.Open
 
 // Tests can replace moveOfflineRoot to simulate a cross-volume move with deferred cleanup and ownership proof.
 var moveOfflineRoot = offline.MoveRootOwned
@@ -40,6 +40,9 @@ func (a *app) offlineSettings() {
 			if n := st.Count(); n > 0 {
 				return m.SettingsOfflineStored(n, sizeText(m, st.Usage()))
 			}
+		}
+		if a.embeddedDownloads() {
+			return m.SettingsOfflineEmbedded()
 		}
 		return m.SettingsOfflineExplanation()
 	})
@@ -287,14 +290,14 @@ func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) {
 	if a.conn != nil {
 		owner = a.account
 	}
-	root, addr := a.offlineRoot, a.cfg.Server
-	if !owner.Resolved() || root == "" {
+	location, addr := a.offlineLocation(), a.cfg.Server
+	if !owner.Resolved() || location.Root == "" {
 		return
 	}
 	a.later(func() func() {
-		st, err := openOffline(root, owner, addr)
+		st, err := openOffline(location, owner, addr)
 		return func() {
-			if a.offlineMoving || a.offlineRoot != root || a.off != nil || (a.conn != nil && a.account != owner) {
+			if a.offlineMoving || a.offlineRoot != location.Root || a.off != nil || (a.conn != nil && a.account != owner) {
 				return
 			}
 			if err != nil {
@@ -309,6 +312,9 @@ func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) {
 			}
 			a.setOfflineState(&offlineState{store: st})
 			a.offlineOpenErr = nil
+			if len(a.off.savedManga) != 0 {
+				a.ensureDownloadListings()
+			}
 			a.noteOfflineDamage(st)
 			// After reattaching the store, replay pending progress and load reading reports that sign-in may have missed during the move.
 			a.syncOffline()
@@ -424,6 +430,9 @@ func (a *app) startOfflineMove(to string) {
 	// Detach the store so new operations cannot obtain it during the move. Connection and sign-in must not reopen it (activeOfflineRoot).
 	owner := a.offlineOwner()
 	protected := a.offlineMoveProtectedRoots()
+	// Failed jobs are still retryable even when no writes are active.
+	// Reattach them to the same account on both success and rollback.
+	a.parkOffline()
 	a.offlineMoving = true
 	a.setOfflineState(nil)
 	// Use post rather than later: record the move result even if the session changes, or configuration could still point to the old directory.

@@ -64,8 +64,8 @@ func (h *harness) saveToThisComputer(row string, chapter int) {
 func TestSavedChapterIsReadFromThisComputer(t *testing.T) {
 	h, id := offlineHarness(t)
 	h.saveToThisComputer(zh.DetailChapterRowUnread("第 3 话"), id)
-	if _, ok := h.tt.Find(zh.DetailStoredLocally()); !ok {
-		t.Errorf("chapter row has no local copy indicator: %q", h.tt.Texts())
+	if _, ok := h.tt.Find(zh.DetailDownloaded()); !ok {
+		t.Errorf("chapter row has no download indicator: %q", h.tt.Texts())
 	}
 
 	lists, images := h.fake.Requests("ChapterPages"), h.fake.ImageRequests()
@@ -110,7 +110,7 @@ func TestOfflineMessagesUseCurrentLanguage(t *testing.T) {
 		t.Fatalf("page error was not in the current language: %q", detail)
 	}
 	got := m.OfflineSaveFailed("Demo", "Chapter 1", detail)
-	want := `Couldn't save "Demo" · Chapter 1 to this computer: Page 2: read failed`
+	want := `Couldn’t download “Demo” · Chapter 1 to this device. Page 2: read failed`
 	if got != want {
 		t.Fatalf("save error was not in the current language: %q", got)
 	}
@@ -154,8 +154,8 @@ func TestOfflineShelfUsesEnglishMessages(t *testing.T) {
 		"1 chapter",
 		"Reconnect",
 		"Use a different server",
-		"1 chapter on this computer",
-		"虚构作品 2, 1 chapter on this computer",
+		"1 chapter on this device",
+		"虚构作品 2, 1 chapter on this device",
 	} {
 		if !h.tt.HasText(want) {
 			t.Errorf("English offline shelf is missing %q: %q", want, h.tt.Texts())
@@ -164,13 +164,13 @@ func TestOfflineShelfUsesEnglishMessages(t *testing.T) {
 
 	h.click("虚构作品 2")
 	h.until("local chapters", func() bool {
-		return h.tt.HasText("Local chapters") && h.tt.HasText("虚构作品 2 cover")
+		return h.tt.HasText("Downloaded chapters") && h.tt.HasText("虚构作品 2 cover")
 	})
 	for _, want := range []string{
 		"Back to offline shelf",
 		"虚构作品 2 cover",
-		"Manga · Local copy",
-		"1 chapter stored · 3 chapters total",
+		"Manga · Offline reading",
+		"1 chapter downloaded · 3 chapters total",
 		"第 3 话 · Unread",
 	} {
 		if !h.tt.HasText(want) {
@@ -254,6 +254,68 @@ func TestSignedOutDoesNotOpenOfflineShelf(t *testing.T) {
 	}
 }
 
+func TestDownloadTrimUpdatesLibraryBeforePageListReturns(t *testing.T) {
+	const addr = "https://downloads.invalid"
+	root, owner := t.TempDir(), testSyncOwner()
+	st, err := offline.Open(root, owner, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Seed the manifest at the configured quota without allocating a GiB.
+	old := offline.Manga{ID: 1, Chapters: []offline.Chapter{{ID: 11, Pages: 1, Read: true, Bytes: 1 << 30}}}
+	if err := st.PutManga(old, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(offline.Dir(root, owner), "m1", "c11"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	st, err = offline.Open(root, owner, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	started, release := make(chan struct{}), make(chan struct{})
+	conn := &storeChapterTestConn{
+		benchConn: benchConn{Conn: &fakeDownloadPolicyConn{}},
+		pagesFn: func(context.Context, int) ([]string, error) {
+			close(started)
+			<-release
+			return []string{"page"}, nil
+		},
+		fetchFn: func(context.Context, string) ([]byte, error) { return []byte("new"), nil },
+	}
+	e := newPolicyTestEnv(t, conn)
+	a := e.a
+	a.cfg.OfflineLimitGB = 1
+	a.off = &offlineState{store: st, savedManga: st.SavedMangaIDs()}
+	a.mangas = []*manga{{id: 1}, {id: 2}}
+	q := &downloads{tab: downloadOffline}
+	a.downloads = q
+	a.rebuildDownloadBooks(q)
+	if !a.libraryShelfManga()[0].hasDownloads() || q.books.chapters != 1 || !a.offlineHas(11) {
+		t.Fatal("missing original download")
+	}
+	next := offline.Manga{ID: 2, Chapters: []offline.Chapter{{ID: 21}}}
+	a.off.enqueue([]offlineJob{{manga: 2, chapter: 21, snapshot: &next}})
+	a.pumpOffline()
+	defer func() {
+		close(release)
+		e.waitUntil("device download completion", func() bool { return a.inflight.Load() == 0 })
+		if !a.offlineHas(21) || !a.libraryShelfManga()[1].hasDownloads() {
+			t.Error("new download missing after the page list returned")
+		}
+	}()
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("page list request did not start")
+	}
+	e.drain()
+	a.rebuildDownloadBooks(q)
+	if a.offlineHas(11) || a.libraryShelfManga()[0].hasDownloads() || q.books.chapters != 0 {
+		t.Fatalf("after trim, saved=%v library=%v offline chapters=%d", a.offlineHas(11), a.mangas[0].hasDownloads(), q.books.chapters)
+	}
+}
+
 func TestSavingStopsAtLimitAndDropsEarliestFinished(t *testing.T) {
 	h, id := offlineHarness(t)
 	st, ctx, s := h.a.offStore(), h.a.sessionCtx, h.a.gql()
@@ -298,6 +360,8 @@ func TestSavingDoesNotTrimChapterOpenInReader(t *testing.T) {
 	if !st.Has(first) || st.Has(third) {
 		t.Fatalf("open chapter 1 was removed, or chapter 3 was kept without freeing space: 1=%v 3=%v", st.Has(first), st.Has(third))
 	}
+	release := h.fake.Hold("SaveProgress")
+	defer release()
 	last := len(r.pages) - 1
 	act(func() { h.a.showSpread(last, nil, 0) })()
 	h.until("the last page", func() bool { return r.pages[last].image != nil || r.pages[last].err != nil })
@@ -305,9 +369,17 @@ func TestSavingDoesNotTrimChapterOpenInReader(t *testing.T) {
 		t.Fatalf("later pages of the open chapter could not be read: %s", err(zh))
 	}
 
-	// After the reader closes, the chapter can be removed.
+	// Leaving the reader starts the final write. The device file is still its fallback.
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("return to details", func() bool { return h.a.screen == screenMain })
+	h.until("return to details with progress still being saved", func() bool {
+		n, _ := h.fake.Held("SaveProgress")
+		return h.a.screen == screenMain && n == 1
+	})
+	if st.Trim(0, 0) || !st.Has(first) {
+		t.Fatal("trim discarded the fallback while the last page was still being saved")
+	}
+	release()
+	h.until("progress saved", func() bool { return !h.a.progress().Pending() })
 	if err := storeChapter(ctx, s, nil, st, job, st.Usage()+1, func(int, int) {}); err != nil || st.Has(first) || !st.Has(third) {
 		t.Fatalf("after closing the reader, finished chapter 1 should make space for chapter 3: err=%v 1=%v 3=%v", err, st.Has(first), st.Has(third))
 	}
@@ -594,7 +666,7 @@ func TestOfflineQueueIndexInvalidatesAfterCompletionFailureAndFull(t *testing.T)
 	if o.hasQueued(id1) || !o.hasQueued(id2) || !o.hasQueued(id3) {
 		t.Fatalf("finishHead should remove only id1: 1=%v 2=%v 3=%v", o.hasQueued(id1), o.hasQueued(id2), o.hasQueued(id3))
 	}
-	// Simulate errOfflineFull clearing all remaining jobs.
+	// Explicit cancellation clears all remaining jobs.
 	o.clearJobs()
 	if o.hasQueued(id2) || o.hasQueued(id3) || len(o.jobs) != 0 || len(o.queued) != 0 {
 		t.Fatalf("clearJobs should empty both jobs and index: jobs=%d queued=%d", len(o.jobs), len(o.queued))

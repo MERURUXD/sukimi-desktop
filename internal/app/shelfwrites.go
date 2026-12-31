@@ -712,7 +712,7 @@ func (a *app) sendShelfOverrides(b bookshelf, keys []shelfWriteKey, ids []int, o
 	// Another write may have finished without a reload since. Its outcome decides
 	// what this one has to send, so read the shelf again first.
 	var known []backend.SmartShelfResult
-	if !s.stale {
+	if !s.stale && !s.outdated[b.key.id] {
 		known = s.raw
 	}
 	for i, id := range ids {
@@ -721,8 +721,9 @@ func (a *app) sendShelfOverrides(b bookshelf, keys []shelfWriteKey, ids []int, o
 	s.saving = true
 	s.readSeq++ // Supersede any read in flight.
 	ctx := a.sessionCtx
+	device := a.shelfDevice()
 	a.later(func() func() {
-		err := overrideShelf(ctx, server, b.key.id, known, ids, on)
+		err := overrideShelf(ctx, server, device, b.key.id, known, ids, on)
 		return func() {
 			if a.smartShelves != s {
 				return
@@ -742,10 +743,10 @@ func (a *app) sendShelfOverrides(b bookshelf, keys []shelfWriteKey, ids []int, o
 // already there. For works overridden the other way it first returns them to the
 // rules and overrides them only if the rules disagree: undoing a tap must not
 // pin the work for good. known is the current evaluation, or nil to read it.
-func overrideShelf(ctx context.Context, server backend.SmartShelves, id int64, known []backend.SmartShelfResult, ids []int, on bool) error {
+func overrideShelf(ctx context.Context, server backend.SmartShelves, device shelfDevice, id int64, known []backend.SmartShelfResult, ids []int, on bool) error {
 	if known == nil {
 		var err error
-		if known, err = server.SmartShelves(ctx); err != nil {
+		if known, err = device.read(ctx, server, id); err != nil {
 			return err
 		}
 	}
@@ -769,7 +770,7 @@ func overrideShelf(ctx context.Context, server backend.SmartShelves, id int64, k
 		if err := server.SetSmartShelfOverrides(ctx, id, undo, backend.ShelfOverrideClear); err != nil {
 			return err
 		}
-		list, err := server.SmartShelves(ctx)
+		list, err := device.read(ctx, server, id)
 		if err != nil {
 			return err
 		}

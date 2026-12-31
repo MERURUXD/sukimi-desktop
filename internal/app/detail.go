@@ -102,6 +102,7 @@ type detail struct {
 	slot           string // empty when not opened from a cover-grid slot
 	slotR          float32
 	sourceID       string
+	managed        bool
 	realURL        string
 	coverNotice    actionMessage
 	zoom           bool
@@ -139,16 +140,16 @@ const (
 
 // As on the web, resume the last-read chapter if unfinished, then look for the next unread chapter after it, then the first unread anywhere. Restart from the first chapter if all are read.
 func nextToReadAction(chapters []chapter, lastReadID int) (int, detailReadAction) {
-	return nextToReadPast(chapters, lastReadID, nil, nil)
+	return nextToReadPast(chapters, lastReadID, nil, chapterFiles{})
 }
 
 // nextToRead applies nextToReadAction to one source's list, passing over uploads the source has replaced. After such an upload, reading
 // goes on from its replacement, unless the upload is unfinished and has a stored copy.
-func (d *detail) nextToRead(stored func(id int) bool) (int, detailReadAction) {
-	return nextToReadPast(d.chapters, d.lastRead, d.replacements(), stored)
+func (d *detail) nextToRead(files chapterFiles) (int, detailReadAction) {
+	return nextToReadPast(d.chapters, d.lastRead, d.replacements(), files)
 }
 
-func nextToReadPast(chapters []chapter, lastReadID int, replaced map[int]int, stored func(id int) bool) (int, detailReadAction) {
+func nextToReadPast(chapters []chapter, lastReadID int, replaced map[int]int, files chapterFiles) (int, detailReadAction) {
 	if len(chapters) == 0 {
 		return -1, detailReadActionNone
 	}
@@ -165,7 +166,7 @@ func nextToReadPast(chapters []chapter, lastReadID int, replaced map[int]int, st
 	if last >= 0 {
 		c := chapters[last]
 		done := c.read
-		if to, ok := replaced[c.id]; ok && (c.read || !c.downloaded && !stored(c.id)) {
+		if to, ok := replaced[c.id]; ok && (c.read || !files.saved(&c)) {
 			last = slices.IndexFunc(chapters, func(c chapter) bool { return c.id == to })
 			done = done || chapters[last].read
 		}
@@ -266,7 +267,7 @@ func (a *app) detailReadBtnKey(d *detail, m locales.Messages, t *ui.Theme) detai
 		}
 	}
 	if k.kind == 0 {
-		if i, action := d.nextToRead(a.offlineHas); i >= 0 {
+		if i, action := d.nextToRead(a.chapterFiles()); i >= 0 {
 			k.kind = 3
 			k.chapterIdx = i
 			k.chapterID = d.chapters[i].id
@@ -457,7 +458,7 @@ func (d *detail) fill(r backend.MangaDetail) {
 	}
 	d.author = strings.Join(names, " / ")
 	d.status = r.Status
-	d.source, d.sourceID = r.SourceName, r.SourceID
+	d.source, d.sourceID, d.managed = r.SourceName, r.SourceID, r.Local
 	d.desc = strings.TrimSpace(r.Description)
 	d.genres = r.Genre
 	d.lastRead = r.LastReadChapter

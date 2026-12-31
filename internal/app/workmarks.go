@@ -179,6 +179,7 @@ func (a *app) acceptPersonalMarks(snapshot backend.WorkMarkSnapshot) {
 		}
 	}
 	m.personal.groups, m.personal.ready, m.personal.kept = byManga, true, false
+	a.ensureDownloadListings()
 	if snapshot.AdultSources != nil {
 		m.adult = snapshot.AdultSources
 	}

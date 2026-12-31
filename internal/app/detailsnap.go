@@ -21,7 +21,7 @@ const (
 	// After a fresh library load, remove entries that left the library; if over the limit, evict the least recently accessed snapshots.
 	detailSnapLimit = 64 << 20
 	// Bump the format when detailSnap fields change.
-	detailSnapFormat = "4"
+	detailSnapFormat = "5"
 )
 
 type detailSnap struct {
@@ -30,6 +30,7 @@ type detailSnap struct {
 	Status   backend.MangaStatus `json:"status,omitempty"`
 	Source   string              `json:"source,omitempty"`
 	SourceID string              `json:"sourceId,omitempty"`
+	Managed  bool                `json:"managed,omitempty"`
 	Desc     string              `json:"desc,omitempty"`
 	Genres   []string            `json:"genres,omitempty"`
 	LastRead int                 `json:"lastRead,omitempty"`
@@ -60,7 +61,7 @@ func detailSnapVersion(kind backend.Kind) string { return snapVersion(kind, deta
 func snapOfDetail(d *detail) detailSnap {
 	// Copy slices before handing the snapshot to the background writer; the UI can still update the original, for example when a page-bookmark write returns.
 	s := detailSnap{
-		RealURL: d.realURL, Author: d.author, Status: d.status, Source: d.source, SourceID: d.sourceID,
+		RealURL: d.realURL, Author: d.author, Status: d.status, Source: d.source, SourceID: d.sourceID, Managed: d.managed,
 		Desc: d.desc, Genres: slices.Clone(d.genres), LastRead: d.lastRead, Chapters: make([]chapterSnap, len(d.chapters)),
 	}
 	for i, c := range d.chapters {
@@ -115,7 +116,7 @@ func applyChapterChange(d *detail, ids []int, past int64, change func(*chapter))
 func (s detailSnap) fill(d *detail) {
 	d.fresh = false
 	d.realURL, d.author, d.status, d.source, d.sourceID = s.RealURL, s.Author, s.Status, s.Source, s.SourceID
-	d.desc, d.genres, d.lastRead = s.Desc, s.Genres, s.LastRead
+	d.desc, d.genres, d.lastRead, d.managed = s.Desc, s.Genres, s.LastRead, s.Managed
 	d.chapters = make([]chapter, len(s.Chapters))
 	for i, c := range s.Chapters {
 		d.chapters[i] = chapter{
