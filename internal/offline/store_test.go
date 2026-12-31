@@ -51,6 +51,33 @@ func saveChapter(t *testing.T, s *Store, manga, chapter int, pages ...string) {
 	}
 }
 
+func TestSavedChapterOwnersSnapshot(t *testing.T) {
+	s := open(t, t.TempDir())
+	if err := s.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+	saveChapter(t, s, 7, 71, "one")
+	before := s.SavedChapterOwners()
+	if len(before) != 1 || before[71] != 7 {
+		t.Fatalf("listed chapters without files: %v", before)
+	}
+	if err := s.Delete(71); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutManga(work(), 2); err != nil {
+		t.Fatal(err)
+	}
+	saveChapter(t, s, 7, 72, "two")
+	current := s.SavedChapterOwners()
+	if len(before) != 1 || before[71] != 7 || len(current) != 1 || current[72] != 7 {
+		t.Fatalf("an in-flight snapshot changed: before=%v current=%v", before, current)
+	}
+	delete(current, 72)
+	if !s.Has(72) {
+		t.Fatal("editing the snapshot changed the store")
+	}
+}
+
 func TestChapterCountsOnlyAfterCommitAndSurvivesReopen(t *testing.T) {
 	root := t.TempDir()
 	s := open(t, root)

@@ -30,6 +30,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -819,6 +820,14 @@ func (s *Store) SavedChapterIDs() []int {
 	}
 	slices.Sort(ids)
 	return ids
+}
+
+// SavedChapterOwners pins chapter and manga IDs to the same snapshot.
+// A shelf read can still be in flight when the last file is removed.
+func (s *Store) SavedChapterOwners() map[int]int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return maps.Clone(s.saved)
 }
 
 // SavedMangaIDs snapshots membership for library filtering without copying chapter lists.
