@@ -301,6 +301,13 @@ func (a *app) applyDownloads(q *downloads, r backend.DownloadQueue) {
 	if len(was) > 0 {
 		a.updatesDownloadsChanged()
 	}
+	// Opening Downloads during sign-in can consume the scheduled inventory
+	// before the first queue arrives. Recheck outstanding receipts once,
+	// coalescing with any scan still in flight.
+	if first && !q.collection.again {
+		st := a.offStore()
+		q.collection.again = st != nil && st.HasPendingDownloads()
+	}
 	if len(was) > 0 || wasMissing != q.missing || q.collection.again ||
 		reconnected ||
 		((a.section == sectionDownload || q.collection.err != nil) && !q.collection.loading && time.Since(q.collection.checked) >= downloadsIdlePoll) {

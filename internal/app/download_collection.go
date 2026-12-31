@@ -206,6 +206,9 @@ func (a *app) refreshDownloadCollection(q *downloads) {
 	groups := a.downloadGroups()
 	through := time.Now().UnixNano()
 	revision := q.revision
+	// A task can finish between the first inventory page and the first
+	// queue snapshot. Only a queue known before the scan can prove absence.
+	queueReady := q.loaded && q.err == nil
 	shelfHold := c.shelfHold
 	// Only a scan started after the shelf read can supersede its report.
 	// A scan already in flight may have sampled the pre-outage files.
@@ -319,7 +322,7 @@ func (a *app) refreshDownloadCollection(q *downloads) {
 				for id := range c.unavailable {
 					queued[id] = "" // Keep just the ambiguous requests.
 				}
-				complete := q.loaded && q.err == nil && !partial && !c.again
+				complete := queueReady && q.err == nil && !partial && !c.again
 				a.later(func() func() {
 					var finished []offline.DownloadCompletion
 					if err := a.downloadJournal.write(ctx, st, func() error {

@@ -53,6 +53,8 @@ func TestDownloadClearRetiresOnlyFinishedDeviceWrites(t *testing.T) {
 			h.post(func() {
 				if full {
 					o.enqueue(o.failed)
+					// The first chapter in that batch had already finished.
+					o.batchDone = 1
 				}
 				o.full = true
 				h.a.saveOffline(h.a.detail, []int{h.a.detail.indexOf(next)})
@@ -71,6 +73,9 @@ func TestDownloadClearRetiresOnlyFinishedDeviceWrites(t *testing.T) {
 			h.until("history cleared", func() bool { return len(st.DownloadHistory(time.Now())) == 0 && h.a.inflight.Load() == 0 })
 			if !st.Has(id) || len(o.failed) != 0 || !o.full || len(o.jobs) != 1 || o.hasQueued(id) || o.jobs[0].chapter != next || !o.hasQueued(next) {
 				t.Fatalf("clear retained a history retry or changed the transfer: failed=%+v jobs=%+v", o.failed, o.jobs)
+			}
+			if o.batchDone != 0 {
+				t.Fatalf("next transfer would inherit %d completions from a cleared batch", o.batchDone)
 			}
 			h.post(func() { o.full = false; h.a.pumpOffline() })
 			h.until("only the later file recorded", func() bool { return !o.running && st.Has(next) })

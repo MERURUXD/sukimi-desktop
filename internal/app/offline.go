@@ -75,6 +75,10 @@ func (o *offlineState) enqueue(jobs []offlineJob) {
 }
 
 func (o *offlineState) dropClearedRecords() {
+	var batch int64
+	if len(o.jobs) > 0 {
+		batch = o.jobs[0].batch
+	}
 	cleared := func(j offlineJob) bool { return j.historyCleared != nil && j.historyCleared.Load() }
 	o.failed = slices.DeleteFunc(o.failed, cleared)
 	// The running worker still owns its slot until finishOfflineJob.
@@ -90,6 +94,10 @@ func (o *offlineState) dropClearedRecords() {
 		return true
 	})
 	o.jobs = o.jobs[:first+len(remaining)]
+	if len(o.jobs) == 0 || o.jobs[0].batch != batch {
+		// A blocked history write may have been the last job of its batch.
+		o.batchDone = 0
+	}
 	if len(o.jobs) == 0 {
 		o.full = false
 	}
