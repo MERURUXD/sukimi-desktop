@@ -39,6 +39,9 @@ type accountStub struct {
 	onPatchChapters func(w http.ResponseWriter, r *http.Request) bool
 	onDownloads     func(w http.ResponseWriter, r *http.Request) bool
 	onChaptersOf    func(w http.ResponseWriter, r *http.Request) bool
+	onInfo          func(w http.ResponseWriter, r *http.Request) bool
+	onResolveManga  func(w http.ResponseWriter, r *http.Request) bool
+	onWorkMarks     func(w http.ResponseWriter, r *http.Request) bool
 }
 
 func newAccountStub(t *testing.T) (*accountStub, *httptest.Server) {
@@ -124,7 +127,24 @@ func (st *accountStub) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 
 	case r.Method == http.MethodGet && r.URL.Path == "/api/v1/info":
+		if st.onInfo != nil && st.onInfo(w, r) {
+			return
+		}
 		_ = json.NewEncoder(w).Encode(api.ServerInfo{Name: sk.Name, InstanceID: "stub-inst", APILevel: 10})
+		return
+
+	case r.Method == http.MethodGet && r.URL.Path == "/api/v1/me":
+		user := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer tok-")
+		if user == "" || user == r.Header.Get("Authorization") {
+			w.WriteHeader(http.StatusUnauthorized)
+			_ = json.NewEncoder(w).Encode(api.Error{Code: api.CodeUnauthorized, Message: "unauthorized"})
+			return
+		}
+		uid := int64(1)
+		if user == "bob" {
+			uid = 2
+		}
+		_ = json.NewEncoder(w).Encode(api.User{ID: uid, Name: user, Role: "user"})
 		return
 
 	case r.Method == http.MethodPost && r.URL.Path == "/api/v1/categories":
@@ -206,6 +226,26 @@ func (st *accountStub) serveHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNoContent)
 		}
 		return
+
+	case r.Method == http.MethodPost && r.URL.Path == "/api/v1/manga/resolve":
+		if st.onResolveManga != nil && st.onResolveManga(w, r) {
+			return
+		}
+		var req api.ResolveMangaRequest
+		_ = json.Unmarshal(rawBody, &req)
+		ids := make([]int64, len(req.Manga))
+		for i := range req.Manga {
+			ids[i] = int64(1000 + i + 1)
+		}
+		_ = json.NewEncoder(w).Encode(api.ResolvedManga{IDs: ids})
+		return
+
+	case r.Method == http.MethodPut && r.URL.Path == "/api/v1/work-marks":
+		if st.onWorkMarks != nil && st.onWorkMarks(w, r) {
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
 	}
 	http.NotFound(w, r)
 }
@@ -270,6 +310,9 @@ func TestCreateCategoryEpochSwitchBlocksRollbackStub(t *testing.T) {
 	st.mu.Unlock()
 	if !bobIntact {
 		t.Fatal("account B category 7 was deleted by account A rollback")
+	}
+	if uid, err := se.CurrentUser(ctx); err != nil || uid != 2 {
+		t.Fatalf("CurrentUser = (%d, %v), want (2, nil)", uid, err)
 	}
 }
 
@@ -607,6 +650,61 @@ func TestMultiBatchWritesAbortOnEpochSwitch(t *testing.T) {
 			writePath: "/api/v1/downloads",
 			writeMeth: http.MethodPost,
 		},
+		{
+			name: "ResolveOrigins",
+			setup: func(st *accountStub, firstHit, release chan struct{}) {
+				var count atomic.Int32
+				st.onResolveManga = func(w http.ResponseWriter, r *http.Request) bool {
+					if count.Add(1) == 1 {
+						close(firstHit)
+						<-release
+					}
+					return false
+				}
+			},
+			run: func(se *sk.Session) error {
+				_, err := se.ResolveOrigins(ctx, multiBatchOriginRefs(4))
+				return err
+			},
+			writePath: "/api/v1/manga/resolve",
+			writeMeth: http.MethodPost,
+		},
+		{
+			name: "SetWorkMarks",
+			setup: func(st *accountStub, firstHit, release chan struct{}) {
+				var count atomic.Int32
+				st.onWorkMarks = func(w http.ResponseWriter, r *http.Request) bool {
+					if count.Add(1) == 1 {
+						close(firstHit)
+						<-release
+					}
+					return false
+				}
+			},
+			run: func(se *sk.Session) error {
+				return se.SetWorkMarks(ctx, multiBatchWorkMarkEdits(4))
+			},
+			writePath: "/api/v1/work-marks",
+			writeMeth: http.MethodPut,
+		},
+		{
+			name: "SetWorkMarks_apiLevel",
+			setup: func(st *accountStub, firstHit, release chan struct{}) {
+				var count atomic.Int32
+				st.onInfo = func(w http.ResponseWriter, r *http.Request) bool {
+					if count.Add(1) == 1 {
+						close(firstHit)
+						<-release
+					}
+					return false
+				}
+			},
+			run: func(se *sk.Session) error {
+				return se.SetWorkMarks(ctx, multiBatchWorkMarkEdits(4))
+			},
+			writePath: "/api/v1/work-marks",
+			writeMeth: http.MethodPut,
+		},
 	}
 
 	for _, tc := range cases {
@@ -654,11 +752,14 @@ func TestMultiBatchWritesAbortOnEpochSwitch(t *testing.T) {
 				}
 			}
 			maxAllowed := 1
-			if tc.name == "DeleteMangaMeta" || tc.name == "EnqueueUnread" {
+			if tc.name == "DeleteMangaMeta" || tc.name == "EnqueueUnread" || tc.name == "SetWorkMarks_apiLevel" {
 				maxAllowed = 0
 			}
 			if writeCount > maxAllowed {
 				t.Fatalf("%s sent %d write requests to %s %s, want <= %d", tc.name, writeCount, tc.writeMeth, tc.writePath, maxAllowed)
+			}
+			if uid, err := se.CurrentUser(ctx); err != nil || uid != 2 {
+				t.Fatalf("%s CurrentUser = (%d, %v), want (2, nil)", tc.name, uid, err)
 			}
 		})
 	}
@@ -683,6 +784,8 @@ func TestMultiBatchWritesRaceNoCrossAccountRequests(t *testing.T) {
 	}
 	bigKey := strings.Repeat("k", 400<<10)
 	keys := []string{bigKey + "-1", bigKey + "-2", bigKey + "-3", bigKey + "-4", bigKey + "-5", bigKey + "-6"}
+	resolveRefs := multiBatchOriginRefs(6)
+	workMarkEdits := multiBatchWorkMarkEdits(6)
 
 	ops := []struct {
 		name string
@@ -693,6 +796,8 @@ func TestMultiBatchWritesRaceNoCrossAccountRequests(t *testing.T) {
 		{"patchChapters", func(se *sk.Session) error { _, err := se.MarkChapters(ctx, ids, true); return err }},
 		{"batches", func(se *sk.Session) error { return se.DequeueDownloads(ctx, ids) }},
 		{"EnqueueUnread", func(se *sk.Session) error { _, err := se.EnqueueUnread(ctx, ids); return err }},
+		{"ResolveOrigins", func(se *sk.Session) error { _, err := se.ResolveOrigins(ctx, resolveRefs); return err }},
+		{"SetWorkMarks", func(se *sk.Session) error { return se.SetWorkMarks(ctx, workMarkEdits) }},
 	}
 
 	for _, op := range ops {
@@ -716,6 +821,8 @@ func TestMultiBatchWritesRaceNoCrossAccountRequests(t *testing.T) {
 				st.onPatchChapters = markStarted
 				st.onDownloads = markStarted
 				st.onChaptersOf = markStarted
+				st.onResolveManga = markStarted
+				st.onWorkMarks = markStarted
 
 				done := make(chan error, 1)
 				go func() {
@@ -745,6 +852,258 @@ func TestMultiBatchWritesRaceNoCrossAccountRequests(t *testing.T) {
 				if req.auth == "Bearer tok-bob" && req.path != "/api/v1/auth/logout" {
 					t.Fatalf("%s leaked request under account B token: %s %s (%s)", op.name, req.method, req.path, req.auth)
 				}
+			}
+		})
+	}
+}
+
+func multiBatchOriginRefs(n int) []backend.MangaRef {
+	pad := strings.Repeat("t", 400<<10)
+	refs := make([]backend.MangaRef, n)
+	for i := range refs {
+		refs[i] = backend.MangaRef{
+			ID:         i + 1,
+			Mihon:      "4242",
+			SourceName: "FictionalSource",
+			URL:        "/manga/" + strconv.Itoa(i+1),
+			Title:      pad + "-" + strconv.Itoa(i+1),
+		}
+	}
+	return refs
+}
+
+func multiBatchWorkMarkEdits(n int) []backend.WorkMarkEdit {
+	pad := strings.Repeat("w", 400<<10)
+	edits := make([]backend.WorkMarkEdit, n)
+	for i := range edits {
+		edits[i] = backend.WorkMarkEdit{
+			MangaID: i + 1,
+			Feature: "tags",
+			Value:   pad + "-" + strconv.Itoa(i+1),
+		}
+	}
+	return edits
+}
+
+func TestResolveOriginsAndSetWorkMarksLifecycle(t *testing.T) {
+	type opSpec struct {
+		name      string
+		writeMeth string
+		writePath string
+		setHook   func(st *accountStub, fn func(w http.ResponseWriter, r *http.Request) bool)
+		run       func(reqCtx context.Context, se *sk.Session) error
+	}
+
+	ops := []opSpec{
+		{
+			name:      "ResolveOrigins",
+			writeMeth: http.MethodPost,
+			writePath: "/api/v1/manga/resolve",
+			setHook:   func(st *accountStub, fn func(w http.ResponseWriter, r *http.Request) bool) { st.onResolveManga = fn },
+			run: func(reqCtx context.Context, se *sk.Session) error {
+				refs := multiBatchOriginRefs(4)
+				ids, err := se.ResolveOrigins(reqCtx, refs)
+				if err != nil {
+					return err
+				}
+				if len(ids) != len(refs) {
+					return errors.New("unexpected resolved id count")
+				}
+				return nil
+			},
+		},
+		{
+			name:      "SetWorkMarks",
+			writeMeth: http.MethodPut,
+			writePath: "/api/v1/work-marks",
+			setHook:   func(st *accountStub, fn func(w http.ResponseWriter, r *http.Request) bool) { st.onWorkMarks = fn },
+			run: func(reqCtx context.Context, se *sk.Session) error {
+				return se.SetWorkMarks(reqCtx, multiBatchWorkMarkEdits(4))
+			},
+		},
+	}
+
+	countWrites := func(st *accountStub, meth, path, auth string) int {
+		var n int
+		for _, req := range st.requests() {
+			if req.method == meth && req.path == path && (auth == "" || req.auth == auth) {
+				n++
+			}
+		}
+		return n
+	}
+
+	for _, op := range ops {
+		t.Run(op.name+"/normal_multi_batch", func(t *testing.T) {
+			st, srv := newAccountStub(t)
+			se := sk.NewSession(srv.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+			if err := se.Login(ctx, "alice", "pass-a"); err != nil {
+				t.Fatal(err)
+			}
+			if err := op.run(ctx, se); err != nil {
+				t.Fatalf("%s normal multi-batch err = %v, want nil", op.name, err)
+			}
+			if got := countWrites(st, op.writeMeth, op.writePath, "Bearer tok-alice"); got < 2 {
+				t.Fatalf("%s normal multi-batch requests = %d, want >= 2", op.name, got)
+			}
+			if uid, err := se.CurrentUser(ctx); err != nil || uid != 1 {
+				t.Fatalf("CurrentUser = (%d, %v), want (1, nil)", uid, err)
+			}
+		})
+
+		t.Run(op.name+"/cancel_mid_batch", func(t *testing.T) {
+			st, srv := newAccountStub(t)
+			firstHit := make(chan struct{})
+			release := make(chan struct{})
+			t.Cleanup(func() { close(release) })
+			var hits atomic.Int32
+			op.setHook(st, func(w http.ResponseWriter, r *http.Request) bool {
+				if hits.Add(1) == 1 {
+					close(firstHit)
+					select {
+					case <-r.Context().Done():
+					case <-release:
+					}
+					return true
+				}
+				return false
+			})
+
+			se := sk.NewSession(srv.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+			if err := se.Login(ctx, "alice", "pass-a"); err != nil {
+				t.Fatal(err)
+			}
+
+			reqCtx, cancel := context.WithCancel(ctx)
+			done := make(chan error, 1)
+			go func() { done <- op.run(reqCtx, se) }()
+
+			select {
+			case <-firstHit:
+			case err := <-done:
+				t.Fatalf("%s exited before first batch: %v", op.name, err)
+			}
+			cancel()
+
+			if err := <-done; !errors.Is(err, context.Canceled) {
+				t.Fatalf("%s canceled err = %v, want context.Canceled", op.name, err)
+			}
+			if got := countWrites(st, op.writeMeth, op.writePath, ""); got != 1 {
+				t.Fatalf("%s sent %d requests after cancel, want 1", op.name, got)
+			}
+			if uid, err := se.CurrentUser(ctx); err != nil || uid != 1 {
+				t.Fatalf("CurrentUser after cancel = (%d, %v), want (1, nil)", uid, err)
+			}
+			// Normal operation continues cleanly on the same session after cancellation.
+			if err := op.run(ctx, se); err != nil {
+				t.Fatalf("%s follow-up call after cancel err = %v, want nil", op.name, err)
+			}
+			if got := countWrites(st, op.writeMeth, op.writePath, "Bearer tok-alice"); got < 3 {
+				t.Fatalf("%s total alice requests = %d, want >= 3", op.name, got)
+			}
+		})
+
+		t.Run(op.name+"/relogin_same_account", func(t *testing.T) {
+			st, srv := newAccountStub(t)
+			firstHit := make(chan struct{})
+			release := make(chan struct{})
+			var hits atomic.Int32
+			op.setHook(st, func(w http.ResponseWriter, r *http.Request) bool {
+				if hits.Add(1) == 1 {
+					close(firstHit)
+					<-release
+				}
+				return false
+			})
+
+			se := sk.NewSession(srv.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+			if err := se.Login(ctx, "alice", "pass-a"); err != nil {
+				t.Fatal(err)
+			}
+
+			done := make(chan error, 1)
+			go func() { done <- op.run(ctx, se) }()
+
+			select {
+			case <-firstHit:
+			case err := <-done:
+				t.Fatalf("%s exited before first batch: %v", op.name, err)
+			}
+			if err := se.SignOut(); err != nil {
+				t.Fatal(err)
+			}
+			if err := se.Login(ctx, "alice", "pass-a"); err != nil {
+				t.Fatal(err)
+			}
+			close(release)
+
+			if err := <-done; !errors.Is(err, backend.ErrNoToken) {
+				t.Fatalf("%s err after same-account relogin = %v, want ErrNoToken", op.name, err)
+			}
+			if got := countWrites(st, op.writeMeth, op.writePath, ""); got != 1 {
+				t.Fatalf("%s sent %d requests across relogin, want 1", op.name, got)
+			}
+			if uid, err := se.CurrentUser(ctx); err != nil || uid != 1 {
+				t.Fatalf("CurrentUser after relogin = (%d, %v), want (1, nil)", uid, err)
+			}
+			// Re-logged-in session can execute multi-batch writes normally.
+			if err := op.run(ctx, se); err != nil {
+				t.Fatalf("%s call on relogged session err = %v, want nil", op.name, err)
+			}
+		})
+
+		t.Run(op.name+"/switch_to_bob_and_continue", func(t *testing.T) {
+			st, srv := newAccountStub(t)
+			firstHit := make(chan struct{})
+			release := make(chan struct{})
+			var hits atomic.Int32
+			op.setHook(st, func(w http.ResponseWriter, r *http.Request) bool {
+				if hits.Add(1) == 1 {
+					close(firstHit)
+					<-release
+				}
+				return false
+			})
+
+			se := sk.NewSession(srv.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+			if err := se.Login(ctx, "alice", "pass-a"); err != nil {
+				t.Fatal(err)
+			}
+
+			done := make(chan error, 1)
+			go func() { done <- op.run(ctx, se) }()
+
+			select {
+			case <-firstHit:
+			case err := <-done:
+				t.Fatalf("%s exited before first batch: %v", op.name, err)
+			}
+			if err := se.SignOut(); err != nil {
+				t.Fatal(err)
+			}
+			if err := se.Login(ctx, "bob", "pass-b"); err != nil {
+				t.Fatal(err)
+			}
+			close(release)
+
+			if err := <-done; !errors.Is(err, backend.ErrNoToken) {
+				t.Fatalf("%s err after account switch = %v, want ErrNoToken", op.name, err)
+			}
+			if got := countWrites(st, op.writeMeth, op.writePath, "Bearer tok-bob"); got != 0 {
+				t.Fatalf("%s leaked %d bob requests before bob invoked op", op.name, got)
+			}
+			if got := countWrites(st, op.writeMeth, op.writePath, "Bearer tok-alice"); got != 1 {
+				t.Fatalf("%s sent %d alice requests across switch, want 1", op.name, got)
+			}
+			if uid, err := se.CurrentUser(ctx); err != nil || uid != 2 {
+				t.Fatalf("CurrentUser after switch = (%d, %v), want (2, nil)", uid, err)
+			}
+			// Account B's own multi-batch call succeeds with Bob's credentials.
+			if err := op.run(ctx, se); err != nil {
+				t.Fatalf("%s bob multi-batch err = %v, want nil", op.name, err)
+			}
+			if got := countWrites(st, op.writeMeth, op.writePath, "Bearer tok-bob"); got < 2 {
+				t.Fatalf("%s bob multi-batch requests = %d, want >= 2", op.name, got)
 			}
 		})
 	}
