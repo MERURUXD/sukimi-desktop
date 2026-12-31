@@ -45,8 +45,16 @@ func libraryOf(r *LibraryResponse, acct *account) backend.Library {
 	for i, c := range r.Categories.Nodes {
 		lib.Categories[i] = backend.Category{ID: c.Id, Name: c.Name, Default: c.Default, Meta: metaMap(c.Meta)}
 	}
+	positioned := make(map[int]bool, len(r.Positions.Nodes))
+	for _, ch := range r.Positions.Nodes {
+		if ch.User.LastPageRead > 0 {
+			positioned[ch.MangaId] = true
+		}
+	}
 	for i, n := range r.Mangas.Nodes {
-		lib.Manga[i] = mangaOf(n.LibraryMangaFields, acct)
+		m := mangaOf(n.LibraryMangaFields, acct)
+		m.EverRead = m.EverRead || positioned[n.Id]
+		lib.Manga[i] = m
 	}
 	return lib
 }
@@ -63,7 +71,7 @@ func mangaOf(n LibraryMangaFields, acct *account) backend.Manga {
 		Cover: deref(n.ThumbnailUrl), CoverVersion: deref(n.ThumbnailUrlLastFetched),
 		InLibrary: n.User.InLibrary, AddedAt: seconds(n.User.InLibraryAt),
 		Chapters: n.Chapters.TotalCount, Unread: n.User.UnreadCount, Downloaded: n.User.DownloadCount,
-		EverRead: n.User.LatestReadChapter != nil,
+		EverRead: n.User.LatestReadChapter != nil || n.Chapters.TotalCount > n.User.UnreadCount,
 	}
 	if n.Source != nil {
 		m.SourceID, m.SourceName = n.Source.Id, n.Source.DisplayName
@@ -71,8 +79,9 @@ func mangaOf(n LibraryMangaFields, acct *account) backend.Manga {
 	for _, c := range n.Categories.Nodes {
 		m.Categories = append(m.Categories, backend.Category{ID: c.Id, Meta: metaMap(c.Meta)})
 	}
-	if c := n.User.LastReadChapter; c != nil {
+	if c := n.User.LastReadChapter; c != nil && seconds(c.User.LastReadAt) > 0 {
 		m.LastRead = &backend.ReadChapter{Name: c.Name, ReadAt: seconds(c.User.LastReadAt), HiddenAt: acct.hiddenAt(metaMap(c.Meta))}
+		m.EverRead = true
 	}
 	if c := n.LatestFetchedChapter; c != nil {
 		m.LatestFetchedAt = seconds(c.FetchedAt)

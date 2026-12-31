@@ -348,6 +348,23 @@ func (a *app) refreshDetailSnap(m *manga) {
 func (a *app) applyDetail(d *detail, r backend.MangaDetail, bookmarkRevision, downloadRevision uint64) {
 	d.loading = false
 	d.fill(r)
+	if m, prev := a.sourceSummary(d.m.id); m != nil {
+		c := d.readingCount()
+		if c.read > prev.read {
+			for _, ch := range r.Chapters {
+				if !ch.Missing && ch.LastReadAt == c.read {
+					m.readName, m.readHiddenAt = ch.Name, ch.HiddenAt
+					break
+				}
+			}
+		}
+		c.read = max(c.read, prev.read)
+		c.everRead = c.everRead || c.read > 0
+		if c != prev {
+			m.setSourceReading(c)
+			a.libraryRev++
+		}
+	}
 	a.restoreBookmarks(d, bookmarkRevision)
 	a.restoreDetailDownloads(d, downloadRevision)
 	a.offlineSeen(d)

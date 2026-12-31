@@ -2397,12 +2397,50 @@ type LibraryOriginsSourcesSourceNodeListNodesSourceType struct {
 // GetId returns LibraryOriginsSourcesSourceNodeListNodesSourceType.Id, and is useful for accessing the field via an interface.
 func (v *LibraryOriginsSourcesSourceNodeListNodesSourceType) GetId() string { return v.Id }
 
+// LibraryPositionsChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
+type LibraryPositionsChapterNodeList struct {
+	Nodes []LibraryPositionsChapterNodeListNodesChapterType `json:"nodes"`
+}
+
+// GetNodes returns LibraryPositionsChapterNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *LibraryPositionsChapterNodeList) GetNodes() []LibraryPositionsChapterNodeListNodesChapterType {
+	return v.Nodes
+}
+
+// LibraryPositionsChapterNodeListNodesChapterType includes the requested fields of the GraphQL type ChapterType.
+type LibraryPositionsChapterNodeListNodesChapterType struct {
+	MangaId int                                                                `json:"mangaId"`
+	User    LibraryPositionsChapterNodeListNodesChapterTypeUserChapterUserType `json:"user"`
+}
+
+// GetMangaId returns LibraryPositionsChapterNodeListNodesChapterType.MangaId, and is useful for accessing the field via an interface.
+func (v *LibraryPositionsChapterNodeListNodesChapterType) GetMangaId() int { return v.MangaId }
+
+// GetUser returns LibraryPositionsChapterNodeListNodesChapterType.User, and is useful for accessing the field via an interface.
+func (v *LibraryPositionsChapterNodeListNodesChapterType) GetUser() LibraryPositionsChapterNodeListNodesChapterTypeUserChapterUserType {
+	return v.User
+}
+
+// LibraryPositionsChapterNodeListNodesChapterTypeUserChapterUserType includes the requested fields of the GraphQL type ChapterUserType.
+type LibraryPositionsChapterNodeListNodesChapterTypeUserChapterUserType struct {
+	LastPageRead int `json:"lastPageRead"`
+}
+
+// GetLastPageRead returns LibraryPositionsChapterNodeListNodesChapterTypeUserChapterUserType.LastPageRead, and is useful for accessing the field via an interface.
+func (v *LibraryPositionsChapterNodeListNodesChapterTypeUserChapterUserType) GetLastPageRead() int {
+	return v.LastPageRead
+}
+
 // LibraryResponse is returned by Library on success.
 type LibraryResponse struct {
+	Positions  LibraryPositionsChapterNodeList   `json:"positions"`
 	Sources    LibrarySourcesSourceNodeList      `json:"sources"`
 	Categories LibraryCategoriesCategoryNodeList `json:"categories"`
 	Mangas     LibraryMangasMangaNodeList        `json:"mangas"`
 }
+
+// GetPositions returns LibraryResponse.Positions, and is useful for accessing the field via an interface.
+func (v *LibraryResponse) GetPositions() LibraryPositionsChapterNodeList { return v.Positions }
 
 // GetSources returns LibraryResponse.Sources, and is useful for accessing the field via an interface.
 func (v *LibraryResponse) GetSources() LibrarySourcesSourceNodeList { return v.Sources }
@@ -17680,6 +17718,14 @@ func LegacyDownloadSettingsWrite(
 // The query executed by Library.
 const Library_Operation = `
 query Library {
+	positions: chapters(filter: {inLibrary:{equalTo:true},isRead:{equalTo:false},lastPageRead:{greaterThan:0}}) {
+		nodes {
+			mangaId
+			user {
+				lastPageRead
+			}
+		}
+	}
 	sources {
 		nodes {
 			id

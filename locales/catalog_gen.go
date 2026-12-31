@@ -9887,6 +9887,18 @@ func (msgs Messages) LibraryChapterCount(count int) string {
 	return Catalog.Format(msgs.locale, "libraryChapterCount", map[string]any{"count": count})
 }
 
+// LibraryChaptersUnknown says "章节状态未知"
+// in the language the app shows.
+func LibraryChaptersUnknown() string {
+	return Catalog.Say("libraryChaptersUnknown", nil)
+}
+
+// LibraryChaptersUnknown says "章节状态未知"
+// in the language of msgs.
+func (msgs Messages) LibraryChaptersUnknown() string {
+	return Catalog.Format(msgs.locale, "libraryChaptersUnknown", nil)
+}
+
 // LibraryCheckUpdates says "检查更新"
 // in the language the app shows.
 func LibraryCheckUpdates() string {
@@ -11411,6 +11423,18 @@ func (msgs Messages) LibraryNoCategoryResponse() string {
 	return Catalog.Format(msgs.locale, "libraryNoCategoryResponse", nil)
 }
 
+// LibraryNoChapters says "暂无章节"
+// in the language the app shows.
+func LibraryNoChapters() string {
+	return Catalog.Say("libraryNoChapters", nil)
+}
+
+// LibraryNoChapters says "暂无章节"
+// in the language of msgs.
+func (msgs Messages) LibraryNoChapters() string {
+	return Catalog.Format(msgs.locale, "libraryNoChapters", nil)
+}
+
 // LibraryNoCustomTags says "暂无自建标签"
 // in the language the app shows.
 func LibraryNoCustomTags() string {
@@ -12177,6 +12201,18 @@ func LibraryStartFirstChapter() string {
 // in the language of msgs.
 func (msgs Messages) LibraryStartFirstChapter() string {
 	return Catalog.Format(msgs.locale, "libraryStartFirstChapter", nil)
+}
+
+// LibraryStarted says "已开始"
+// in the language the app shows.
+func LibraryStarted() string {
+	return Catalog.Say("libraryStarted", nil)
+}
+
+// LibraryStarted says "已开始"
+// in the language of msgs.
+func (msgs Messages) LibraryStarted() string {
+	return Catalog.Format(msgs.locale, "libraryStarted", nil)
 }
 
 // LibraryTagCount says "{count} 部"

@@ -42,10 +42,11 @@ type manga struct {
 	total               int
 	status              backend.MangaStatus
 	source, sourceName  string
-	// The home page uses these fields to distinguish unread works from hidden history and works only marked as read.
-	readName     string
-	readHiddenAt int64
-	everRead     bool
+	// A read flag or page position can survive deletion of the reading history.
+	readName         string
+	readHiddenAt     int64
+	everRead         bool
+	readingUncertain bool
 
 	image        *ui.Bitmap
 	requested    bool
@@ -292,6 +293,13 @@ func (a *app) acceptLibrarySnapshot(mangas []*manga, cats []category, adult map[
 	a.libraryStale, a.libraryListed = false, a.libraryQuery
 	a.restoreLibraryDownloads(mangas, downloadRevision)
 	a.restoreLibraryProgress(mangas, progressRevision)
+	if a.progressSnapshot() > progressRevision {
+		for id, saved := range a.progressChanges.mangas {
+			if card := a.shelfWorks[id]; saved.revision > progressRevision && card != nil && card.id == id {
+				card.work.primary = saved.apply(card.work.primary)
+			}
+		}
+	}
 	byID := make(map[int][]*manga, len(a.mangas))
 	for _, old := range a.mangas {
 		byID[old.id] = append(byID[old.id], old)
@@ -787,7 +795,7 @@ type tileFace struct {
 	m             *manga
 	title, locale string
 	unread, total int
-	read          int64
+	reading       shelfReading
 	// Member count and the origin of the displayed unread count for a grouped card.
 	sources int
 	from    unreadFrom
@@ -807,7 +815,7 @@ func (a *app) shelfSlot(i int) {
 		if f := a.flight; f != nil && !f.toDetail {
 			back = f
 		}
-		face := tileFace{m: m, title: m.title, locale: c.Locale(), read: m.read, unread: m.unread, total: m.total, back: back}
+		face := tileFace{m: m, title: m.title, locale: c.Locale(), reading: m.shelfReading(), unread: m.unread, total: m.total, back: back}
 		if w := m.work; w.multi() {
 			face.sources, face.from = len(w.MangaIDs), w.from
 		}
@@ -968,17 +976,20 @@ func pageTitle(title, note string) ui.Element {
 // shelfTileStatus computes the shared reading status text, optional multi-source origin hint,
 // and whether the visible status uses the unread-line row layout.
 func shelfTileStatus(msgs locales.Messages, m *manga) (text, origin string, useUnreadLine bool) {
-	switch {
-	case m.read == 0 && m.total > 0:
+	switch m.shelfReading() {
+	case readingNotStarted:
 		text = msgs.LibraryNotStarted(m.total)
-	case m.unread == 0 && m.total > 0:
+	case readingCaughtUp:
 		text = msgs.LibraryCaughtUp(m.total)
-	case m.unread > 0:
+	case readingUnread:
 		text = msgs.LibraryUnreadChapters(m.unread)
 		useUnreadLine = true
+	case readingEmpty:
+		text = msgs.LibraryNoChapters()
+	case readingStarted:
+		text = msgs.LibraryStarted()
 	default:
-		text = msgs.LibraryFinished()
-		useUnreadLine = true
+		text = msgs.LibraryChaptersUnknown()
 	}
 	if w := m.work; w.multi() {
 		origin = msgs.LibraryUnreadFromSource(w.from.source)

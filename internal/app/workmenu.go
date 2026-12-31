@@ -9,11 +9,13 @@ import "slices"
 func (a *app) resumeItem(m *manga, open func() *detail) menuItem {
 	msgs := a.messages()
 	label := msgs.LibraryContinueReading()
-	switch {
-	case m.read == 0:
+	switch m.shelfReading() {
+	case readingNotStarted:
 		label = msgs.LibraryStartFirstChapter()
-	case m.unread == 0:
+	case readingCaughtUp:
 		label = msgs.LibraryReadAgain()
+	case readingUnknown, readingEmpty:
+		label = msgs.WorkRead()
 	}
 	return menuItem{label: label, icon: iconPlay, do: func() {
 		if d := open(); d != nil {

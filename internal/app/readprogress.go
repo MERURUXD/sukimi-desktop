@@ -416,6 +416,9 @@ func (a *app) resumeDeferredResend() {
 
 type progressManga struct {
 	unread   int
+	read     int64
+	everRead bool
+	checked  bool // A current chapter list can rule out progress on other chapters.
 	revision uint64
 }
 
@@ -426,10 +429,20 @@ type progressChanges struct {
 
 func (a *app) progressSnapshot() uint64 { return a.progressChanges.revision }
 
+func (saved progressManga) apply(c shelfCount) shelfCount {
+	// An unread count cannot distinguish an untouched book from a page
+	// position without a reading date. Preserve evidence on late snapshots.
+	c.everRead = saved.everRead || !saved.checked && c.started()
+	c.unread = saved.unread
+	c.read = max(c.read, saved.read)
+	c.everRead = c.started()
+	return c
+}
+
 func (a *app) restoreLibraryProgress(mangas []*manga, since uint64) {
 	for _, m := range mangas {
 		if saved := a.progressChanges.mangas[m.id]; saved.revision > since {
-			m.unread = saved.unread
+			m.setReading(saved.apply(countOf(m)))
 		}
 	}
 }
@@ -445,24 +458,10 @@ func (a *app) savedAt(u backend.Unread, ids []int, past int64, change func(*chap
 	if changes.mangas == nil {
 		changes.mangas = map[int]progressManga{}
 	}
-	changes.mangas[u.Manga] = progressManga{unread: u.Count, revision: changes.revision}
-	// Probe the change on an empty chapter to update the library's reading markers without reloading the full library for Home recommendations.
 	probe := chapter{}
 	change(&probe)
-	touched := probe.read || probe.lastPage > 0
-	for _, m := range a.mangas {
-		if m.id == u.Manga {
-			m.unread = u.Count
-			if touched {
-				m.everRead = true
-				if past == 0 {
-					m.read = a.now.Unix()
-				} else {
-					m.read = max(m.read, past)
-				}
-			}
-		}
-	}
+	saved := progressManga{unread: u.Count, revision: changes.revision, read: probe.lastReadAt, everRead: probe.started()}
+	m, prev := a.sourceSummary(u.Manga)
 	a.libraryRev++
 	open := false
 	for _, d := range a.liveDetails() {
@@ -471,12 +470,28 @@ func (a *app) savedAt(u backend.Unread, ids []int, past int64, change func(*chap
 		}
 		open = true
 		d.m.unread = u.Count
-		applyChapterChange(d, ids, past, change)
+		touched := applyChapterChange(d, ids, past, change)
+		if !saved.everRead && d.fresh && !d.stale && !d.loading && !d.refreshing && !d.refetch && d.err == nil {
+			c := d.readingCount()
+			saved.everRead = c.everRead
+			saved.checked = saved.checked || touched && c.unread == u.Count && (m == nil || c.total == prev.total)
+		}
 		// Page turns save progress periodically. Defer persisting the active reader's detail snapshot until the reader closes.
 		if a.readerDetail() != d {
 			a.persistDetail(d)
 		}
 	}
+	if m != nil {
+		c := saved.apply(prev)
+		if a.libraryWriting && !saved.checked && !saved.everRead && c.everRead && c.read == 0 && c.unread == c.total {
+			// Reconcile one or many unread marks with a single library
+			// refresh after the write. Keep the previous evidence on failure.
+			a.libraryPending = true
+		}
+		saved.read, saved.everRead = c.read, c.everRead
+		m.setSourceReading(c)
+	}
+	changes.mangas[u.Manga] = saved
 	if !open {
 		a.patchDetailSnap(u.Manga, ids, past, change)
 	}
@@ -802,7 +817,7 @@ func (a *app) markChapterIDsWithSame(ids, same []int, read bool, failed func(err
 			turn.release()
 		}
 		return func() {
-			a.endLibraryWrite()
+			defer a.endLibraryWrite()
 			if err != nil {
 				if failed != nil {
 					failed(err)

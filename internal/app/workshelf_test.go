@@ -179,40 +179,40 @@ func TestWorkCardCountSource(t *testing.T) {
 		}
 	}
 
-	check("最近读过的来源", shelf(primary(), other()), shelfCount{4, 14, 300}, unreadFrom{source: "青空漫画"})
+	check("最近读过的来源", shelf(primary(), other()), shelfCount{unread: 4, total: 14, read: 300, uncertain: true}, unreadFrom{source: "青空漫画"})
 	unread := primary()
 	unread.read = 0
 	fresh := other()
 	fresh.read = 0
-	check("都没读过用首选", shelf(unread, fresh), shelfCount{7, 12, 0}, unreadFrom{source: "竹林书屋"})
-	check("首选没收藏、其他成员没读过用分组投影", shelf(fresh), shelfCount{9, 12, 0}, unreadFrom{source: "竹林书屋"})
+	check("都没读过用首选", shelf(unread, fresh), shelfCount{unread: 7, total: 12, read: 0, uncertain: true}, unreadFrom{source: "竹林书屋"})
+	check("首选没收藏、其他成员没读过用分组投影", shelf(fresh), shelfCount{unread: 9, total: 12, read: 0, uncertain: true}, unreadFrom{source: "竹林书屋"})
 	stray := shelf(other())
-	check("首选没收藏、其他成员读过", stray, shelfCount{4, 14, 300}, unreadFrom{source: "青空漫画"})
-	if got := countOf(stray.shelfWorkSource(stray.libraryShelfManga()[0])); got != (shelfCount{9, 12, 0}) {
+	check("首选没收藏、其他成员读过", stray, shelfCount{unread: 4, total: 14, read: 300, uncertain: true}, unreadFrom{source: "青空漫画"})
+	if got := countOf(stray.shelfWorkSource(stray.libraryShelfManga()[0])); got != (shelfCount{unread: 9, total: 12, read: 0}) {
 		t.Errorf("Preferred entry opened from the work card inherited card count %+v; should use its own count", got)
 	}
 
 	b := other()
 	a := shelf(primary(), b)
 	rev := a.libraryRev
-	a.noteTally(work, shelfCount{3, 15, 200})
-	a.noteTally(work, shelfCount{3, 15, 200})
+	a.noteTally(work, shelfCount{unread: 3, total: 15, read: 200})
+	a.noteTally(work, shelfCount{unread: 3, total: 15, read: 200})
 	if a.libraryRev != rev+1 {
 		t.Errorf("Recording the merged count rearranged the library %d times, want once; recording the same count again should not rearrange it", a.libraryRev-rev)
 	}
-	check("算过完整统一视图", a, shelfCount{3, 15, 300}, unreadFrom{unified: true})
+	check("算过完整统一视图", a, shelfCount{unread: 3, total: 15, read: 300}, unreadFrom{unified: true})
 
 	a.progressChanges.mangas = map[int]progressManga{3: {unread: 2, revision: 1}}
-	check("没收藏的成员读过之后", a, shelfCount{4, 14, 300}, unreadFrom{source: "青空漫画"})
-	a.noteTally(work, shelfCount{2, 15, 400})
-	check("再算一遍", a, shelfCount{2, 15, 400}, unreadFrom{unified: true})
+	check("没收藏的成员读过之后", a, shelfCount{unread: 4, total: 14, read: 300, uncertain: true}, unreadFrom{source: "青空漫画"})
+	a.noteTally(work, shelfCount{unread: 2, total: 15, read: 400})
+	check("再算一遍", a, shelfCount{unread: 2, total: 15, read: 400}, unreadFrom{unified: true})
 	b.unread = 3
-	check("书库摘要变了之后", a, shelfCount{3, 14, 300}, unreadFrom{source: "青空漫画"})
+	check("书库摘要变了之后", a, shelfCount{unread: 3, total: 14, read: 300, uncertain: true}, unreadFrom{source: "青空漫画"})
 
 	changed := work
 	changed.Revision, changed.MangaIDs = 3, []int{1, 2}
-	a.noteTally(changed, shelfCount{1, 15, 400})
-	check("统一视图算的是别的成员集", a, shelfCount{3, 14, 300}, unreadFrom{source: "青空漫画"})
+	a.noteTally(changed, shelfCount{unread: 1, total: 15, read: 400})
+	check("统一视图算的是别的成员集", a, shelfCount{unread: 3, total: 14, read: 300, uncertain: true}, unreadFrom{source: "青空漫画"})
 }
 
 func TestWorkLibraryActionsFromAlternate(t *testing.T) {
