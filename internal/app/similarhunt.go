@@ -13,22 +13,24 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
 	"github.com/MERURUXD/sukimi-desktop/internal/hanzi"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/ui"
 )
 
 // similarHunt looks for one recommended work in the installed sources. It starts when the user asks for it and goes on
 // while they look at other works.
 type similarHunt struct {
-	custom   string // A title the user entered instead of the known ones.
-	keys     []string
-	all      bool   // Every language rather than the one of the manga that the page was opened for.
-	lang     string // The language searched; empty when that is unknown.
-	srcState loadState
-	hits     []*searchHit
-	stopped  bool
-	near     bool // Results with other titles are unfolded.
-	renaming bool
-	input    string
-	opened   int // The result last opened.
+	custom     string // A title the user entered instead of the known ones.
+	keys       []string
+	all        bool   // Every language rather than the one of the manga that the page was opened for.
+	lang       string // The language searched; empty when that is unknown.
+	srcState   loadState
+	hits       []*searchHit
+	stopped    bool
+	near       bool // Results with other titles are unfolded.
+	renaming   bool
+	input      string
+	renameForm ui.Element
+	opened     int // The result last opened.
 
 	ctx    context.Context
 	cancel context.CancelFunc

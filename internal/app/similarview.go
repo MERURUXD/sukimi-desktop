@@ -243,6 +243,9 @@ func (a *app) similarSeedChip(p *similarPage, i int, s *similarStep) {
 		chip.Style(style.Background(tk.SurfaceSubtle), style.Hover(style.Background(tk.SurfaceHover)))
 	}
 	chip.Key("seed-"+strconv.Itoa(i)).Style(style.Height(ctrlH), style.Padding(0, 12, 0, 5), style.Gap(8), style.Align(style.Center), style.Radius(10), style.MaxWidth(240))
+	if tk.HighContrast {
+		chip.Style(style.BorderWidth(1), style.BorderColor(tk.Border))
+	}
 	chip.Children(func() {
 		if s.m != nil {
 			a.workMiniCover(s.m, 20, 26)
@@ -294,14 +297,29 @@ func (a *app) similarFixView(p *similarPage, step *similarStep, cancelable bool)
 	m := locales.In(c.Locale())
 	fix := step.fix
 	search := act(func() { a.searchSimilarFix(p, fix) })
-	ui.Column().Key("similar-fix").Style(style.Gap(8), style.MaxWidth(520), fadeEnter(similarSwap)).Children(func() {
+	ui.Column().Key("similar-fix").Ref(&fix.form).Style(style.Gap(8), style.MaxWidth(520), fadeEnter(similarSwap)).Children(func() {
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			row, input := kitTextInput(&fix.q, kitInputOpts{Search: true, Placeholder: m.SimilarFixSearch(), Label: m.SimilarFixSearch()})
 			row.Style(style.Grow(1), style.MinWidth(0))
 			input.OnSubmit(search)
 			quietButton(m.SimilarFixFind(), sizeMD).OnClick(search)
 			if cancelable {
-				textButton(m.CommonCancel(), kitButtonOpts{}).OnClick(act(func() { step.fix = nil }))
+				cancel := act(func() { step.fix = nil })
+				input.OnKey(func(e ui.KeyEvent) bool {
+					if e.Mods != 0 || e.Key != ui.KeyEscape {
+						return false
+					}
+					if input.Composing() {
+						return true
+					}
+					if fix.form.Shown().Empty() {
+						act(a.similarBack)()
+						return true
+					}
+					cancel()
+					return true
+				})
+				textButton(m.CommonCancel(), kitButtonOpts{}).OnClick(cancel)
 			}
 		})
 		type found struct {

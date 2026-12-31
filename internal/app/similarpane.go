@@ -267,10 +267,28 @@ func (a *app) similarHuntView(p *similarPage, it similarItem) {
 							a.startSimilarHunt(p, it.media, h.input, h.all)
 						}
 					})
-					row, input := kitTextInput(&h.input, kitInputOpts{Size: sizeSM, Search: true, Placeholder: m.SimilarRenameLabel(), Label: m.SimilarRenameLabel()})
-					row.Style(style.Width(style.Fill))
-					input.OnSubmit(find)
-					input.AutoFocus()
+					cancel := act(func() { h.renaming = false })
+					ui.Row().Ref(&h.renameForm).Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+						row, input := kitTextInput(&h.input, kitInputOpts{Size: sizeSM, Search: true, Placeholder: m.SimilarRenameLabel(), Label: m.SimilarRenameLabel()})
+						row.Style(style.Grow(1), style.MinWidth(0))
+						input.OnSubmit(find)
+						input.OnKey(func(e ui.KeyEvent) bool {
+							if e.Mods != 0 || e.Key != ui.KeyEscape {
+								return false
+							}
+							if input.Composing() {
+								return true
+							}
+							if h.renameForm.Shown().Empty() {
+								act(a.similarBack)()
+								return true
+							}
+							cancel()
+							return true
+						})
+						input.AutoFocus()
+						textButton(m.CommonCancel(), kitButtonOpts{}).OnClick(cancel)
+					})
 				}
 			})
 			if f.count.waiting == 0 && !f.loading && f.failure == "" && f.same == 0 && h.lang != "" {

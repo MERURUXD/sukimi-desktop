@@ -14,6 +14,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/hanzi"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // The Similar page lists what AniList readers recommend to readers of one work. Titles go to AniList and Bangumi only once
@@ -85,6 +86,7 @@ type similarFix struct {
 	state   loadState
 	version int
 	hits    []anilist.Media
+	form    ui.Element
 }
 
 type similarItem struct {
@@ -173,12 +175,27 @@ func (a *app) similarBackTo(p *similarPage, i int) {
 	}
 }
 
-// similarBack returns to the previous work of the trail, then to the detail that the page was opened from.
+// similarBack dismisses a visible active inline form first, then returns to the previous work of the trail, then to the detail that the page was opened from.
 func (a *app) similarBack() {
 	p := a.similar
 	if p == nil {
 		a.goTo(sectionLib)
 		return
+	}
+	if len(p.trail) > 0 {
+		step := p.step()
+		if shown, _ := similarFiltered(a.similarItems(step), step); len(shown) > 0 {
+			if it, ok := similarSelected(shown, step); ok && it.lib == nil {
+				if h := p.hunts[it.media.ID]; h != nil && h.renaming && !h.renameForm.Shown().Empty() {
+					h.renaming = false
+					return
+				}
+			}
+		}
+		if step.fix != nil && step.state.loaded && !step.fix.form.Shown().Empty() {
+			step.fix = nil
+			return
+		}
 	}
 	if len(p.trail) > 1 {
 		a.similarBackTo(p, len(p.trail)-2)
