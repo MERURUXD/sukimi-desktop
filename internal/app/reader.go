@@ -267,6 +267,7 @@ type reader struct {
 	rewindPick    *rewind.Entry
 	returned      rewind.Spot
 	returning     *rewind.Spot // the original place being returned to, until its chapter loads
+	returnLanded  bool         // whether joinReplace has applied returning to the page list
 	continuing    *rewind.Spot // the look-back place being continued, until its chapter loads
 	landing       *rewind.Spot // a read-only timeline landing, until its chapter replaces the pages; trackProgress applies it after the chapter change
 	lookBackAt    *rewind.Spot // a timeline landing still choosing its look-back, until sibling editions load
@@ -708,6 +709,7 @@ func (r *reader) takeJumpIntent(s step) crossIntent {
 	if r.returning != nil && r.returning.Chapter == s.id {
 		in.returning = r.returning
 		r.returning = nil
+		r.returnLanded = false
 	}
 	return in
 }
@@ -728,6 +730,7 @@ func (in crossIntent) restore(r *reader) {
 	if in.returning != nil && r.rewind != nil {
 		sp := *in.returning
 		r.returning = &sp
+		r.returnLanded = false
 	}
 }
 
