@@ -132,8 +132,8 @@ func (a *app) downloadScopePage() {
 	a.openDownloadPolicy()
 
 	type pageKey struct {
-		supported, unsupported, loaded, shelves, favorites bool
-		problem                                            error
+		unsupported, loaded, shelves, favorites bool
+		loadErr, manualSaveErr                  error
 	}
 	hasFavoriteShelf := func() bool {
 		b, ok := a.bookshelf(shelfKey{kind: shelfFavorite})
@@ -141,27 +141,44 @@ func (a *app) downloadScopePage() {
 	}
 	ui.DynamicOn(live(func() pageKey {
 		st := a.downloadPolicy()
+		var manualSaveErr error
+		if st.saveErrTarget == dlScopeTargetManual {
+			manualSaveErr = st.saveErr
+		}
 		return pageKey{
-			supported: a.downloadPolicyShown(), unsupported: st.status == dlPolicyUnsupported,
-			loaded: st.scopeLoaded, shelves: a.shelfDefs.loaded,
+			unsupported: st.status == dlPolicyUnsupported,
+			loaded:      st.scopeLoaded, shelves: a.shelfDefs.loaded,
 			// Servers whose favorites are a shelf list them below. A choice made before that stays visible.
-			favorites: !hasFavoriteShelf() || st.scope.Favorites, problem: st.err,
+			favorites: !hasFavoriteShelf() || st.scope.Favorites,
+			loadErr:   st.err, manualSaveErr: manualSaveErr,
 		}
 	}), func(k pageKey) {
 		if k.unsupported {
-			return // The session changed under the page.
+			settingsSection("", "", func() { settingsNote(m.ErrorNotSupported()) })
+			return
 		}
-		saving := live(func() bool { return a.downloadPolicy().status == dlPolicySaving })
-		off := live(func() bool {
-			s := a.downloadPolicy().status
-			return s == dlPolicySaving || s == dlPolicyFailed
+		manualSaving := live(func() bool {
+			st := a.downloadPolicy()
+			return st.status == dlPolicySaving && st.saveTarget == dlScopeTargetManual
 		})
-		settingsBusySectionTip(m.ShelfManual(), staticTip("download-scope", m.SettingsDownloadScopeNote()), saving, func() {
-			if k.problem != nil {
-				settingsProblem(settingsErrorMessage(m, k.problem), a.loadDownloadPolicy)
+		off := live(func() bool {
+			st := a.downloadPolicy()
+			return st.status == dlPolicySaving || !st.scopeLoaded
+		})
+		reread := func() {
+			st := a.downloadPolicy()
+			st.saveErr, st.saveErrTarget = nil, dlScopeTargetNone
+			a.loadDownloadPolicy()
+		}
+		settingsBusySectionTip(m.ShelfManual(), staticTip("download-scope", m.SettingsDownloadScopeNote()), manualSaving, func() {
+			switch {
+			case k.manualSaveErr != nil:
+				settingsProblem(settingsSaveErrorMessage(m, k.manualSaveErr), reread)
+			case k.loadErr != nil:
+				settingsProblem(settingsErrorMessage(m, k.loadErr), reread)
 			}
 			if !k.loaded || !k.shelves {
-				if k.problem == nil {
+				if k.loadErr == nil && k.manualSaveErr == nil {
 					settingsLoading()
 				}
 				return
@@ -220,21 +237,39 @@ func (a *app) scopeShelfRow(m locales.Messages, s scopeShelf, off func() bool) {
 
 func (a *app) scopeSmartRow(m locales.Messages, off func() bool) {
 	type smartKey struct {
-		state smartShelvesLoadState
-		read  bool
-		rev   uint64
+		state   smartShelvesLoadState
+		read    bool
+		rev     uint64
+		saveErr error
 	}
 	ui.DynamicOn(live(func() smartKey {
 		s := a.smartShelves
-		if s == nil {
-			return smartKey{}
+		st := a.downloadPolicy()
+		var saveErr error
+		if st.saveErrTarget == dlScopeTargetSmart {
+			saveErr = st.saveErr
 		}
-		return smartKey{state: s.state, read: s.rev > 0, rev: s.rev}
+		if s == nil {
+			return smartKey{saveErr: saveErr}
+		}
+		return smartKey{state: s.state, read: s.rev > 0, rev: s.rev, saveErr: saveErr}
 	}), func(k smartKey) {
 		if k.state == smartShelvesUnsupported {
 			return
 		}
-		settingsSection(m.ShelfSmart(), "", func() {
+		smartSaving := live(func() bool {
+			st := a.downloadPolicy()
+			return st.status == dlPolicySaving && st.saveTarget == dlScopeTargetSmart
+		})
+		settingsBusySection(m.ShelfSmart(), "", smartSaving, func() {
+			if k.saveErr != nil {
+				reread := func() {
+					st := a.downloadPolicy()
+					st.saveErr, st.saveErrTarget = nil, dlScopeTargetNone
+					a.loadDownloadPolicy()
+				}
+				settingsProblem(settingsSaveErrorMessage(m, k.saveErr), reread)
+			}
 			if !k.read {
 				if k.state == smartShelvesFailed {
 					settingsProblem(settingsErrorMessage(m, a.smartShelves.err), a.loadSmartShelves)

@@ -12,6 +12,7 @@ import (
 	"github.com/MERURUXD/shiki/shikitest"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/egoist/mygo/ui"
 )
 
 // pick opens the dropdown of a settings row and takes one of its choices.
@@ -124,6 +125,154 @@ func TestDownloadScopeFailureOffersReread(t *testing.T) {
 	}
 	w.click(zh.CommonRetry())
 	w.until("the scope again", func() bool { return w.a.dlPolicy.status == dlPolicyReady && w.a.dlPolicy.err == nil })
+}
+
+type downloadPolicyInterceptConn struct {
+	backend.Conn
+	backend.DownloadPolicy
+	setScopeFn    func(context.Context, backend.DownloadScopePatch) (backend.DownloadScope, error)
+	setCategoryFn func(context.Context, int, backend.Inclusion) error
+}
+
+func (c *downloadPolicyInterceptConn) SetDownloadScope(ctx context.Context, patch backend.DownloadScopePatch) (backend.DownloadScope, error) {
+	if c.setScopeFn != nil {
+		return c.setScopeFn(ctx, patch)
+	}
+	return c.DownloadPolicy.SetDownloadScope(ctx, patch)
+}
+
+func (c *downloadPolicyInterceptConn) SetCategoryDownload(ctx context.Context, categoryID int, include backend.Inclusion) error {
+	if c.setCategoryFn != nil {
+		return c.setCategoryFn(ctx, categoryID, include)
+	}
+	return c.DownloadPolicy.SetCategoryDownload(ctx, categoryID, include)
+}
+
+func openDownloadScopeForTest(t *testing.T) (*workShelf, *downloadPolicyInterceptConn) {
+	t.Helper()
+	w := manageShelves(t)
+	openSettingsTab(w.harness, "downloads")
+	act(func() { w.a.openSettingsPage(pageDownloadScope) })()
+	w.until("scope ready", func() bool {
+		return w.a.dlPolicy != nil && w.a.dlPolicy.status == dlPolicyReady &&
+			w.tt.HasText("周更") && w.tt.HasText(zh.SettingsDownloadScopeSmart()) &&
+			w.a.smartShelves != nil && w.a.smartShelves.rev > 0
+	})
+	w.settle()
+	orig := w.a.conn
+	ic := &downloadPolicyInterceptConn{Conn: orig, DownloadPolicy: orig.(backend.DownloadPolicy)}
+	w.a.conn = ic
+	t.Cleanup(func() { w.a.conn = orig })
+	return w, ic
+}
+
+func assertAlertInSection(t *testing.T, w *workShelf, wantSection, otherSection, msg string) {
+	t.Helper()
+	alert, ok := w.tt.AccessByRole(ui.RoleAlert, msg)
+	if !ok {
+		t.Fatalf("missing alert %q; texts=%q", msg, w.tt.Texts())
+	}
+	wantRegion, ok := w.tt.AccessByRole(ui.RoleRegion, zh.CommonSectionGroup(wantSection))
+	if !ok {
+		t.Fatalf("missing section %q", wantSection)
+	}
+	otherRegion, ok := w.tt.AccessByRole(ui.RoleRegion, zh.CommonSectionGroup(otherSection))
+	if !ok {
+		t.Fatalf("missing section %q", otherSection)
+	}
+	inRegion := func(a, r ui.Rect) bool {
+		return a.Y >= r.Y && a.Y+a.H <= r.Y+r.H+1
+	}
+	if !inRegion(alert.Bounds, wantRegion.Bounds) {
+		t.Fatalf("alert %q bounds %+v not inside %q region %+v", msg, alert.Bounds, wantSection, wantRegion.Bounds)
+	}
+	if inRegion(alert.Bounds, otherRegion.Bounds) {
+		t.Fatalf("alert %q bounds %+v unexpectedly inside %q region %+v", msg, alert.Bounds, otherSection, otherRegion.Bounds)
+	}
+}
+
+func TestDownloadScopeSmartWriteFailureStaysInteractiveAndLocal(t *testing.T) {
+	w, ic := openDownloadScopeForTest(t)
+	ic.setScopeFn = func(context.Context, backend.DownloadScopePatch) (backend.DownloadScope, error) {
+		return backend.DownloadScope{}, backend.ErrServerBusy
+	}
+
+	w.pick(zh.SettingsDownloadScopeSmart(), zh.SettingsDownloadScopeSmartNone(), "快追平")
+	w.until("write finished", func() bool { return w.a.inflight.Load() == 0 && w.a.dlPolicy.status != dlPolicySaving })
+	w.settle()
+
+	if !w.a.dlPolicy.scopeLoaded || w.a.dlPolicy.status != dlPolicyReady || w.a.dlPolicy.err != nil {
+		t.Fatalf("after smart write failure: scopeLoaded=%v status=%v err=%v", w.a.dlPolicy.scopeLoaded, w.a.dlPolicy.status, w.a.dlPolicy.err)
+	}
+	wantMsg := settingsSaveErrorMessage(zh, backend.ErrServerBusy)
+	assertAlertInSection(t, w, zh.ShelfSmart(), zh.ShelfManual(), wantMsg)
+
+	for _, label := range []string{
+		zh.SettingsPickerAria("周更", zh.SettingsDownloadScopeUnset()),
+		zh.SettingsPickerAria(zh.SettingsDownloadScopeSmart(), zh.SettingsDownloadScopeSmartNone()),
+	} {
+		node, ok := w.tt.AccessNamed(label)
+		if !ok {
+			t.Fatalf("missing picker %q", label)
+		}
+		if node.Disabled {
+			t.Fatalf("picker %q must stay enabled after write failure", label)
+		}
+	}
+
+	w.click(zh.CommonRetry())
+	w.until("reread clears save error", func() bool {
+		return w.a.inflight.Load() == 0 && w.a.dlPolicy.status == dlPolicyReady && !w.tt.HasText(wantMsg)
+	})
+}
+
+func TestDownloadScopeManualWriteFailureStaysInteractiveAndLocal(t *testing.T) {
+	w, ic := openDownloadScopeForTest(t)
+	ic.setCategoryFn = func(context.Context, int, backend.Inclusion) error {
+		return backend.ErrServerBusy
+	}
+
+	w.pick("周更", zh.SettingsDownloadScopeUnset(), zh.SettingsDownloadScopeInclude())
+	w.until("write finished", func() bool { return w.a.inflight.Load() == 0 && w.a.dlPolicy.status != dlPolicySaving })
+	w.settle()
+
+	if !w.a.dlPolicy.scopeLoaded || w.a.dlPolicy.status != dlPolicyReady || w.a.dlPolicy.err != nil {
+		t.Fatalf("after manual write failure: scopeLoaded=%v status=%v err=%v", w.a.dlPolicy.scopeLoaded, w.a.dlPolicy.status, w.a.dlPolicy.err)
+	}
+	wantMsg := settingsSaveErrorMessage(zh, backend.ErrServerBusy)
+	assertAlertInSection(t, w, zh.ShelfManual(), zh.ShelfSmart(), wantMsg)
+
+	for _, label := range []string{
+		zh.SettingsPickerAria("周更", zh.SettingsDownloadScopeUnset()),
+		zh.SettingsPickerAria(zh.SettingsDownloadScopeSmart(), zh.SettingsDownloadScopeSmartNone()),
+	} {
+		node, ok := w.tt.AccessNamed(label)
+		if !ok {
+			t.Fatalf("missing picker %q", label)
+		}
+		if node.Disabled {
+			t.Fatalf("picker %q must stay enabled after write failure", label)
+		}
+	}
+
+	w.click(zh.CommonRetry())
+	w.until("reread clears save error", func() bool {
+		return w.a.inflight.Load() == 0 && w.a.dlPolicy.status == dlPolicyReady && !w.tt.HasText(wantMsg)
+	})
+}
+
+func TestDownloadScopeUnsupportedShowsNote(t *testing.T) {
+	w, _ := openDownloadScopeForTest(t)
+	act(func() {
+		f := false
+		w.a.dlPolicy.supported = &f
+		w.a.dlPolicy.status = dlPolicyUnsupported
+	})()
+	w.settle()
+
+	if !w.tt.HasText(zh.ErrorNotSupported()) {
+		t.Fatalf("unsupported download scope page must render note %q; texts=%q", zh.ErrorNotSupported(), w.tt.Texts())
+	}
 }
 
 // The count outlives the session and drives the window: with 3 ahead, chapter
