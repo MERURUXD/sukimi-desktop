@@ -121,7 +121,7 @@ func knownDownloads(ctx context.Context, conn backend.Conn, books []downloadLook
 			}
 		}
 	}
-	for _, m := range books {
+	for i, m := range books {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -132,6 +132,7 @@ func knownDownloads(ctx context.Context, conn backend.Conn, books []downloadLook
 			delete(m.confirmed, ch.ID)
 		}
 		if !bulk || m.detail || len(m.confirmed) != 0 {
+			books[i].detail = true
 			d, err := backend.DownloadDetail(ctx, conn, m.id)
 			if errors.Is(err, backend.ErrNotFound) || errors.Is(err, backend.ErrForbidden) {
 				continue // A stale lookup hint grants no access to the book.
@@ -150,6 +151,20 @@ func knownDownloads(ctx context.Context, conn backend.Conn, books []downloadLook
 		}
 	}
 	return out, nil
+}
+
+// A detail opened during a legacy scan can reveal a saved withdrawn chapter
+// that ChaptersOf cannot list. Recheck the book before clearing its flags.
+func (a *app) needsDownloadDetail(books []downloadLookup) bool {
+	for _, d := range a.liveDetails() {
+		if d.m == nil || !slices.ContainsFunc(d.chapters, func(ch chapter) bool { return ch.missing && ch.downloaded }) {
+			continue
+		}
+		if !slices.ContainsFunc(books, func(m downloadLookup) bool { return m.id == d.m.id && m.detail }) {
+			return true
+		}
+	}
+	return false
 }
 
 // Shiki's library summaries omit withdrawn chapters and cannot tell whether
@@ -251,6 +266,10 @@ func (a *app) refreshDownloadCollection(q *downloads) {
 				a.refreshDownloadCollection(q)
 				return
 			}
+			if err == nil && partial && c.shelfHold == 0 && a.needsDownloadDetail(known) {
+				a.refreshDownloadCollection(q)
+				return
+			}
 			// A busy queue can keep changing faster than a paged inventory
 			// returns. Accept the positive evidence and coalesce a follow-up.
 			// Only a quiet snapshot may retire absent requests.
@@ -275,7 +294,11 @@ func (a *app) refreshDownloadCollection(q *downloads) {
 				c.version++
 			}
 			c.listingRead = &downloadListingRead{requested: requested}
-			c.observed = nil
+			// A departure during a legacy scan may be the next scan's only
+			// hint for a book outside the library.
+			if !partial || !c.again {
+				c.observed = nil
+			}
 			a.acceptDownloadCollection(q, rows, partial, known)
 			a.ensureDownloadListings()
 			if st := a.offStore(); st != nil && !q.serverFilesBlocked() {
