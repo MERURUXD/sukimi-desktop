@@ -76,3 +76,37 @@ func (m *pageRest) atRest() bool { return m == nil || !m.moving.Get() }
 
 // paged reports whether the pages are spreads of the paged view.
 func (m *pageRest) paged() bool { return m != nil && !m.strip }
+
+// busyRest is longer than the time between two events of a wheel.
+const busyRest = 150 * time.Millisecond
+
+// trackBusy sets busy from a call of touch until none came for a moment.
+func trackBusy(busy *ui.Signal[bool]) (touch func(), get func() bool) {
+	c := ui.Current()
+	var last time.Time
+	var cancel func()
+	var wait func(time.Duration)
+	wait = func(d time.Duration) {
+		cancel = c.After(d, func() {
+			cancel = nil
+			if left := busyRest - c.Now().Sub(last); left > 0 {
+				wait(left)
+				return
+			}
+			busy.Set(false)
+		})
+	}
+	ui.OnCleanup(func() {
+		if cancel != nil {
+			cancel()
+			busy.Set(false)
+		}
+	})
+	return func() {
+		last = c.Now()
+		busy.Set(true)
+		if cancel == nil {
+			wait(busyRest)
+		}
+	}, busy.Get
+}

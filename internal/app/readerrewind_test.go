@@ -490,6 +490,53 @@ func TestLookBackReturnSupersededClearsReturning(t *testing.T) {
 	}
 }
 
+// Canceling an in-flight returnFromRewind must clear r.returning immediately
+// before the old response returns, so turning forward into an already-appended
+// original chapter cannot end the active look-back prematurely.
+func TestLookBackReturnSupersededClearsReturningBeforeResponse(t *testing.T) {
+	h := rewindHarness(t, 90*24*time.Hour)
+	h.until("offer", func() bool { return h.a.reader.resume.kind == resumeAsk })
+	ch4 := apitest.ChapterID(2, 4)
+	act(func() { h.a.startRewind(step{h.a.reader.d, ch4}) })()
+	h.until("looking back at chapter 4", func() bool { return h.chapterNow() == "第 4 话" && h.a.reader.rewind != nil })
+	h.pageDown(4)
+	h.until("chapter 4 last page with chapter 5 appended", func() bool {
+		return h.chapterNow() == "第 4 话" && h.tt.HasText("5 / 5") && len(h.a.reader.path) == 2 && len(h.a.reader.fetching) == 0
+	})
+	h.settle()
+
+	release := h.fake.Hold("ChapterPages")
+	defer release()
+	act(h.a.returnFromRewind)()
+	h.until("return fetch held", func() bool {
+		waiting, _ := h.fake.Held("ChapterPages")
+		return waiting == 1 && h.a.reader.returning != nil
+	})
+
+	// Re-selecting the current chapter cancels the in-flight return before it returns.
+	act(func() { h.a.goChapter(h.a.reader.here()) })()
+	if h.a.reader.returning != nil {
+		t.Fatalf("superseded returnFromRewind left r.returning set before response: %+v", h.a.reader.returning)
+	}
+
+	// Turn forward into the already-appended original chapter while the canceled return is still in flight.
+	h.pageDown(1)
+	h.until("entered chapter 5 page 1", func() bool { return h.chapterNow() == "第 5 话" && h.tt.HasText("1 / 5") })
+	if h.a.reader.rewind == nil {
+		t.Fatal("entering chapter 5 page 1 before canceled return response ended look-back prematurely")
+	}
+	if h.a.reader.resume.kind == resumeReturned {
+		t.Fatal("entering chapter 5 page 1 triggered resumeReturned after canceled return")
+	}
+
+	release()
+	h.until("superseded return finished", func() bool { return len(h.a.reader.fetching) == 0 })
+	h.settle()
+	if h.a.reader.rewind == nil || h.a.reader.returning != nil {
+		t.Fatalf("unexpected rewind state after late return response: rewind=%+v returning=%+v", h.a.reader.rewind, h.a.reader.returning)
+	}
+}
+
 func hasAccessNamed(tt *ui.Tester, name string) bool {
 	for _, info := range tt.AccessAll() {
 		if info.Name == name || strings.Contains(info.Name, name) {

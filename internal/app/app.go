@@ -246,6 +246,8 @@ type app struct {
 	settingsPage              string // Key in settingsPages for the open subpage; empty shows the section itself.
 	settingsSeen              string
 	settingsFresh             bool
+	lookDetail                *detail          // What the preview in Settings › Appearance shows when no detail page is open.
+	lookSliding               *ui.Signal[bool] // The preview of the glass is scrolling, so the one of the detail page holds still.
 	drafts                    settingsDrafts
 	askOut                    bool
 
@@ -262,6 +264,8 @@ type app struct {
 	offlineSyncAgain  bool
 	offlineSyncMu     sync.Mutex
 	offlineSyncGuards map[backend.Account]*offlineSyncAccountGuard
+	// offlineSyncWG tracks in-flight syncOffline goroutines across session resets so offline directory moves can drain writers on the old store.
+	offlineSyncWG     sync.WaitGroup
 	unsaved           unsavedProgress // Progress writes that failed and are not superseded.
 	updateStarting    bool
 	updatePoll        int // Update-check polling generation; see pollUpdates.
@@ -377,7 +381,7 @@ type app struct {
 }
 
 func newApp(cfg *config, keys backend.Keyring, post func(func())) *app {
-	a := &app{post: post, postCover: post, stripsUnder: ui.NewSignal(0), keys: keys, cfg: cfg, server: cfg.Server, connectAddr: cfg.Server != "" && cfg.Server != connect.LocalAddr, dial: connect.NewDialer(""), section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
+	a := &app{post: post, postCover: post, stripsUnder: ui.NewSignal(0), lookSliding: ui.NewSignal(false), keys: keys, cfg: cfg, server: cfg.Server, connectAddr: cfg.Server != "" && cfg.Server != connect.LocalAddr, dial: connect.NewDialer(""), section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
 		setAppearance: func(mygo.ThemeSource) {}}
 	if post != nil {
 		a.pageCache.setOnIdle(func() {
@@ -543,7 +547,7 @@ func (a *app) resetSession() {
 	a.extensionStores = nil
 	// The rows belong to the old server. Any active count or delete keeps the busy lock until it finishes.
 	a.offlineOrphans.items, a.offlineOrphans.confirm = nil, nil
-	a.sourcePrefs = nil
+	a.sourcePrefs, a.lookDetail = nil, nil
 	a.removeConfirm = nil
 	a.offlineDeleteConfirm = nil
 	a.removedLibrary = nil

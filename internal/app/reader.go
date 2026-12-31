@@ -182,7 +182,7 @@ type reader struct {
 	// cross holds the current chapter transition and crossSeq changes on each replacement (readercross.go).
 	// ended records local completion from trackProgress or stripEnds for the completion notice, not server acknowledgment. miss holds a failed next-chapter prefetch.
 	// pushed is a pending advance from chapter end, including Continue Reading in strip mode. Leaving the end invalidates it (stillPushed).
-	// pulled is the symmetric pending turn backward from chapter start. Leaving page 0 half 0 invalidates it (stillPulled).
+	// pulled is the symmetric pending turn backward from chapter start. Leaving page 0 half 0 (or scrolling away from the top in strip mode) invalidates it (stillPulled).
 	cross    crossing
 	crossSeq uint64
 	ended    map[step]bool
@@ -738,6 +738,26 @@ func (r *reader) discardJump(s step) {
 	_ = r.takeJumpIntent(s)
 }
 
+// discardSupersededReplace clears pending jump intent and route state for any
+// in-flight joinReplace whose sequence no longer matches r.replaceSeq.
+func (r *reader) discardSupersededReplace() {
+	for k, seq := range r.replaceReq {
+		if seq == r.replaceSeq {
+			continue
+		}
+		r.discardJump(k)
+		delete(r.reroute, k)
+		delete(r.replaceReq, k)
+	}
+}
+
+func (r *reader) cancelReplace() {
+	r.pushed = false
+	r.pulled = false
+	r.replaceSeq++
+	r.discardSupersededReplace()
+}
+
 func (a *app) fetchChapter(r *reader, s step, how int) {
 	markReplace := func() {
 		if how != joinReplace {
@@ -750,6 +770,7 @@ func (a *app) fetchChapter(r *reader, s step, how int) {
 			r.replaceReq = map[step]uint64{}
 		}
 		r.replaceReq[s] = r.replaceSeq
+		r.discardSupersededReplace()
 	}
 	if old, ok := r.fetching[s]; ok {
 		// A superseded jump owns no priority over a new boundary turn or prefetch.
@@ -1579,9 +1600,7 @@ func (r *reader) forward(left bool) int {
 func (a *app) goChapter(s step) {
 	r := a.reader
 	if s == r.here() {
-		r.pushed = false
-		r.pulled = false
-		r.replaceSeq++
+		r.cancelReplace()
 		return
 	}
 	a.fetchChapter(r, s, joinReplace)

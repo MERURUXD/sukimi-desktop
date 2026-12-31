@@ -20,10 +20,8 @@ import (
 
 const (
 	stripRadius          float32 = 18
-	stripInlineMinW      float32 = 660 // fits up to 2 meta cells + bookmarks on one row at 1000px window width while still wrapping at 860px
-	stripInline4MinW     float32 = 860 // fits forecast + catch-up + timeline + bookmarks on one row without squeezing
-	stripThumbCapW               = 6
-	stripThumbCapN               = 9
+	stripThumbCap                = 6
+	stripSubSep                  = " · "
 	catchUpSegMax                = 8
 	catchUpEnterDur              = 860 * time.Millisecond
 	catchUpHoverDur              = 160 * time.Millisecond
@@ -211,6 +209,7 @@ type detailPageMark struct {
 	page      int // zero-based
 	order     int
 	sortKey   int64
+	sample    int // Above zero, the number of the made-up page that stands in for the thumbnail.
 }
 
 type bookmarksListKey struct {
@@ -546,7 +545,7 @@ func (a *app) buildForecastCell(d *detail, m locales.Messages) forecastCellState
 			sub := latestSub
 			if win.Samples >= 3 && !win.Start.IsZero() {
 				wd := m.DetailForecastWeekday(formatWeekdayShort(m, win.Start.In(loc).Weekday()))
-				sub = joinNonEmpty(" · ", sub, wd)
+				sub = joinNonEmpty(stripSubSep, sub, wd)
 			}
 			return forecastCellState{
 				show:      true,
@@ -664,15 +663,15 @@ func (a *app) buildTimelineCell(d *detail, m locales.Messages) timelineCellState
 	case allRead:
 		sub = m.DetailTimelineFinished()
 		if rr := countRereadVisits(tl); rr > 0 {
-			sub = joinNonEmpty(" · ", sub, m.DetailTimelineRereadCount(rr))
+			sub = joinNonEmpty(stripSubSep, sub, m.DetailTimelineRereadCount(rr))
 		}
 	case readCount > 0:
 		sub = m.DetailTimelineReadCount(readCount)
 		if lastStr != "" {
-			sub = joinNonEmpty(" · ", sub, m.DetailTimelineLast(lastStr))
+			sub = joinNonEmpty(stripSubSep, sub, m.DetailTimelineLast(lastStr))
 		}
 	case lastStr != "" && tl.TotalVisits > 0:
-		sub = joinNonEmpty(" · ", m.DetailTimelineVisits(tl.TotalVisits), m.DetailTimelineLast(lastStr))
+		sub = joinNonEmpty(stripSubSep, m.DetailTimelineVisits(tl.TotalVisits), m.DetailTimelineLast(lastStr))
 	default:
 		sub = m.DetailTimelineVisits(tl.TotalVisits)
 	}
@@ -702,27 +701,48 @@ func countRereadVisits(tl timeline.Timeline) int {
 }
 
 func (a *app) detailOverviewStrip(d *detail) {
+	winSize := ui.Current().Size()
+	a.detailOverviewStripOf(d, func(m locales.Messages, textScale float32) stripFace {
+		return a.buildStripFaceWith(d, winSize.Get().Width-a.pageLeft()-32, m, textScale)
+	}, func() []detailPageMark { return a.detailPageBookmarks(d) }, a.pagePad(16, 32, 0, 0))
+}
+
+// detailOverviewStripOf shows what face reports, with the page bookmarks from bookmarks. d keeps the state of the strip.
+func (a *app) detailOverviewStripOf(d *detail, face func(m locales.Messages, textScale float32) stripFace, bookmarks func() []detailPageMark, pad func() style.Edges) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	winSize := c.Size()
 	ui.DynamicOn(live(func() stripFace {
-		f := a.buildStripFaceWith(d, winSize.Get().Width-a.pageLeft()-32, m, c.Preferences().TextScale)
+		f := face(m, c.Preferences().TextScale)
 		if f.form == stripWide {
 			// The cover's color can arrive after the charts.
 			f.accent, f.onAccent = coverAccent(d.m, c.Theme())
 		}
 		return f
 	}), func(f stripFace) {
-		hasPrimary := f.fc.show || f.cu.show || f.tc.show || (f.bmKey.count > 0 && !f.narrow)
-		hasBmBelow := f.bmKey.count > 0 && f.narrow
-		if !hasPrimary && !hasBmBelow && !f.sim.show {
+		hasPrimary := f.cells() > 0 || f.bmKey.count > 0
+		if !hasPrimary && !f.sim.show {
 			return
 		}
 		inRow := hasPrimary && f.form != stripPill
-		simBelow := f.sim.show && inRow && (f.narrow || f.sim.below)
+		// tail builds the last cells into the row that has the room for them.
+		tail := func(first bool, tk uiTokens) {
+			if f.bmKey.count > 0 {
+				if !first {
+					stripDivider(tk)
+				}
+				first = false
+				a.stripBookmarksCell(d, bookmarks(), f.thumbs, m, tk, f.narrow)
+			}
+			if f.sim.show {
+				if !first {
+					stripDivider(tk)
+				}
+				a.stripSimilarCell(d, f.sim, m, tk, f.narrow && f.bmKey.count == 0)
+			}
+		}
 		tk := kitTokens()
 		since := d.strip.enter(f, c.Now())
-		wrap := ui.Column().Style(style.Padding(a.pagePad(16, 32, 0, 0)), style.Gap(space2))
+		wrap := ui.Column().Style(style.Padding(pad), style.Gap(space2))
 		wrap.Children(func() {
 			if !inRow {
 				ui.Row().Style(style.Gap(space2), style.Align(style.Center)).Children(func() {
@@ -766,41 +786,17 @@ func (a *app) detailOverviewStrip(d *detail) {
 						first = false
 						a.stripTimelineCell(d, f, since[stripTimeline], m, tk)
 					}
-					if f.bmKey.count > 0 && !f.narrow {
-						if !first {
-							stripDivider(tk)
-						}
-						bms := a.detailPageBookmarks(d)
-						a.stripBookmarksCell(d, bms, stripThumbCapW, m, tk, false)
-						first = false
-					}
-					if f.sim.show && !simBelow {
-						if !first {
-							stripDivider(tk)
-						}
-						a.stripSimilarCell(d, f.sim, m, tk, false)
+					if !f.narrow {
+						tail(first, tk)
 					}
 				})
 				rise(strip, d.opened, riseStep, 10)
 			}
-			if hasBmBelow {
-				bms := a.detailPageBookmarks(d)
-				bmStrip := ui.Row().Key("detail-bookmarks-strip").Style(
-					style.Align(style.Stretch),
-					style.Padding(6, 6),
-					style.Radius(stripRadius),
-				)
-				panelGlass(bmStrip)
-				bmStrip.Children(func() {
-					a.stripBookmarksCell(d, bms, stripThumbCapN, m, tk, true)
-				})
-				rise(bmStrip, d.opened, riseStep+40*time.Millisecond, 10)
-			}
-			if simBelow {
-				strip := ui.Row().Key("detail-similar-strip").Style(style.Align(style.Stretch), style.Padding(6, 6), style.Radius(stripRadius))
-				panelGlass(strip)
-				strip.Children(func() { a.stripSimilarCell(d, f.sim, m, tk, true) })
-				rise(strip, d.opened, riseStep+80*time.Millisecond, 10)
+			if inRow && f.narrow {
+				more := ui.Row().Key("detail-overview-more").Style(style.Align(style.Stretch), style.Padding(6, 6), style.Radius(stripRadius))
+				panelGlass(more)
+				more.Children(func() { tail(true, tk) })
+				rise(more, d.opened, riseStep+40*time.Millisecond, 10)
 			}
 		})
 	})
@@ -878,16 +874,17 @@ func chartStepIndex(cur, n int, k ui.KeyEvent) (int, bool) {
 
 func (a *app) stripForecastCell(d *detail, f stripFace, since time.Time, m locales.Messages, tk uiTokens) {
 	fc := f.fc
+	sub, _ := f.subs()
 	content := func() {
 		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 			ui.Icon(iconUpdates).Style(style.Width(13), style.Height(13), style.TextColor(tk.InkMuted), style.NoShrink(true))
 			ui.Text(fc.label).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
 		})
 		ui.Text(fc.value).Style(style.FontSize(fontBody), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.SingleLine(true), style.FontFeatures("tnum"))
-		if fc.sub != "" || fc.hasInfo {
+		if sub != "" || fc.hasInfo {
 			ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
-				if fc.sub != "" {
-					ui.Text(fc.sub).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+				if sub != "" {
+					ui.Text(sub).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
 				}
 				if fc.hasInfo {
 					ui.Icon(iconChevron).Style(style.Width(12), style.Height(12), style.TextColor(tk.InkMuted), style.NoShrink(true))
@@ -911,6 +908,7 @@ func (a *app) stripForecastCell(d *detail, f stripFace, since time.Time, m local
 
 func (a *app) stripTimelineCell(d *detail, f stripFace, since time.Time, m locales.Messages, tk uiTokens) {
 	tc := f.tc
+	_, sub := f.subs()
 	btn := ui.ButtonBase().Key("strip-timeline").Label(stripCellAria(m, m.DetailTimelineLabel(), tc.value, tc.sub)).Style(
 		stripCellStyle(f, stripTimeline), style.Radius(radiusMD), style.Hover(style.Background(tk.SurfaceHover)),
 	)
@@ -921,9 +919,9 @@ func (a *app) stripTimelineCell(d *detail, f stripFace, since time.Time, m local
 			ui.Text(m.DetailTimelineLabel()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
 		})
 		ui.Text(tc.value).Style(style.FontSize(fontBody), style.FontWeight(style.Bold), style.TextColor(tk.Ink), style.SingleLine(true), style.FontFeatures("tnum"))
-		if tc.sub != "" {
+		if sub != "" {
 			ui.Row().Style(style.Gap(3), style.Align(style.Center)).Children(func() {
-				ui.Text(tc.sub).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
+				ui.Text(sub).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
 				ui.Icon(iconChevron).Style(style.Width(12), style.Height(12), style.TextColor(tk.InkMuted), style.NoShrink(true))
 			})
 		}
@@ -955,6 +953,9 @@ func (a *app) stripBookmarksCell(d *detail, bms []detailPageMark, capCount int, 
 				ui.Icon(iconChevron).Style(style.Width(12), style.Height(12), style.TextColor(tk.InkMuted), style.NoShrink(true))
 			})
 		})
+		if capCount <= 0 {
+			return
+		}
 		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 			shown := len(bms)
 			more := 0
@@ -985,6 +986,10 @@ func (a *app) miniBookmarkTile(d *detail, bm detailPageMark, m locales.Messages,
 		style.Background(tk.SurfaceElevated), style.BorderWidth(1), style.BorderColor(tk.Hairline),
 		style.NoShrink(true),
 	)
+	if bm.sample > 0 {
+		box.Draw(func(p *ui.Painter, r ui.Rect) { paintMiniPage(p, r, bm.sample) })
+		return
+	}
 	box.Children(func() {
 		ui.DynamicOn(live(func() bmThumbView {
 			bmp, loading := a.bookmarkThumb(bm)

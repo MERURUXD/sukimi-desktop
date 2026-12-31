@@ -24,7 +24,6 @@ type similarCell struct {
 	count  int
 	covers int
 	art    *anilist.Similar
-	below  bool // In a row of its own, since the charts leave no room.
 }
 
 func (a *app) buildSimilarCell(d *detail) similarCell {

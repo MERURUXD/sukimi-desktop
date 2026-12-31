@@ -24,7 +24,10 @@ apply. Update the guidelines and related checks once a design is settled.
   is reduced. Ink on glass follows the theme alone and never the backdrop;
   the glass limits its own tone to keep that ink readable. Small glass
   controls carry a soft lit edge, never a drawn border. Buttons on the opaque
-  Settings cards are filled or plain text, not glass. Leave room for native window controls. Draw the top-edge fade
+  Settings cards are filled or plain text, not glass. Settings that shape one
+  page share one live preview, built from the page's own parts and the user's
+  own works, under the same hide and blur settings. Only the work info strip
+  there shows sample data. Leave room for native window controls. Draw the top-edge fade
   and optional blur above page content and below the sidebar, window buttons,
   and floating bars. The sidebar folds to a rail of icons that keep their
   order and spacing, and each group heading shrinks to a short line. Take page

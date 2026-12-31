@@ -756,3 +756,40 @@ func TestDetailScrollVisualShots(t *testing.T) {
 		save(h.tt, "detail-scrolled-"+theme+".png")
 	}
 }
+
+// The flowing backdrop slows the display down to its own rate, so it rests during a scroll that leaves it in view, and goes on from where it was.
+func TestDetailBackdropRestsWhileScrolling(t *testing.T) {
+	h, d, _ := openStrip(t)
+	setPrefs(h.tt, ui.Preferences{TextScale: 1})
+	h.tt.Resize(1000, 700)
+	h.settle()
+	at := ui.Point{X: 700, Y: 600}
+	h.tt.MoveTo(at)
+	start := d.flowTime
+	h.tt.Advance(100 * time.Millisecond)
+	h.tt.Advance(100 * time.Millisecond)
+	if d.flowTime <= start {
+		t.Fatal("the backdrop does not flow before the scroll")
+	}
+	step := func() {
+		h.tt.Wheel(at, 0, 1, true, 0)
+		h.tt.Advance(time.Second / 120)
+	}
+	step()
+	was := d.flowTime
+	for range 60 {
+		step()
+	}
+	if y := d.list.state().Y(); y < 50 || y >= flowH {
+		t.Fatalf("scrolled to %v, which should leave the backdrop in view", y)
+	}
+	if d.flowTime != was {
+		t.Errorf("the backdrop moved by %v during the scroll", d.flowTime-was)
+	}
+	h.tt.Advance(busyRest * 2)
+	h.tt.Advance(50 * time.Millisecond)
+	h.tt.Advance(50 * time.Millisecond)
+	if got := d.flowTime - was; got <= 0 || got > 0.5*flowSpeed {
+		t.Errorf("after the scroll the backdrop moved by %v", got)
+	}
+}

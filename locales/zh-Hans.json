@@ -2928,6 +2928,8 @@
   "settingsDetailInfoStrip": "显示作品信息面板",
   "settingsFollowSystem": "跟随系统",
   "settingsGeneralStartup": "启动与关闭",
+  "settingsDetailInfoStripSample": "预览里的面板内容是示例，不是这部作品的数据",
+  "settingsDetailPreviewEmpty": "书库里有作品后，这里会显示它的详情页",
   "settingsGlass": "玻璃",
   "settingsGlassFilter": "筛选",
   "settingsGlassPreview": "玻璃预览",
@@ -2937,6 +2939,7 @@
   "settingsGlassPreviewProgress": "阅读进度",
   "settingsGlassPreviewSort": "排序",
   "settingsGlassStyle": "材质",
+  "settingsGlassStyleForcedSolid": "系统已开启减少透明度或高对比度，各材质均显示为实底",
   "settingsGlassStyleFrost": "磨砂",
   "settingsGlassStyleLiquid": "液态玻璃",
   "settingsGlassStyleSolid": "实底",
@@ -3014,6 +3017,7 @@
   "settingsMaxSources": "同时请求的来源数",
   "settingsMinutesUnit": "分钟",
   "settingsMissingSources": "缺少 {count, plural, other {# 个来源的扩展}}，相关漫画可以恢复，安装扩展后才能阅读：",
+  "settingsMissingSourcesList": "缺失来源列表，共 {count, plural, other {# 项}}",
   "settingsMissingTrackers": "未登录的追踪网站：{names}",
   "settingsMotion": "动效",
   "settingsMoveCategoryDown": "把「{name}」往下挪",
@@ -6119,6 +6123,7 @@
   "settingsPageCacheUsage": "已用 {used} / {limit}",
   "settingsPageCacheTip": "超限先删最久未看的页。来源换图后请在阅读器重新载入本话。",
   "settingsTipAria": "{label}说明",
+  "settingsTipAlert": "包含警告",
   "@settingsPageCacheUsage": {
     "placeholders": {
       "used": {

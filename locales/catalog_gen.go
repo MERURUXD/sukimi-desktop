@@ -21911,6 +21911,30 @@ func (msgs Messages) SettingsGeneralStartup() string {
 	return Catalog.Format(msgs.locale, "settingsGeneralStartup", nil)
 }
 
+// SettingsDetailInfoStripSample says "预览里的面板内容是示例，不是这部作品的数据"
+// in the language the app shows.
+func SettingsDetailInfoStripSample() string {
+	return Catalog.Say("settingsDetailInfoStripSample", nil)
+}
+
+// SettingsDetailInfoStripSample says "预览里的面板内容是示例，不是这部作品的数据"
+// in the language of msgs.
+func (msgs Messages) SettingsDetailInfoStripSample() string {
+	return Catalog.Format(msgs.locale, "settingsDetailInfoStripSample", nil)
+}
+
+// SettingsDetailPreviewEmpty says "书库里有作品后，这里会显示它的详情页"
+// in the language the app shows.
+func SettingsDetailPreviewEmpty() string {
+	return Catalog.Say("settingsDetailPreviewEmpty", nil)
+}
+
+// SettingsDetailPreviewEmpty says "书库里有作品后，这里会显示它的详情页"
+// in the language of msgs.
+func (msgs Messages) SettingsDetailPreviewEmpty() string {
+	return Catalog.Format(msgs.locale, "settingsDetailPreviewEmpty", nil)
+}
+
 // SettingsGlass says "玻璃"
 // in the language the app shows.
 func SettingsGlass() string {
@@ -22017,6 +22041,18 @@ func SettingsGlassStyle() string {
 // in the language of msgs.
 func (msgs Messages) SettingsGlassStyle() string {
 	return Catalog.Format(msgs.locale, "settingsGlassStyle", nil)
+}
+
+// SettingsGlassStyleForcedSolid says "系统已开启减少透明度或高对比度，各材质均显示为实底"
+// in the language the app shows.
+func SettingsGlassStyleForcedSolid() string {
+	return Catalog.Say("settingsGlassStyleForcedSolid", nil)
+}
+
+// SettingsGlassStyleForcedSolid says "系统已开启减少透明度或高对比度，各材质均显示为实底"
+// in the language of msgs.
+func (msgs Messages) SettingsGlassStyleForcedSolid() string {
+	return Catalog.Format(msgs.locale, "settingsGlassStyleForcedSolid", nil)
 }
 
 // SettingsGlassStyleFrost says "磨砂"
@@ -22941,6 +22977,18 @@ func SettingsMissingSources(count int) string {
 // in the language of msgs.
 func (msgs Messages) SettingsMissingSources(count int) string {
 	return Catalog.Format(msgs.locale, "settingsMissingSources", map[string]any{"count": count})
+}
+
+// SettingsMissingSourcesList says "缺失来源列表，共 {count, plural, other {# 项}}"
+// in the language the app shows.
+func SettingsMissingSourcesList(count int) string {
+	return Catalog.Say("settingsMissingSourcesList", map[string]any{"count": count})
+}
+
+// SettingsMissingSourcesList says "缺失来源列表，共 {count, plural, other {# 项}}"
+// in the language of msgs.
+func (msgs Messages) SettingsMissingSourcesList(count int) string {
+	return Catalog.Format(msgs.locale, "settingsMissingSourcesList", map[string]any{"count": count})
 }
 
 // SettingsMissingTrackers says "未登录的追踪网站：{names}"
@@ -42561,6 +42609,18 @@ func SettingsTipAria(label string) string {
 // in the language of msgs.
 func (msgs Messages) SettingsTipAria(label string) string {
 	return Catalog.Format(msgs.locale, "settingsTipAria", map[string]any{"label": label})
+}
+
+// SettingsTipAlert says "包含警告"
+// in the language the app shows.
+func SettingsTipAlert() string {
+	return Catalog.Say("settingsTipAlert", nil)
+}
+
+// SettingsTipAlert says "包含警告"
+// in the language of msgs.
+func (msgs Messages) SettingsTipAlert() string {
+	return Catalog.Format(msgs.locale, "settingsTipAlert", nil)
 }
 
 // SimilarTitle says "相似推荐"

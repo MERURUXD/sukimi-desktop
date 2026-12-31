@@ -1,13 +1,16 @@
 package app
 
 import (
+	"context"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/rewind"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -826,6 +829,250 @@ func TestFetchChapterStaleJoinReplaceIgnored(t *testing.T) {
 			t.Fatal("subsequent normal jump inherited stale landingOnly")
 		}
 	})
+
+	for _, tc := range []struct {
+		name   string
+		cancel func(h *harness, r *reader)
+	}{
+		{
+			name: "supersededByGoChapterBeforeReturnDoesNotResurrectIntent",
+			cancel: func(h *harness, r *reader) {
+				h.a.goChapter(r.here())
+			},
+		},
+		{
+			name: "supersededByRerouteBeforeReturnDoesNotResurrectIntent",
+			cancel: func(h *harness, r *reader) {
+				h.a.reroute(r.here(), rerouted{})
+			},
+		},
+		{
+			name: "supersededByOtherChapterBeforeReturnDoesNotResurrectIntent",
+			cancel: func(h *harness, r *reader) {
+				h.a.goChapter(r.chapterStep(2))
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, "NONE", nil, "")
+			h.fake.Chapters, h.fake.Pages = 3, 8
+			h.a.cfg.Reading = "ltr"
+			h.connect()
+			h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
+			h.until("reader", func() bool { return h.a.screen == screenReader })
+			r := h.a.reader
+			h.until("chapter 2 loaded", func() bool { return h.at("第 2 话", "1 / 8") && len(r.fetching) == 0 })
+
+			ch1 := r.chapterStep(0)
+			sp := rewind.Spot{Manga: ch1.d.m.id, Chapter: ch1.id, Name: ch1.chapter().name, Page: 3}
+			r.rewindPending = &rewind.Entry{Origin: r.rewindSpot(), At: sp}
+			landing := sp
+			r.landing = &landing
+			cont := sp
+			r.continuing = &cont
+
+			releaseCh1 := h.fake.Hold("ChapterPages")
+			defer releaseCh1()
+			h.a.goChapter(ch1)
+			h.until("chapter 1 replace held", func() bool {
+				waiting, _ := h.fake.Held("ChapterPages")
+				return r.fetching[ch1] == joinReplace && waiting == 1
+			})
+
+			tc.cancel(h, r)
+			if r.rewindPending != nil || r.landing != nil || r.continuing != nil {
+				t.Fatalf("cancel should clear pending jump intents immediately: rewindPending=%+v landing=%+v continuing=%+v", r.rewindPending, r.landing, r.continuing)
+			}
+
+			// Re-initiate a normal jump to chapter 1 while the first request is still in flight.
+			h.a.goChapter(ch1)
+			releaseCh1()
+			h.until("chapter 1 loaded normally", func() bool { return len(r.fetching) == 0 && r.here() == ch1 })
+			h.tt.Frame()
+
+			if !h.at("第 1 话", "1 / 8") || r.index != 0 {
+				t.Fatalf("expected chapter 1 page 1/8 (index 0), got index=%d", r.index)
+			}
+			if r.landingOnly {
+				t.Fatal("normal jump resurrected canceled landingOnly")
+			}
+			if r.rewind != nil {
+				t.Fatalf("normal jump resurrected canceled look-back: %+v", r.rewind)
+			}
+		})
+	}
+}
+
+func TestFetchChapterSupersededReplacePreservesNewIntentOnReuse(t *testing.T) {
+	t.Run("startRewind", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Chapters, h.fake.Pages = 3, 8
+		h.a.cfg.Reading = "ltr"
+		h.connect()
+		h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
+		h.until("reader", func() bool { return h.a.screen == screenReader })
+		r := h.a.reader
+		h.until("chapter 2 loaded", func() bool { return h.at("第 2 话", "1 / 8") && len(r.fetching) == 0 })
+
+		ch1 := r.chapterStep(0)
+		ch2 := r.here()
+		oldLanding := rewind.Spot{Manga: ch1.d.m.id, Chapter: ch1.id, Name: ch1.chapter().name, Page: 3}
+		r.landing = &oldLanding
+		oldCont := oldLanding
+		r.continuing = &oldCont
+
+		releaseCh1 := h.fake.Hold("ChapterPages")
+		defer releaseCh1()
+		h.a.goChapter(ch1)
+		h.until("chapter 1 replace held", func() bool {
+			waiting, _ := h.fake.Held("ChapterPages")
+			return r.fetching[ch1] == joinReplace && waiting == 1
+		})
+
+		h.a.goChapter(r.here())
+		// Immediately start a new look-back to the same chapter before the in-flight request returns.
+		h.a.startRewind(ch1)
+		releaseCh1()
+		h.until("chapter 1 loaded with new rewind", func() bool { return len(r.fetching) == 0 && r.here() == ch1 })
+		h.tt.Frame()
+
+		if !h.at("第 1 话", "1 / 8") || r.index != 0 {
+			t.Fatalf("expected chapter 1 page 1/8, got index=%d", r.index)
+		}
+		if r.landingOnly {
+			t.Fatal("startRewind inherited canceled landingOnly")
+		}
+		if r.rewind == nil || r.rewind.Origin.Chapter != ch2.id {
+			t.Fatalf("new startRewind intent was lost: rewind=%+v", r.rewind)
+		}
+	})
+
+	t.Run("continueRewind", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Chapters, h.fake.Pages = 3, 8
+		h.a.cfg.Reading = "ltr"
+		h.connect()
+		h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
+		h.until("reader", func() bool { return h.a.screen == screenReader })
+		r := h.a.reader
+		h.until("chapter 2 loaded", func() bool { return h.at("第 2 话", "1 / 8") && len(r.fetching) == 0 })
+
+		ch1 := r.chapterStep(0)
+		target := rewind.Spot{Manga: ch1.d.m.id, Chapter: ch1.id, Name: ch1.chapter().name, Page: 4}
+		r.rewind = &rewind.Entry{Origin: r.rewindSpot(), At: target}
+		oldLanding := rewind.Spot{Manga: ch1.d.m.id, Chapter: ch1.id, Name: ch1.chapter().name, Page: 2}
+		r.landing = &oldLanding
+
+		releaseCh1 := h.fake.Hold("ChapterPages")
+		defer releaseCh1()
+		h.a.goChapter(ch1)
+		h.until("chapter 1 replace held", func() bool {
+			waiting, _ := h.fake.Held("ChapterPages")
+			return r.fetching[ch1] == joinReplace && waiting == 1
+		})
+
+		h.a.goChapter(r.here())
+		// Immediately continue the active look-back to the same chapter before the in-flight request returns.
+		h.a.continueRewind()
+		releaseCh1()
+		h.until("chapter 1 loaded with continueRewind", func() bool { return len(r.fetching) == 0 && r.here() == ch1 })
+		h.tt.Frame()
+
+		if !h.at("第 1 话", "5 / 8") || r.index != 4 {
+			t.Fatalf("expected continueRewind to land on page 5/8 (index 4), got index=%d", r.index)
+		}
+		if r.landingOnly {
+			t.Fatal("continueRewind inherited canceled landingOnly")
+		}
+		if r.rewind == nil {
+			t.Fatal("continueRewind should keep r.rewind active")
+		}
+	})
+
+	t.Run("reroute", func(t *testing.T) {
+		u := routeHarness(t, bamboo(numbered("第%d话", 1, 3)...), paper(numbered("第 %d 话", 1, 3)...))
+		u.readAt(0, "第2话")
+		r := u.a.reader
+		u.until("chapter 2 settled", func() bool { return len(r.fetching) == 0 })
+
+		ch1 := r.chapterStep(0)
+		oldPath := r.rt.path.Restart(r.rt.unified(), ref(ch1))
+		newPath := r.rt.path.Enter(r.rt.unified(), workch.Step{Ref: ref(ch1), Via: workch.User})
+
+		entered := make(chan struct{}, 1)
+		release := make(chan struct{})
+		origConn := u.a.conn
+		u.a.conn = holdChapterPagesConn{
+			Conn:    origConn,
+			chapter: ch1.id,
+			entered: entered,
+			release: release,
+		}
+		defer func() {
+			u.a.conn = origConn
+		}()
+		released := false
+		releaseOnce := func() {
+			if !released {
+				released = true
+				close(release)
+			}
+		}
+		defer releaseOnce()
+
+		act(func() {
+			u.a.reroute(ch1, rerouted{path: oldPath, hint: routeHint{from: 11, via: workch.Fill}})
+		})()
+		select {
+		case <-entered:
+		case <-time.After(3 * time.Second):
+			t.Fatal("timed out waiting for chapter 1 reroute fetch")
+		}
+
+		act(func() {
+			u.a.reroute(r.here(), rerouted{})
+		})()
+		if _, ok := r.reroute[ch1]; ok {
+			t.Fatal("reroute cancel should clear superseded r.reroute entry immediately")
+		}
+
+		// Immediately issue a new reroute to the same chapter before the in-flight request returns.
+		act(func() {
+			u.a.reroute(ch1, rerouted{path: newPath, hint: routeHint{from: 99, via: workch.User}})
+		})()
+		releaseOnce()
+		u.until("chapter 1 loaded with new reroute", func() bool { return len(r.fetching) == 0 && r.here() == ch1 })
+		u.tt.Frame()
+
+		if r.hint.from != 99 || r.hint.via != workch.User {
+			t.Fatalf("new reroute hint was lost: got %+v", r.hint)
+		}
+		if len(r.rt.path.Steps()) != len(newPath.Steps()) {
+			t.Fatalf("new reroute path was lost: got %d steps, want %d", len(r.rt.path.Steps()), len(newPath.Steps()))
+		}
+	})
+}
+
+type holdChapterPagesConn struct {
+	backend.Conn
+	chapter int
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (c holdChapterPagesConn) ChapterPages(ctx context.Context, chapterID int) ([]string, error) {
+	if chapterID == c.chapter {
+		select {
+		case c.entered <- struct{}{}:
+		default:
+		}
+		select {
+		case <-c.release:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return c.Conn.ChapterPages(ctx, chapterID)
 }
 
 // Turning backward at chapter start requests the previous chapter (joinPrepend). If the user turns forward before it returns,
