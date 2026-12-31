@@ -531,6 +531,80 @@ func ok(tk uiTokens) {
 			t.Fatalf("expected 3 direct TextMuted errors, got %d: %v", len(errs), errs)
 		}
 	})
+
+	t.Run("rejects bare layout containers in settings section", func(t *testing.T) {
+		const src = `package app
+func bad(cond func() bool) {
+	settingsSection("", "", func() {
+		ui.Column().Style(style.Gap(12)).Children(func() {})
+	})
+	settingsBusySection("Title", "", nil, func() {
+		ui.Row().Children(func() {})
+	})
+	settingsLiveSection("Title", nil, nil, func() {
+		if cond() {
+			col := ui.Column()
+			_ = col
+		}
+	})
+	settingsSectionTip("Title", nil, func() {
+		settingsShow(cond, func() {
+			ui.Column().Children(func() {})
+		})
+	})
+	settingsBusySectionTip("Title", nil, nil, func() {
+		ui.Show(cond, func() {
+			ui.Row().Children(func() {})
+		})
+	})
+	settingsLiveSectionWith("Title", nil, nil, nil, func() {
+		ui.Column().Key("k").Style(style.Gap(8)).Children(func() {})
+	})
+}
+func ok(cond func() bool) {
+	settingsSection("", "", func() {
+		settingsTile().Style(style.Gap(12)).Children(func() {
+			ui.Column().Children(func() {})
+			ui.Row().Children(func() {})
+		})
+		ui.Column().Key("k").Children(func() {
+			settingRow("Keyed", "", nil)
+		})
+		settingsShow(cond, func() {
+			settingsTile().Children(func() {
+				ui.Row().Children(func() {})
+			})
+		})
+		ui.Show(cond, func() {
+			settingRow("Label", "", func() {
+				ui.Row().Children(func() {})
+			})
+		})
+	})
+	settingsBare(func() {
+		ui.Column().Children(func() {})
+		settingRow("Bare", "", nil)
+	})
+}
+`
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, "synthetic_settings_bare.go", src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var errs []string
+		ast.Inspect(f, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok {
+				if msg := checkSettingsKitCall(fset.Position(call.Pos()), call); msg != "" {
+					errs = append(errs, msg)
+				}
+			}
+			return true
+		})
+		if len(errs) != 6 {
+			t.Fatalf("expected 6 bare section container errors, got %d: %v", len(errs), errs)
+		}
+	})
 }
 
 // checkSettingsMutedText forbids direct .TextMuted selector accesses in Settings files outside mutedTextColor.
@@ -560,6 +634,11 @@ func checkSettingsKitCall(pos token.Position, call *ast.CallExpr) string {
 				return pos.String() + ": " + id.Name + " with a non-nil busy callback requires a non-empty title"
 			}
 		}
+		if body := settingsSectionBody(call); body != nil {
+			if bare := findBareSectionContainer(body.Body.List); bare != "" {
+				return pos.String() + ": " + id.Name + " places bare " + bare + " at top level; wrap it in settingsTile or a settings row primitive"
+			}
+		}
 	}
 	// Use a bare spinner only inline, beside a button or group title. Use settingsLoading for a group-sized placeholder.
 	if _, name := selectorCall(call); name == "Margin" {
@@ -584,6 +663,169 @@ func isEmptyStringLit(e ast.Expr) bool {
 func isNilIdent(e ast.Expr) bool {
 	id, ok := e.(*ast.Ident)
 	return ok && id.Name == "nil"
+}
+
+func settingsSectionBody(call *ast.CallExpr) *ast.FuncLit {
+	id, ok := call.Fun.(*ast.Ident)
+	if !ok {
+		return nil
+	}
+	var bodyIdx int
+	switch id.Name {
+	case "settingsSection", "settingsSectionTip":
+		bodyIdx = 2
+	case "settingsBusySection", "settingsBusySectionTip", "settingsLiveSection":
+		bodyIdx = 3
+	case "settingsLiveSectionWith":
+		bodyIdx = 4
+	default:
+		return nil
+	}
+	if len(call.Args) <= bodyIdx {
+		return nil
+	}
+	fn, _ := call.Args[bodyIdx].(*ast.FuncLit)
+	return fn
+}
+
+func findBareSectionContainer(stmts []ast.Stmt) string {
+	for _, stmt := range stmts {
+		switch s := stmt.(type) {
+		case *ast.ExprStmt:
+			if name := bareLayoutExpr(s.X); name != "" {
+				return name
+			}
+			if call, ok := s.X.(*ast.CallExpr); ok {
+				if inner := transparentSectionWrapperBody(call); inner != nil {
+					if name := findBareSectionContainer(inner.Body.List); name != "" {
+						return name
+					}
+				}
+			}
+		case *ast.AssignStmt:
+			for _, rhs := range s.Rhs {
+				if name := bareLayoutExpr(rhs); name != "" {
+					return name
+				}
+			}
+		case *ast.DeclStmt:
+			if gd, ok := s.Decl.(*ast.GenDecl); ok {
+				for _, spec := range gd.Specs {
+					if vs, ok := spec.(*ast.ValueSpec); ok {
+						for _, val := range vs.Values {
+							if name := bareLayoutExpr(val); name != "" {
+								return name
+							}
+						}
+					}
+				}
+			}
+		case *ast.BlockStmt:
+			if name := findBareSectionContainer(s.List); name != "" {
+				return name
+			}
+		case *ast.IfStmt:
+			if name := findBareSectionContainer(s.Body.List); name != "" {
+				return name
+			}
+			if s.Else != nil {
+				if name := findBareSectionContainer([]ast.Stmt{s.Else}); name != "" {
+					return name
+				}
+			}
+		case *ast.ForStmt:
+			if name := findBareSectionContainer(s.Body.List); name != "" {
+				return name
+			}
+		case *ast.RangeStmt:
+			if name := findBareSectionContainer(s.Body.List); name != "" {
+				return name
+			}
+		case *ast.SwitchStmt:
+			if name := findBareSectionContainer(s.Body.List); name != "" {
+				return name
+			}
+		case *ast.TypeSwitchStmt:
+			if name := findBareSectionContainer(s.Body.List); name != "" {
+				return name
+			}
+		case *ast.CaseClause:
+			if name := findBareSectionContainer(s.Body); name != "" {
+				return name
+			}
+		}
+	}
+	return ""
+}
+
+// bareLayoutExpr reports a bare ui.Column or ui.Row call chain at the top level of a settings section.
+// A pure keyed reconciliation wrapper like ui.Column().Key(k).Children(func() { settingRow(...) })
+// with no Style calls is allowed as long as its children do not themselves place bare layout/text directly.
+func bareLayoutExpr(expr ast.Expr) string {
+	var hasKey, hasStyle bool
+	var childrenBody *ast.FuncLit
+	cur := expr
+	for {
+		call, ok := cur.(*ast.CallExpr)
+		if !ok {
+			return ""
+		}
+		if pkg, name := selectorCall(call); pkg == "ui" && (name == "Column" || name == "Row") {
+			if hasKey && !hasStyle && childrenBody != nil {
+				return findBareSectionContainer(childrenBody.Body.List)
+			}
+			return "ui." + name
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return ""
+		}
+		switch sel.Sel.Name {
+		case "Key":
+			hasKey = true
+		case "Style":
+			hasStyle = true
+		case "Children":
+			if len(call.Args) == 1 {
+				childrenBody, _ = call.Args[0].(*ast.FuncLit)
+			}
+		}
+		cur = sel.X
+	}
+}
+
+func transparentSectionWrapperBody(call *ast.CallExpr) *ast.FuncLit {
+	switch fun := call.Fun.(type) {
+	case *ast.Ident:
+		switch fun.Name {
+		case "settingsShow", "settingsDynamicOn":
+			if len(call.Args) >= 2 {
+				fn, _ := call.Args[1].(*ast.FuncLit)
+				return fn
+			}
+		case "settingsSub":
+			if len(call.Args) >= 1 {
+				fn, _ := call.Args[0].(*ast.FuncLit)
+				return fn
+			}
+		}
+	case *ast.SelectorExpr:
+		if pkg, name := selectorCall(call); pkg == "ui" {
+			switch name {
+			case "Show", "DynamicOn":
+				if len(call.Args) >= 2 {
+					fn, _ := call.Args[1].(*ast.FuncLit)
+					return fn
+				}
+			case "Dynamic":
+				if len(call.Args) >= 1 {
+					fn, _ := call.Args[0].(*ast.FuncLit)
+					return fn
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // Use spinner for consistent loading indicators (Kubai's loader icon); ui.Spinner is MyGO's built-in twelve-spoke spinner.
