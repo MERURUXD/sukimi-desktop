@@ -662,7 +662,7 @@ func TestLibraryClearFiltersKeepsSearch(t *testing.T) {
 		h.a.shelf.filter = shelfFilter{sources: "ghost-src"}
 	})()
 	h.tt.Frame()
-	h.click(zh.FilterClearGroup(zh.LibraryFilter()))
+	h.click(zh.LibraryClearFilters())
 	h.until("search results retained", func() bool {
 		return h.a.shelf.query == "虚构作品 2" && h.a.shelf.filter == (shelfFilter{}) && len(h.a.visible) == 1
 	})

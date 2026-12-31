@@ -2483,18 +2483,6 @@ func (msgs Messages) BrowseSourceNoResponse(detail string) string {
 	return Catalog.Format(msgs.locale, "browseSourceNoResponse", map[string]any{"detail": detail})
 }
 
-// BrowseSourceNoSearchResults says "没有找到「{query}」"
-// in the language the app shows.
-func BrowseSourceNoSearchResults(query string) string {
-	return Catalog.Say("browseSourceNoSearchResults", map[string]any{"query": query})
-}
-
-// BrowseSourceNoSearchResults says "没有找到「{query}」"
-// in the language of msgs.
-func (msgs Messages) BrowseSourceNoSearchResults(query string) string {
-	return Catalog.Format(msgs.locale, "browseSourceNoSearchResults", map[string]any{"query": query})
-}
-
 // BrowseSourcePreferenceInvalidOption says "来源设置选项无效"
 // in the language the app shows.
 func BrowseSourcePreferenceInvalidOption() string {
@@ -3285,6 +3273,18 @@ func CommonNoMatch(query string) string {
 // in the language of msgs.
 func (msgs Messages) CommonNoMatch(query string) string {
 	return Catalog.Format(msgs.locale, "commonNoMatch", map[string]any{"query": query})
+}
+
+// CommonNoSearchResults says "没有找到匹配结果"
+// in the language the app shows.
+func CommonNoSearchResults() string {
+	return Catalog.Say("commonNoSearchResults", nil)
+}
+
+// CommonNoSearchResults says "没有找到匹配结果"
+// in the language of msgs.
+func (msgs Messages) CommonNoSearchResults() string {
+	return Catalog.Format(msgs.locale, "commonNoSearchResults", nil)
 }
 
 // CommonOpening says "正在打开…"
@@ -6647,18 +6647,6 @@ func (msgs Messages) HistoryLoadFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "historyLoadFailed", map[string]any{"detail": detail})
 }
 
-// HistoryNoMatch says "没有找到「{query}」"
-// in the language the app shows.
-func HistoryNoMatch(query string) string {
-	return Catalog.Say("historyNoMatch", map[string]any{"query": query})
-}
-
-// HistoryNoMatch says "没有找到「{query}」"
-// in the language of msgs.
-func (msgs Messages) HistoryNoMatch(query string) string {
-	return Catalog.Format(msgs.locale, "historyNoMatch", map[string]any{"query": query})
-}
-
 // HistoryOpenTitle says "继续阅读《{title}》"
 // in the language the app shows.
 func HistoryOpenTitle(title string) string {
@@ -9957,6 +9945,18 @@ func LibraryChooseSource() string {
 // in the language of msgs.
 func (msgs Messages) LibraryChooseSource() string {
 	return Catalog.Format(msgs.locale, "libraryChooseSource", nil)
+}
+
+// LibraryClearFilters says "清除筛选"
+// in the language the app shows.
+func LibraryClearFilters() string {
+	return Catalog.Say("libraryClearFilters", nil)
+}
+
+// LibraryClearFilters says "清除筛选"
+// in the language of msgs.
+func (msgs Messages) LibraryClearFilters() string {
+	return Catalog.Format(msgs.locale, "libraryClearFilters", nil)
 }
 
 // LibraryCloseNotice says "关闭提示"

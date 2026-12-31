@@ -674,53 +674,7 @@ func (a *app) libraryView() {
 						})
 					})
 				case 1:
-					ui.Dynamic(func() {
-						epoch.Get()
-						empty := m.LibraryNoMatch()
-						noLibrary, edit := false, ""
-						switch {
-						case a.shelf.key.kind != shelfLater && len(a.mangas) == 0:
-							empty = m.LibraryNoLibrary()
-							noLibrary = true
-						case a.shelf.key.kind == shelfSmart && len(a.shelfPool()) == 0:
-							empty = m.ShelfSmartEmpty()
-							if b, ok := a.editableShelf(); ok && !b.system {
-								edit = m.ShelfMenuEdit(b.label(m))
-							}
-						case a.shelf.key != allShelves && len(a.shelfPool()) == 0:
-							empty = m.ShelfEmpty(a.shelfViewName(m))
-						}
-						if noLibrary {
-							ui.Column().Style(style.Gap(12), style.Align(style.Start), style.Padding(a.pagePad(60, shelfRight, 0, 0))).Children(func() {
-								ui.Text(empty).Style(style.TextColor(func() style.Color { return kitTokens().InkSecondary }))
-								softButton(m.LibraryEmptyAction()).OnClick(act(func() { a.section = sectionBrowse }))
-							})
-						} else if a.shelf.query != "" || a.shelf.filter != (shelfFilter{}) {
-							clearLabel := m.FilterClearGroup(m.LibraryFilter())
-							if a.shelf.query != "" && a.shelf.filter == (shelfFilter{}) {
-								clearLabel = m.CommonClearSearch()
-							}
-							ui.Column().Style(style.Gap(12), style.Align(style.Start), style.Padding(a.pagePad(60, shelfRight, 0, 0))).Children(func() {
-								ui.Text(empty).Style(style.TextColor(func() style.Color { return kitTokens().InkSecondary }))
-								softButton(clearLabel).OnClick(act(func() {
-									if a.shelf.filter == (shelfFilter{}) {
-										a.shelf.query = ""
-										return
-									}
-									a.shelf.filter = shelfFilter{}
-									a.filterDraft = shelfFilter{}
-									a.filterOpen = false
-								}))
-							})
-						} else {
-							ui.Column().Style(style.Gap(12), style.Align(style.Start), style.Padding(a.pagePad(60, shelfRight, 0, 0))).Children(func() {
-								ui.Text(empty).Style(style.TextColor(func() style.Color { return kitTokens().InkSecondary }))
-								if edit != "" {
-									softButton(edit).Key("shelf-empty-edit").OnClick(act(func() { a.editShelfInLibrary(a.shelf.key) }))
-								}
-							})
-						}
-					})
+					a.libraryEmpty(m)
 				case 3:
 					ui.Box().Style(style.Height(live(func() style.Length {
 						if a.picking {
@@ -740,6 +694,63 @@ func (a *app) libraryView() {
 			list.TrackScroll(scroll)
 			a.shelfList.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
 			a.shelfList.first = func() int { f, _ := list.Visible(); return f }
+		})
+	})
+}
+
+func (a *app) libraryEmpty(m locales.Messages) {
+	type state struct {
+		message, edit            string
+		browse, search, filtered bool
+	}
+	ui.DynamicOn(live(func() state {
+		key := a.shelf.key
+		if key.kind != shelfLater && len(a.mangas) == 0 {
+			return state{message: m.LibraryNoLibrary(), browse: true}
+		}
+		if key != allShelves && len(a.shelfPool()) == 0 {
+			if key.kind != shelfSmart {
+				return state{message: m.ShelfEmpty(a.shelfViewName(m))}
+			}
+			s := state{message: m.ShelfSmartEmpty()}
+			if smart := a.smartShelves; smart != nil {
+				if n := smart.byID[key.id].Membership.UnknownCount(); n > 0 {
+					s.message = m.ShelfPreviewUnknown(n)
+				}
+			}
+			if b, ok := a.editableShelf(); ok && !b.system {
+				s.edit = m.ShelfMenuEdit(b.label(m))
+			}
+			return s
+		}
+		return state{message: m.LibraryNoMatch(), search: strings.TrimSpace(a.shelf.query) != "", filtered: a.shelf.filter != (shelfFilter{})}
+	}), func(s state) {
+		align := style.Start
+		if s.search || s.filtered {
+			align = style.Center
+		}
+		ui.Column().Style(style.Gap(12), style.Align(align), style.Padding(a.pagePad(60, shelfRight, 0, 0))).Children(func() {
+			emptyBlock(s.message, "")
+			switch {
+			case s.browse:
+				softButton(m.LibraryEmptyAction()).OnClick(act(func() { a.section = sectionBrowse }))
+			case s.edit != "":
+				softButton(s.edit).Key("shelf-empty-edit").OnClick(act(func() { a.editShelfInLibrary(a.shelf.key) }))
+			case s.search || s.filtered:
+				ui.Row().Style(style.Gap(8), style.Wrap(true), style.Justify(style.Center), style.Width(style.Fill)).Children(func() {
+					variant := btnPrimary
+					if s.search {
+						kitButton(m.CommonClearSearch(), kitButtonOpts{Variant: variant, Size: sizeMD}).OnClick(act(func() { a.shelf.query = "" }))
+						variant = btnGlass
+					}
+					if s.filtered {
+						kitButton(m.LibraryClearFilters(), kitButtonOpts{Variant: variant, Size: sizeMD}).OnClick(act(func() {
+							a.filterDraft = shelfFilter{}
+							a.applyFilter(a.filterDraft)
+						}))
+					}
+				})
+			}
 		})
 	})
 }
