@@ -119,17 +119,18 @@ func (ra *readAheadState) holdsWindow() bool {
 // windows. Server downloads are distinct from local offline copies
 // (internal/offline) and transient image caches.
 type downloadPolicyState struct {
-	status        downloadPolicyStatus
-	supported     *bool
-	scope         backend.DownloadScope
-	scopeLoaded   bool
-	err           error
-	manualSaveErr error
-	smartSaveErr  error
-	saveTarget    downloadScopeTarget
-	loadSeq       uint64
-	stale         bool
-	reloadAgain   bool
+	status           downloadPolicyStatus
+	supported        *bool
+	scope            backend.DownloadScope
+	scopeLoaded      bool
+	scopeUnconfirmed bool // True after a read failure until a subsequent read succeeds.
+	err              error
+	manualSaveErr    error
+	smartSaveErr     error
+	saveTarget       downloadScopeTarget
+	loadSeq          uint64
+	stale            bool
+	reloadAgain      bool
 
 	readAhead readAheadState
 }
@@ -292,6 +293,7 @@ func (a *app) loadDownloadPolicy() {
 		st.status = dlPolicyUnsupported
 		st.err = nil
 		st.clearSaveErrors()
+		st.scopeUnconfirmed = false
 		st.stale = false
 		return
 	}
@@ -299,6 +301,7 @@ func (a *app) loadDownloadPolicy() {
 		st.status = dlPolicyUnsupported
 		st.err = nil
 		st.clearSaveErrors()
+		st.scopeUnconfirmed = false
 		st.stale = false
 		return
 	}
@@ -306,6 +309,9 @@ func (a *app) loadDownloadPolicy() {
 		st.reloadAgain = true
 		st.stale = true
 		return
+	}
+	if st.status == dlPolicyFailed {
+		st.scopeUnconfirmed = true
 	}
 	st.status = dlPolicyLoading
 	st.err = nil
@@ -326,11 +332,13 @@ func (a *app) loadDownloadPolicy() {
 						st.status = dlPolicyUnsupported
 						st.err = err
 						st.clearSaveErrors()
+						st.scopeUnconfirmed = false
 						st.stale = false
 						return
 					}
 					st.status = dlPolicyFailed
 					st.err = err
+					st.scopeUnconfirmed = true
 					st.stale = true
 				}
 			}
@@ -344,6 +352,7 @@ func (a *app) loadDownloadPolicy() {
 					st.status = dlPolicyUnsupported
 					st.err = nil
 					st.clearSaveErrors()
+					st.scopeUnconfirmed = false
 					st.stale = false
 					a.clearReadAhead()
 				}
@@ -361,12 +370,14 @@ func (a *app) loadDownloadPolicy() {
 					st.status = dlPolicyUnsupported
 					st.err = err
 					st.clearSaveErrors()
+					st.scopeUnconfirmed = false
 					st.stale = false
 					a.clearReadAhead()
 					return
 				}
 				st.status = dlPolicyFailed
 				st.err = err
+				st.scopeUnconfirmed = true
 				st.stale = true
 				return
 			}
@@ -374,6 +385,7 @@ func (a *app) loadDownloadPolicy() {
 			st.supported = &tr
 			st.scope = cloneDownloadScope(scope)
 			st.scopeLoaded = true
+			st.scopeUnconfirmed = false
 			st.status = dlPolicyReady
 			st.err = nil
 			st.stale = false
@@ -402,14 +414,16 @@ func (a *app) setDownloadScope(target downloadScopeTarget, patch backend.Downloa
 		st.status = dlPolicyUnsupported
 		st.err = backend.ErrNotSupported
 		st.clearSaveErrors()
+		st.scopeUnconfirmed = false
 		return backend.ErrNotSupported
 	}
 	if st.supported != nil && !*st.supported {
 		st.status = dlPolicyUnsupported
 		st.clearSaveErrors()
+		st.scopeUnconfirmed = false
 		return backend.ErrNotSupported
 	}
-	if st.status == dlPolicySaving {
+	if st.status == dlPolicySaving || st.status == dlPolicyFailed || st.scopeUnconfirmed {
 		return errDownloadPolicyBusy
 	}
 	if patch.ShelfID != nil {
@@ -461,6 +475,7 @@ func (a *app) saveDownloadPolicy(st *downloadPolicyState, target downloadScopeTa
 				st.supported = new(bool)
 				st.status, st.err = dlPolicyUnsupported, err
 				st.clearSaveErrors()
+				st.scopeUnconfirmed = false
 			case err != nil:
 				st.setSaveErr(target, err)
 				st.stale = true
@@ -499,13 +514,17 @@ func (a *app) setCategoryDownload(categoryID int, include backend.Inclusion) err
 		st.supported = &f
 		st.status = dlPolicyUnsupported
 		st.err = backend.ErrNotSupported
+		st.clearSaveErrors()
+		st.scopeUnconfirmed = false
 		return backend.ErrNotSupported
 	}
 	if st.supported != nil && !*st.supported {
 		st.status = dlPolicyUnsupported
+		st.clearSaveErrors()
+		st.scopeUnconfirmed = false
 		return backend.ErrNotSupported
 	}
-	if st.status == dlPolicySaving {
+	if st.status == dlPolicySaving || st.status == dlPolicyFailed || st.scopeUnconfirmed {
 		return errDownloadPolicyBusy
 	}
 	if categoryID < 0 || !validDownloadInclusion(include) {

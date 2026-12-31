@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/MERURUXD/shiki/api"
@@ -295,8 +297,8 @@ func TestDownloadScopeReloadFailureDisablesStaleControls(t *testing.T) {
 	})
 	w.settle()
 
-	if !w.a.dlPolicy.scopeLoaded || !errors.Is(w.a.dlPolicy.err, backend.ErrServerBusy) {
-		t.Fatalf("after reload failure: scopeLoaded=%v err=%v", w.a.dlPolicy.scopeLoaded, w.a.dlPolicy.err)
+	if !w.a.dlPolicy.scopeLoaded || !w.a.dlPolicy.scopeUnconfirmed || !errors.Is(w.a.dlPolicy.err, backend.ErrServerBusy) {
+		t.Fatalf("after reload failure: scopeLoaded=%v scopeUnconfirmed=%v err=%v", w.a.dlPolicy.scopeLoaded, w.a.dlPolicy.scopeUnconfirmed, w.a.dlPolicy.err)
 	}
 	wantMsg := settingsErrorMessage(zh, backend.ErrServerBusy)
 	assertAlertInSection(t, w, zh.ShelfManual(), zh.ShelfSmart(), wantMsg)
@@ -315,10 +317,65 @@ func TestDownloadScopeReloadFailureDisablesStaleControls(t *testing.T) {
 		}
 	}
 
-	ic.scopeFn = nil
+	retryStarted := make(chan struct{})
+	releaseRetry := make(chan struct{})
+	var closeRetryOnce sync.Once
+	closeRetry := func() { closeRetryOnce.Do(func() { close(releaseRetry) }) }
+	t.Cleanup(closeRetry)
+	var setScopeCalls, setCategoryCalls atomic.Int32
+	ic.scopeFn = func(ctx context.Context) (backend.DownloadScope, error) {
+		close(retryStarted)
+		<-releaseRetry
+		return ic.DownloadPolicy.DownloadScope(ctx)
+	}
+	ic.setScopeFn = func(ctx context.Context, patch backend.DownloadScopePatch) (backend.DownloadScope, error) {
+		setScopeCalls.Add(1)
+		return ic.DownloadPolicy.SetDownloadScope(ctx, patch)
+	}
+	ic.setCategoryFn = func(ctx context.Context, categoryID int, include backend.Inclusion) error {
+		setCategoryCalls.Add(1)
+		return ic.DownloadPolicy.SetCategoryDownload(ctx, categoryID, include)
+	}
+
 	w.click(zh.CommonRetry())
+	<-retryStarted
+	w.settle()
+
+	if w.a.dlPolicy.status != dlPolicyLoading || !w.a.dlPolicy.scopeLoaded || !w.a.dlPolicy.scopeUnconfirmed {
+		t.Fatalf("while retry is in flight: status=%v scopeLoaded=%v scopeUnconfirmed=%v", w.a.dlPolicy.status, w.a.dlPolicy.scopeLoaded, w.a.dlPolicy.scopeUnconfirmed)
+	}
+	for _, label := range pickers {
+		node, ok := w.tt.AccessNamed(label)
+		if !ok {
+			t.Fatalf("missing picker %q while retry is in flight", label)
+		}
+		if !node.Disabled {
+			t.Fatalf("picker %q must stay disabled while retry read is in flight", label)
+		}
+	}
+	// Clicking disabled pickers or calling save helpers directly during the delayed retry must not save on stale scope.
+	w.click(pickers[0])
+	w.click(pickers[1])
+	w.settle()
+	var manualErr, smartErr error
+	act(func() {
+		manualErr = w.a.setCategoryDownload(1, backend.InclusionInclude)
+		id := w.shelf("快追平").key.id
+		smartErr = w.a.setDownloadScope(dlScopeTargetSmart, backend.DownloadScopePatch{ShelfID: &id})
+	})()
+	if !errors.Is(manualErr, errDownloadPolicyBusy) || !errors.Is(smartErr, errDownloadPolicyBusy) {
+		t.Fatalf("writes during unconfirmed retry must return errDownloadPolicyBusy, got manual=%v smart=%v", manualErr, smartErr)
+	}
+	if setCategoryCalls.Load() != 0 || setScopeCalls.Load() != 0 {
+		t.Fatalf("expected 0 writes during delayed retry, got category=%d scope=%d", setCategoryCalls.Load(), setScopeCalls.Load())
+	}
+
+	ic.scopeFn = nil
+	ic.setScopeFn = nil
+	ic.setCategoryFn = nil
+	closeRetry()
 	w.until("reload recovered", func() bool {
-		return w.a.inflight.Load() == 0 && w.a.dlPolicy.status == dlPolicyReady && !w.tt.HasText(wantMsg)
+		return w.a.inflight.Load() == 0 && w.a.dlPolicy.status == dlPolicyReady && !w.a.dlPolicy.scopeUnconfirmed && !w.tt.HasText(wantMsg)
 	})
 	w.settle()
 
@@ -409,6 +466,9 @@ func TestDownloadScopeGroupErrorsDoNotOverwriteEachOther(t *testing.T) {
 	w.settle()
 
 	manualMsg := settingsSaveErrorMessage(zh, backend.ErrServerBusy)
+	if w.a.dlPolicy.scopeUnconfirmed {
+		t.Fatalf("ordinary manual save failure must not mark scopeUnconfirmed")
+	}
 	assertAlertInSection(t, w, zh.ShelfManual(), zh.ShelfSmart(), manualMsg)
 
 	// 2. Independent smart shelf save succeeds: manual save error must remain visible.
@@ -428,8 +488,14 @@ func TestDownloadScopeGroupErrorsDoNotOverwriteEachOther(t *testing.T) {
 	w.settle()
 
 	smartMsg := settingsSaveErrorMessage(zh, backend.ErrRejected)
+	if w.a.dlPolicy.scopeUnconfirmed {
+		t.Fatalf("ordinary smart save failure must not mark scopeUnconfirmed")
+	}
 	assertAlertInSection(t, w, zh.ShelfManual(), zh.ShelfSmart(), manualMsg)
 	assertAlertInSection(t, w, zh.ShelfSmart(), zh.ShelfManual(), smartMsg)
+	if node, ok := w.tt.AccessNamed(zh.SettingsPickerAria("周更", zh.SettingsDownloadScopeUnset())); !ok || node.Disabled {
+		t.Fatalf("manual picker must remain enabled after ordinary smart save failure: ok=%v disabled=%v", ok, node.Disabled)
+	}
 
 	// 4. Retrying manual save clears only manual error; smart error remains.
 	clickRetryInSection(zh.ShelfManual())

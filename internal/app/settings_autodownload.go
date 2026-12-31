@@ -159,7 +159,7 @@ func (a *app) downloadScopePage() {
 		})
 		off := live(func() bool {
 			st := a.downloadPolicy()
-			return st.status == dlPolicySaving || st.status == dlPolicyFailed || !st.scopeLoaded
+			return st.status == dlPolicySaving || st.status == dlPolicyFailed || !st.scopeLoaded || st.scopeUnconfirmed
 		})
 		rereadManual := func() {
 			a.downloadPolicy().clearSaveErr(dlScopeTargetManual)
