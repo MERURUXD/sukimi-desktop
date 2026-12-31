@@ -26,7 +26,6 @@ type coverHost struct {
 	*httptest.Server
 	mu    sync.Mutex
 	asked map[string]int
-	creds bool
 }
 
 func newCoverHost(t *testing.T, h *harness) *coverHost {
@@ -44,8 +43,10 @@ func newCoverHost(t *testing.T, h *harness) *coverHost {
 	host.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host.mu.Lock()
 		host.asked[r.URL.Path]++
-		host.creds = host.creds || r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != ""
 		host.mu.Unlock()
+		if r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
+			t.Error("a cover request carried credentials")
+		}
 		if strings.HasPrefix(r.URL.Path, "/missing") {
 			http.NotFound(w, r)
 			return
@@ -93,11 +94,9 @@ func TestTrackerSearchShowsCovers(t *testing.T) {
 		t.Fatalf("cover kept at %v px", height)
 	}
 	// Rows far below wait until they are near; plain HTTP is never asked; a failure is not retried in place.
-	if host.count("/40.png") != 0 || host.count("/plain.png") != 0 || host.count("/missing.png") != 1 {
-		t.Fatalf("requests %v", host.asked)
-	}
-	if host.creds {
-		t.Fatal("a cover request carried credentials")
+	far, plain, missing := host.count("/40.png"), host.count("/plain.png"), host.count("/missing.png")
+	if far != 0 || plain != 0 || missing != 1 {
+		t.Fatalf("cover requests: /40.png=%d /plain.png=%d /missing.png=%d", far, plain, missing)
 	}
 	// Searching again keeps what was loaded and retries what failed.
 	h.post(act(func() { h.a.searchTracker(1, 1, "Kakuu") }))
