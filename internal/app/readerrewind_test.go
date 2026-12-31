@@ -1950,6 +1950,76 @@ func TestLookBackReturnManualEntryDuringInFlightReturn(t *testing.T) {
 		}
 	})
 
+	t.Run("manualTurnThenSecondReturnCancelsInFlightFetch", func(t *testing.T) {
+		for _, lateErr := range []bool{false, true} {
+			name := "lateSuccess"
+			if lateErr {
+				name = "lateFailure"
+			}
+			t.Run(name, func(t *testing.T) {
+				h, release := setupPreloadedReturn(t)
+				ch5 := apitest.ChapterID(2, 5)
+
+				// Manually turn forward into the preloaded original chapter (page 1) while the first return is still loading.
+				h.pageDown(1)
+				h.until("manually entered chapter 5 page 1", func() bool {
+					return h.chapterNow() == "第 5 话" && h.tt.HasText("1 / 5")
+				})
+				h.settle()
+
+				r := h.a.reader
+				if r.rewind == nil || r.returning == nil {
+					t.Fatalf("expected active look-back before second return: rewind=%+v returning=%+v", r.rewind, r.returning)
+				}
+				seqBefore := r.replaceSeq
+
+				// Click the still-visible "return to original place" button a second time:
+				// must restore the saved page locally and invalidate the in-flight joinReplace generation.
+				act(h.a.returnFromRewind)()
+				h.until("second return restored origin page locally", func() bool {
+					return h.chapterNow() == "第 5 话" && h.a.reader.pages[h.a.reader.index].num == 3 &&
+						h.a.reader.rewind == nil && h.a.reader.returning == nil && !h.a.reader.returnLanded &&
+						h.a.reader.resume.kind == resumeReturned
+				})
+				h.settle()
+
+				r = h.a.reader
+				if r.replaceSeq == seqBefore {
+					t.Fatalf("second same-chapter returnFromRewind did not bump replaceSeq (still %d)", r.replaceSeq)
+				}
+				if _, ok := r.replaceReq[step{r.d, ch5}]; ok {
+					t.Fatal("second same-chapter returnFromRewind left stale replaceReq entry for original chapter")
+				}
+				ch5ReloadBefore := r.pages[r.index].reload
+
+				// Release the delayed ChapterPages response from the first return request.
+				if lateErr {
+					h.fake.SetFailOperation("ChapterPages", true)
+				}
+				release()
+				h.until("stale in-flight return fetch drained", func() bool { return len(h.a.reader.fetching) == 0 })
+				h.settle()
+
+				r = h.a.reader
+				if h.chapterNow() != "第 5 话" || r.pages[r.index].num != 3 {
+					t.Fatalf("delayed return response moved reader: chapter=%q page=%d, want 第 5 话 page 3 (4 / 5)", h.chapterNow(), r.pages[r.index].num)
+				}
+				if r.pages[r.index].reload != ch5ReloadBefore {
+					t.Fatalf("delayed return response replaced chapter 5 pages: reload=%d, want %d", r.pages[r.index].reload, ch5ReloadBefore)
+				}
+				if r.rewind != nil || r.returning != nil || r.returnLanded {
+					t.Fatalf("delayed return response altered rewind state: rewind=%+v returning=%+v returnLanded=%v", r.rewind, r.returning, r.returnLanded)
+				}
+				if r.resume.kind != resumeReturned {
+					t.Fatalf("delayed return response altered resume.kind=%v, want resumeReturned", r.resume.kind)
+				}
+				if r.cross.kind == crossFailed || r.cross.kind == crossJump {
+					t.Fatalf("delayed return response showed stale cross state: %+v", r.cross)
+				}
+			})
+		}
+	})
+
 	t.Run("shortenedOriginChapterStillLandsRewind", func(t *testing.T) {
 		h := rewindHarness(t, 90*24*time.Hour)
 		h.until("offer", func() bool { return h.a.reader.resume.kind == resumeAsk })

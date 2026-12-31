@@ -217,6 +217,7 @@ func (a *app) returnFromRewind() {
 	}
 	origin := e.Origin
 	if r.here().id == origin.Chapter {
+		r.cancelReplace()
 		a.landRewind(origin)
 		var none *rewind.Spot
 		a.goSpot(origin, &none)
