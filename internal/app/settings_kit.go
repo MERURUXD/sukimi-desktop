@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -256,6 +257,7 @@ func settingTipButton(label string, tip *settingTip) {
 		return
 	}
 	c := ui.Current()
+	root := c.Root()
 	m := locales.In(c.Locale())
 	hasLines := live(func() bool { return len(settingTipLines(tip)) > 0 })
 	ui.Show(hasLines, func() {
@@ -263,6 +265,19 @@ func settingTipButton(label string, tip *settingTip) {
 		tk := kitTokens()
 		hov := ui.NewSignal(false)
 		alerting := func() bool { return tip.alert != nil && tip.alert() }
+		announceTip := func() {
+			raw := ui.Untrack(func() []string { return settingTipLines(tip) })
+			lines := make([]string, 0, len(raw))
+			for _, line := range raw {
+				if s := strings.TrimSpace(line); s != "" {
+					lines = append(lines, s)
+				}
+			}
+			if len(lines) == 0 {
+				return
+			}
+			c.Announce(strings.Join(lines, m.SettingsListSeparator()))
+		}
 		toggleTip := act(func() {
 			if activeSettingTip != nil && activeSettingTip != st {
 				activeSettingTip.open = false
@@ -270,6 +285,7 @@ func settingTipButton(label string, tip *settingTip) {
 			st.open = !st.open
 			if st.open {
 				activeSettingTip = st
+				announceTip()
 			} else if activeSettingTip == st {
 				activeSettingTip = nil
 			}
@@ -278,8 +294,12 @@ func settingTipButton(label string, tip *settingTip) {
 			if activeSettingTip != nil && activeSettingTip != st {
 				activeSettingTip.open = false
 			}
+			wasOpen := st.open
 			st.open = true
 			activeSettingTip = st
+			if !wasOpen {
+				announceTip()
+			}
 		})
 		ui.OnCleanup(func() {
 			st.open = false
@@ -288,6 +308,13 @@ func settingTipButton(label string, tip *settingTip) {
 			}
 		})
 		btn := ui.ButtonBase().Key("tip-"+tip.key).Label(m.SettingsTipAria(label)).
+			HasPopup(ui.PopupDialog).Expanded(live(func() bool { return st.open })).
+			Description(live(func() string {
+				if alerting() {
+					return m.SettingsTipAlert()
+				}
+				return ""
+			})).
 			Style(
 				style.Width(settingTipSize), style.Height(settingTipSize), style.Radius(settingTipSize/2),
 				style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
@@ -296,6 +323,17 @@ func settingTipButton(label string, tip *settingTip) {
 			).OnHover(func(in bool) {
 			st.hovered = in
 			hov.Set(in)
+		}).OnFocusLeave(func() {
+			// Shut without pulling focus back when keyboard focus moves to another control in the window.
+			// Ignore focus clearing to nil (e.g. window losing focus).
+			if st.open && root.Valid() && ui.Untrack(root.FocusWithin) {
+				tick()
+				st.open = false
+				if activeSettingTip == st {
+					activeSettingTip = nil
+				}
+				touch()
+			}
 		}).OnClick(toggleTip)
 		btn.Children(func() {
 			iconColor := func() style.Color {

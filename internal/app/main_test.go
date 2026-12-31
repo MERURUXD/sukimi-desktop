@@ -590,6 +590,9 @@ func (h *harness) clickLoginButton() {
 // may match the leading label instead of the control sharing its name.
 func (h *harness) clickSettingControl(name string) {
 	h.t.Helper()
+	if r, ok := h.tt.Find(name); ok && r.Y+r.H >= 640 { // The limit of scrollInto.
+		scrollInto(h, name)
+	}
 	r, ok := h.tt.Find(name)
 	if !ok {
 		h.t.Fatalf("settings row %q is missing; visible text: %q", name, h.tt.Texts())
@@ -993,7 +996,7 @@ func TestSettingsAreSaved(t *testing.T) {
 	h.until("return to paged mode", func() bool { return h.a.cfg.Reading == "ltr" })
 	pickMenu(h, zh.SettingsPickerAria(zh.SettingsReadingMode(), zh.SettingsReadingModePaged()), zh.SettingsReadingModeStrip())
 	h.openSettings(zh.SettingsTabLook())
-	pickMenu(h, zh.SettingsPickerAria(zh.SettingsAppearance(), zh.SettingsAppearanceSystem()), zh.SettingsAppearanceDark())
+	pickLook(h, zh.SettingsAppearanceDark())
 	h.openSettings(zh.SettingsTabGeneral())
 	pickMenu(h, zh.SettingsPickerAria(zh.SettingsChangeWindowClose(), zh.SettingsCloseToTray()), zh.SettingsCloseQuit())
 

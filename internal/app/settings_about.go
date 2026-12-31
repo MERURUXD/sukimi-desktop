@@ -112,7 +112,7 @@ var licenseParagraphs = sync.OnceValue(func() []string {
 // licensesPage lists the third-party licences in full.
 func (a *app) licensesPage() {
 	settingsSection("", "", func() {
-		ui.Column().Style(style.Gap(12), style.Padding(16, settingsRowPadX)).Children(func() {
+		settingsTile().Style(style.Gap(12), style.Padding(16, settingsRowPadX)).Children(func() {
 			for _, p := range licenseParagraphs() {
 				ui.Text(p).Style(style.FontSize(fontSmall), style.LineHeight(18.0/fontSmall))
 			}

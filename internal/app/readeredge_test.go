@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -497,6 +498,127 @@ func TestTurnBoundaryStripPastStart(t *testing.T) {
 		}
 		if gotY := r.list.state().Y(); gotY != landedY {
 			t.Fatalf("prepended chapter scroll Y jumped after settling: got %v, want %v", gotY, landedY)
+		}
+	})
+
+	t.Run("with_prev_chapter_join_prepend_canceled_by_scroll_down", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Chapters, h.fake.Pages, h.fake.PageWidth, h.fake.PageHeight = 3, 3, 400, 900
+		h.a.cfg.Reading = "strip"
+		h.connect()
+		h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
+		h.until("chapter 2 page 1 loaded", func() bool {
+			r := h.a.reader
+			return h.a.screen == screenReader && h.reading("第 2 话", 1) && len(r.pages) > 0 && r.pages[0].image != nil && len(r.fetching) == 0
+		})
+		r := h.a.reader
+		ch1, ch2 := r.chapterStep(0), r.path[0]
+		if r.index != 0 || r.list.state().Y() != 0 || !r.atTop() {
+			t.Fatalf("expected strip at chapter 2 page 0 top, got index=%d Y=%v atTop=%v", r.index, r.list.state().Y(), r.atTop())
+		}
+
+		// Hold ChapterPages and trigger joinPrepend at the top of chapter 2.
+		releaseCh1 := h.fake.Hold("ChapterPages")
+		defer releaseCh1()
+
+		h.tt.Key(0, ui.KeyUp)
+		h.until("chapter 1 prepend requested", func() bool {
+			waiting, _ := h.fake.Held("ChapterPages")
+			return r.pulled && r.fetching[ch1] == joinPrepend && waiting == 1
+		})
+
+		// Scroll down within the tall first page: leaving the top must invalidate r.pulled immediately.
+		h.tt.Scroll(ui.Point{X: 500, Y: 400}, 0, 400)
+		h.tt.Frame()
+		h.tt.Frame()
+		scrolledY := r.list.state().Y()
+		if r.index != 0 || scrolledY <= 0.5 || r.atTop() {
+			t.Fatalf("expected strip scrolled down within chapter 2 page 0, got index=%d Y=%v atTop=%v", r.index, scrolledY, r.atTop())
+		}
+		if r.pulled || r.stillPulled() {
+			t.Fatalf("scrolling away from strip top did not invalidate pulled: pulled=%v stillPulled=%v", r.pulled, r.stillPulled())
+		}
+
+		// Releasing the stale response must not prepend chapter 1 or hijack the viewport.
+		releaseCh1()
+		h.until("stale chapter 1 prepend finished", func() bool {
+			return r.fetching[ch1] == 0
+		})
+		h.tt.Frame()
+		h.tt.Frame()
+		if r.path[0] != ch2 || slices.Contains(r.path, ch1) || !h.reading("第 2 话", 1) || r.index != 0 {
+			t.Fatalf("stale joinPrepend hijacked strip reader: path=%v index=%d page=%s", r.path, r.index, r.here().chapter().name)
+		}
+		if gotY := r.list.state().Y(); gotY != scrolledY {
+			t.Fatalf("stale joinPrepend lost scroll offset: got Y=%v, want %v", gotY, scrolledY)
+		}
+		if r.cross.kind == crossLoading {
+			t.Fatalf("stale joinPrepend left crossLoading capsule active")
+		}
+
+		// Returning to the top must not revive the invalidated request.
+		h.tt.Key(0, ui.KeyUp)
+		h.tt.Frame()
+		h.tt.Frame()
+		if r.index != 0 || !r.atTop() {
+			t.Fatalf("Up mid-page should scroll back to chapter 2 page 0 top: got index=%d Y=%v atTop=%v", r.index, r.list.state().Y(), r.atTop())
+		}
+		if r.pulled || r.fetching[ch1] != 0 || r.path[0] != ch2 || slices.Contains(r.path, ch1) {
+			t.Fatalf("returning to top revived stale joinPrepend: pulled=%v fetching=%v path=%v", r.pulled, r.fetching, r.path)
+		}
+
+		// Triggering backward turn again at the top still prepends chapter 1 and lands on its last page.
+		h.tt.Key(0, ui.KeyUp)
+		h.until("fresh chapter 1 prepend landed on last page", func() bool {
+			return r.fetching[ch1] == 0 && r.path[0] == ch1 && h.reading("第 1 话", 3) && r.index == 2 && r.pages[2].image != nil
+		})
+	})
+
+	t.Run("with_prev_chapter_join_prepend_return_to_top_does_not_revive", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Chapters, h.fake.Pages, h.fake.PageWidth, h.fake.PageHeight = 3, 3, 400, 900
+		h.a.cfg.Reading = "strip"
+		h.connect()
+		h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
+		h.until("chapter 2 page 1 loaded", func() bool {
+			r := h.a.reader
+			return h.a.screen == screenReader && h.reading("第 2 话", 1) && len(r.pages) > 0 && r.pages[0].image != nil && len(r.fetching) == 0
+		})
+		r := h.a.reader
+		ch1, ch2 := r.chapterStep(0), r.path[0]
+
+		releaseCh1 := h.fake.Hold("ChapterPages")
+		defer releaseCh1()
+
+		h.tt.Key(0, ui.KeyUp)
+		h.until("chapter 1 prepend requested", func() bool {
+			waiting, _ := h.fake.Held("ChapterPages")
+			return r.pulled && r.fetching[ch1] == joinPrepend && waiting == 1
+		})
+
+		// Leave the top, then return to the top before the in-flight response arrives.
+		h.tt.Scroll(ui.Point{X: 500, Y: 400}, 0, 400)
+		h.tt.Frame()
+		h.tt.Frame()
+		if r.pulled || r.atTop() {
+			t.Fatalf("expected scroll down to leave top and clear pulled: pulled=%v Y=%v", r.pulled, r.list.state().Y())
+		}
+		h.tt.Key(0, ui.KeyUp)
+		h.tt.Frame()
+		h.tt.Frame()
+		if !r.atTop() || r.pulled {
+			t.Fatalf("expected return to top without reviving pulled: atTop=%v pulled=%v Y=%v", r.atTop(), r.pulled, r.list.state().Y())
+		}
+
+		// Releasing the stale in-flight response while back at the top must still be discarded.
+		releaseCh1()
+		h.until("stale chapter 1 prepend finished", func() bool {
+			return r.fetching[ch1] == 0
+		})
+		h.tt.Frame()
+		h.tt.Frame()
+		if r.path[0] != ch2 || slices.Contains(r.path, ch1) || !h.reading("第 2 话", 1) || r.index != 0 {
+			t.Fatalf("returning to top revived in-flight joinPrepend: path=%v index=%d page=%s", r.path, r.index, r.here().chapter().name)
 		}
 	})
 }

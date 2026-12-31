@@ -20,6 +20,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/anilist"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -860,12 +861,13 @@ func TestSimilarShots(t *testing.T) {
 		s.settle()
 		shot("fix")
 		act(s.a.similarBack)()
+		act(s.a.similarBack)()
 		s.settle()
 		shot("entry-known")
 	}
 }
 
-// The entry never costs the charts their room, and moves to the menu when the strip is off.
+// The entry stays on the row of the charts, without its covers if they would cost the charts their room, and moves to the menu when the strip is off.
 func TestSimilarEntryPlaces(t *testing.T) {
 	h, d, _ := openStrip(t)
 	m := h.a.messages()
@@ -876,23 +878,36 @@ func TestSimilarEntryPlaces(t *testing.T) {
 		seed.Recommendations = append(seed.Recommendations, anilist.Media{ID: 10 + id, Native: fmt.Sprintf("架空 %d", id)})
 	}
 	h.a.similarInfo.results[1] = seed
-	var dropped, below bool
+	var dropped bool
+	charts := false
 	for w := float32(1200); w <= 2000; w += 20 {
 		f := h.a.buildStripFace(d, w-pageLeft-32, m)
+		if charts && f.form != stripWide {
+			t.Errorf("at %v the charts are gone again", w)
+		}
+		charts = charts || f.form == stripWide
 		if f.form == stripWide {
 			dropped = dropped || f.sim.covers == 0
-			below = below || f.sim.below
-			if !f.sim.below {
-				h.tt.Resize(w, 900)
-				h.settle()
-				if r, ok := h.tt.Find(m.SimilarEntryAria()); !ok || r.X+r.W > w-32-6 {
-					t.Fatalf("at %v the entry ends at %v", w, r.X+r.W)
-				}
+			h.tt.Resize(w, 900)
+			h.settle()
+			if r, ok := h.tt.Find(m.SimilarEntryAria()); !ok || r.X+r.W > w-32-6 {
+				t.Fatalf("at %v the entry ends at %v", w, r.X+r.W)
 			}
 		}
 	}
-	if !below || !dropped {
-		t.Errorf("no width moved the entry to its own row (%v) or dropped its covers (%v)", below, dropped)
+	if !dropped {
+		t.Error("no width dropped the covers of the entry")
+	}
+	// With every cell at hand, the narrowest window still takes one row, and the names keep the dates it leaves out.
+	d.chapters[0].pageMarks = []int{0, 1, 2, 3, 4}
+	bumpEpoch()
+	h.tt.Resize(860, 900)
+	h.settle()
+	f := h.a.buildStripFace(d, 860-pageLeft-32, m)
+	timeline, ok := h.tt.Find(stripCellAria(m, m.DetailTimelineLabel(), f.tc.value, f.tc.sub))
+	entry, ok2 := h.tt.Find(m.SimilarEntryAria())
+	if !ok || !ok2 || f.bmKey.count != 5 || !f.short || timeline.Y != entry.Y {
+		t.Errorf("the strip at 860 is not one row: %+v, reading record %v, entry %v", f, timeline, entry)
 	}
 	labels := func() (out []string) {
 		for _, it := range h.a.detailMoreItems(d, func(string) {}, m) {
@@ -1121,4 +1136,326 @@ func TestSimilarCoversFollowTiles(t *testing.T) {
 	if s.a.similarInfo.covers.byURL["https://covers.invalid/failed"] != nil {
 		t.Error("a failed cover is never asked for again")
 	}
+}
+
+func TestSimilarInlineFormsInterceptBackAndEscape(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	s.conn.browse = func(context.Context, string, string) ([]backend.Manga, error) { return nil, nil }
+	s.open()
+	s.click("灯塔守的信")
+	s.settle()
+
+	// Scroll down slightly so we can verify scroll position is preserved when dismissing inline forms.
+	s.a.similar.list.state().ScrollTo(0, 48)
+	s.settle()
+	wantY := s.a.similar.list.state().Y()
+
+	// 1. Loaded step.fix: Escape (focused and unfocused), KeyBack, platform back shortcut, and Cancel button
+	// all close only step.fix and preserve sectionSimilar, selection, and scroll position.
+	fixTriggers := []struct {
+		name string
+		fire func()
+	}{
+		{"EscapeFocused", func() {
+			s.tt.Focus(zh.SimilarFixSearch())
+			s.settle()
+			s.tt.Key(0, ui.KeyEscape)
+		}},
+		{"EscapeUnfocused", func() {
+			s.tt.Key(0, ui.KeyEscape)
+		}},
+		{"KeyBack", func() { s.tt.Key(0, ui.KeyBack) }},
+		{"BackShortcut", func() { s.tt.Key(backMods, backKey) }},
+		{"CancelButton", func() { s.click(zh.CommonCancel()) }},
+	}
+	for _, tc := range fixTriggers {
+		s.click(zh.SimilarWrongWork())
+		s.settle()
+		if s.a.similar.step().fix == nil {
+			t.Fatalf("%s: step.fix did not open", tc.name)
+		}
+		tc.fire()
+		s.settle()
+		if s.a.section != sectionSimilar || s.a.similar == nil {
+			t.Fatalf("%s: left sectionSimilar (section=%q, similar=%v)", tc.name, s.a.section, s.a.similar != nil)
+		}
+		if s.a.similar.step().fix != nil {
+			t.Fatalf("%s: step.fix stayed open", tc.name)
+		}
+		if got := s.selected(); got != "灯塔守的信" {
+			t.Errorf("%s: selection changed to %q", tc.name, got)
+		}
+		if gotY := s.a.similar.list.state().Y(); gotY != wantY {
+			t.Errorf("%s: scroll Y changed from %v to %v", tc.name, wantY, gotY)
+		}
+	}
+
+	// 2. h.renaming: Cancel button is visible and closes renaming; auto-focused single Escape,
+	// KeyBack, and platform back shortcut all close h.renaming while preserving page and hunt state.
+	s.click(zh.SimilarHunt())
+	s.until("hunt finished", func() bool {
+		h := s.a.similar.hunts[3]
+		return h != nil && h.srcState.loaded && h.count().waiting == 0
+	})
+	s.settle()
+	hunt := s.a.similar.hunts[3]
+
+	renameTriggers := []struct {
+		name string
+		fire func()
+	}{
+		{"CancelButton", func() { s.click(zh.CommonCancel()) }},
+		{"EscapeAutoFocused", func() { s.tt.Key(0, ui.KeyEscape) }},
+		{"KeyBack", func() { s.tt.Key(0, ui.KeyBack) }},
+		{"BackShortcut", func() { s.tt.Key(backMods, backKey) }},
+	}
+	for _, tc := range renameTriggers {
+		s.click(zh.SimilarRename())
+		s.settle()
+		if !hunt.renaming {
+			t.Fatalf("%s: h.renaming did not open", tc.name)
+		}
+		if !s.hasNamed(zh.CommonCancel()) {
+			t.Fatalf("%s: rename form lacks visible cancel button", tc.name)
+		}
+		tc.fire()
+		s.settle()
+		if s.a.section != sectionSimilar || s.a.similar == nil {
+			t.Fatalf("%s: left sectionSimilar (section=%q, similar=%v)", tc.name, s.a.section, s.a.similar != nil)
+		}
+		if hunt.renaming {
+			t.Fatalf("%s: h.renaming stayed open", tc.name)
+		}
+		if s.a.similar.hunts[3] != hunt {
+			t.Errorf("%s: hunt state was lost", tc.name)
+		}
+		if got := s.selected(); got != "灯塔守的信" {
+			t.Errorf("%s: selection changed to %q", tc.name, got)
+		}
+		if gotY := s.a.similar.list.state().Y(); gotY != wantY {
+			t.Errorf("%s: scroll Y changed from %v to %v", tc.name, wantY, gotY)
+		}
+	}
+
+	// 3. After closing inline forms, back pops the trail and then leaves sectionSimilar normally.
+	s.click(zh.SimilarHop())
+	s.until("hopped to second work", func() bool { return len(s.a.similar.trail) == 2 && s.a.similar.step().state.loaded })
+	s.settle()
+	s.tt.Key(0, ui.KeyEscape)
+	s.settle()
+	if s.a.section != sectionSimilar || len(s.a.similar.trail) != 1 {
+		t.Fatalf("back did not pop trail: section=%q trail=%d", s.a.section, len(s.a.similar.trail))
+	}
+	s.tt.Key(0, ui.KeyEscape)
+	s.settle()
+	if s.a.section == sectionSimilar || s.a.similar != nil {
+		t.Fatalf("second back did not leave sectionSimilar: section=%q similar=%v", s.a.section, s.a.similar != nil)
+	}
+
+	// 4. Uncancelable step.fix (!step.state.loaded when AniList has no match) must not trap back navigation.
+	s2 := newSimilarHarness(t, 1280, 800)
+	s2.ani.works = slices.Clone(fakeSimilarWorks)
+	s2.ani.works[0].chinese, s2.ani.works[0].native = "别名", "別名"
+	s2.ani.works[10].chinese, s2.ani.works[10].native = "别名外传", "別名外伝"
+	s2.click(zh.SimilarEntryAria())
+	s2.until("missing work", func() bool { return s2.a.similar != nil && s2.a.similar.step().missing })
+	s2.settle()
+	if s2.a.similar.step().fix == nil || s2.a.similar.step().state.loaded {
+		t.Fatal("expected uncancelable step.fix on missing work")
+	}
+	s2.tt.Key(0, ui.KeyBack)
+	s2.settle()
+	if s2.a.section == sectionSimilar || s2.a.similar != nil {
+		t.Fatalf("KeyBack was blocked by uncancelable step.fix: section=%q similar=%v", s2.a.section, s2.a.similar != nil)
+	}
+}
+
+func TestSimilarSeedChipHighContrastBorder(t *testing.T) {
+	defer setKitPrefsOverride(kitPrefsOverride{})
+
+	s := newSimilarHarness(t, 1280, 800)
+	s.open()
+	s.click("灯塔守的信")
+	s.settle()
+	s.click(zh.SimilarHop())
+	s.until("hopped to second work", func() bool { return len(s.a.similar.trail) == 2 && s.a.similar.step().state.loaded })
+	s.settle()
+
+	historyRect := func() ui.Rect {
+		r, ok := s.tt.Find(zh.SimilarBasisBack("虚构作品 1"))
+		if !ok {
+			t.Fatal("missing clickable history seed chip")
+		}
+		return r
+	}
+	currentRect := func() ui.Rect {
+		r, ok := s.tt.Find("灯塔守的信")
+		if !ok {
+			t.Fatal("missing current seed chip text")
+		}
+		return ui.Rect{X: r.X, Y: r.Y + r.H/2 - ctrlH/2, W: r.W, H: ctrlH}
+	}
+
+	for _, dark := range []bool{false, true} {
+		mode := "light"
+		if dark {
+			mode = "dark"
+		}
+		s.tt.SetDark(dark)
+		s.tt.MoveTo(ui.Point{X: 5, Y: 795})
+
+		// High-contrast mode: both clickable history chip and current chip render a 1px tk.Border.
+		setKitPrefsOverride(kitPrefsOverride{Active: true, HighContrast: true, ReduceMotion: true})
+		touch()
+		s.settle()
+		if gap := topEdgeContrast(s.tt, historyRect()); gap < 4 {
+			t.Errorf("%s high-contrast history seed chip lacks border: topEdgeContrast=%d, want >= 4", mode, gap)
+		}
+		if gap := topEdgeContrast(s.tt, currentRect()); gap < 4 {
+			t.Errorf("%s high-contrast current seed chip lacks border: topEdgeContrast=%d, want >= 4", mode, gap)
+		}
+
+		// Standard (non-high-contrast) mode: seed chips keep borderless rendering.
+		setKitPrefsOverride(kitPrefsOverride{Active: true, HighContrast: false, ReduceMotion: true})
+		touch()
+		s.settle()
+		if gap := topEdgeContrast(s.tt, historyRect()); gap >= 4 {
+			t.Errorf("%s standard history seed chip unexpectedly gained border: topEdgeContrast=%d", mode, gap)
+		}
+		if gap := topEdgeContrast(s.tt, currentRect()); gap >= 4 {
+			t.Errorf("%s standard current seed chip unexpectedly gained border: topEdgeContrast=%d", mode, gap)
+		}
+	}
+}
+
+func TestSimilarOffscreenInlineFormsDoNotSwallowBack(t *testing.T) {
+	makeScrollable := func() *similarHarness {
+		s := newSimilarHarness(t, 1280, 600)
+		s.conn.browse = func(context.Context, string, string) ([]backend.Manga, error) { return nil, nil }
+		works := slices.Clone(fakeSimilarWorks)
+		works[2].summary = strings.Repeat("这是一段用于撑开右侧预览窗格滚动区域的长简介内容，确保重命名输入框可以滚出可视区域之外。\n\n", 18)
+		extraRecs := slices.Clone(works[0].recommendations)
+		for id := int64(200); id < 224; id++ {
+			works = append(works, fakeWork{
+				id:      id,
+				native:  fmt.Sprintf("架空推荐 %d", id),
+				chinese: fmt.Sprintf("架空推荐 %d", id),
+				author:  "虚构作者",
+				status:  "FINISHED",
+				genres:  []string{"Mystery"},
+			})
+			extraRecs = append(extraRecs, id)
+		}
+		works[0].recommendations = extraRecs
+		s.ani.works = works
+		s.open()
+		return s
+	}
+
+	// 1. Off-screen step.fix scrolled out of the list viewport must not swallow Back or Escape.
+	for _, tc := range []struct {
+		name   string
+		focus  bool
+		scroll func(s *similarHarness)
+		fire   func(s *similarHarness)
+	}{
+		{"KeyBack", false, func(s *similarHarness) { s.a.similar.list.ScrollToEnd() }, func(s *similarHarness) { s.tt.Key(0, ui.KeyBack) }},
+		{"Escape", false, func(s *similarHarness) { s.a.similar.list.ScrollToEnd() }, func(s *similarHarness) { s.tt.Key(0, ui.KeyEscape) }},
+		{"EscapeFocused", true, func(s *similarHarness) { s.a.similar.list.state().ScrollTo(0, 320) }, func(s *similarHarness) { s.tt.Key(0, ui.KeyEscape) }},
+		{"BackShortcut", false, func(s *similarHarness) { s.a.similar.list.ScrollToEnd() }, func(s *similarHarness) { s.tt.Key(backMods, backKey) }},
+	} {
+		t.Run("OffscreenFix/"+tc.name, func(t *testing.T) {
+			s := makeScrollable()
+			s.click(zh.SimilarWrongWork())
+			s.settle()
+			if s.a.similar.step().fix == nil {
+				t.Fatal("step.fix did not open")
+			}
+			if tc.focus {
+				s.tt.Focus(zh.SimilarFixSearch())
+				s.settle()
+			}
+			// Scroll far enough down that similar-fix is completely out of the list viewport.
+			tc.scroll(s)
+			s.settle()
+			if r, ok := s.tt.Find(zh.SimilarFixSearch()); ok && r.Y+r.H > 0 {
+				t.Fatalf("expected step.fix to be scrolled off-screen, still at %+v", r)
+			}
+			tc.fire(s)
+			s.settle()
+			if s.a.section == sectionSimilar || s.a.similar != nil {
+				t.Fatalf("%s was swallowed by off-screen step.fix: section=%q similar=%v fix=%v",
+					tc.name, s.a.section, s.a.similar != nil, s.a.similar != nil && s.a.similar.step().fix != nil)
+			}
+		})
+	}
+
+	// 2. Off-screen h.renaming scrolled out of the right pane ScrollView must not swallow Back or auto-focused Escape.
+	openAndScrollRenameOffscreen := func(t *testing.T, s *similarHarness) *similarHunt {
+		t.Helper()
+		s.click("灯塔守的信")
+		s.settle()
+		s.click(zh.SimilarHunt())
+		s.until("hunt finished", func() bool {
+			h := s.a.similar.hunts[3]
+			return h != nil && h.srcState.loaded && h.count().waiting == 0
+		})
+		s.settle()
+		s.click(zh.SimilarRename())
+		s.settle()
+		h := s.a.similar.hunts[3]
+		if !h.renaming {
+			t.Fatal("h.renaming did not open")
+		}
+		paneAt := ui.Point{X: 1280 - similarPaneRight - similarPaneW/2, Y: 300}
+		for range 8 {
+			s.tt.Wheel(paneAt, 0, 300, false, 0)
+			s.tt.Advance(2 * time.Second)
+			s.settle()
+		}
+		if r, ok := s.tt.Find(zh.SimilarRenameLabel()); ok && r.Y+r.H > similarPaneTop {
+			t.Fatalf("expected rename input to be scrolled off-screen above pane top (%v), got %+v", similarPaneTop, r)
+		}
+		return h
+	}
+
+	for _, tc := range []struct {
+		name string
+		fire func(s *similarHarness)
+	}{
+		{"EscapeAutoFocused", func(s *similarHarness) { s.tt.Key(0, ui.KeyEscape) }},
+		{"KeyBack", func(s *similarHarness) { s.tt.Key(0, ui.KeyBack) }},
+		{"BackShortcut", func(s *similarHarness) { s.tt.Key(backMods, backKey) }},
+	} {
+		t.Run("OffscreenRename/"+tc.name, func(t *testing.T) {
+			s := makeScrollable()
+			openAndScrollRenameOffscreen(t, s)
+			tc.fire(s)
+			s.settle()
+			if s.a.section == sectionSimilar || s.a.similar != nil {
+				t.Fatalf("%s was swallowed by off-screen h.renaming: section=%q similar=%v",
+					tc.name, s.a.section, s.a.similar != nil)
+			}
+		})
+	}
+
+	// 3. When h.renaming is off-screen in the pane while step.fix is visible in the list,
+	// Back skips the off-screen rename form and dismisses the visible step.fix instead.
+	t.Run("OffscreenRenameSkipsToVisibleFix", func(t *testing.T) {
+		s := makeScrollable()
+		s.click(zh.SimilarWrongWork())
+		s.settle()
+		h := openAndScrollRenameOffscreen(t, s)
+		s.tt.Key(0, ui.KeyBack)
+		s.settle()
+		if s.a.section != sectionSimilar || s.a.similar == nil {
+			t.Fatalf("expected visible step.fix to intercept Back, left sectionSimilar (section=%q)", s.a.section)
+		}
+		if s.a.similar.step().fix != nil {
+			t.Fatalf("visible step.fix stayed open; off-screen h.renaming=%v intercepted instead", h.renaming)
+		}
+		if !h.renaming {
+			t.Error("off-screen h.renaming should not have been closed silently")
+		}
+	})
 }

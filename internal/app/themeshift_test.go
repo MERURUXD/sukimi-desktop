@@ -68,7 +68,7 @@ func TestThemeToggleSavesAndFlipsLabel(t *testing.T) {
 	}
 	h.tt.SetDark(false)
 
-	pickMenu(h, zh.SettingsPickerAria(zh.SettingsAppearance(), zh.SettingsAppearanceSystem()), zh.SettingsAppearanceDark())
+	pickLook(h, zh.SettingsAppearanceDark())
 	if h.a.cfg.Appearance != "dark" || h.a.themeOverride != "" || got[len(got)-1] != "dark" {
 		t.Fatalf("After choosing Dark in Settings: setting %q, temporary override %q, call %q", h.a.cfg.Appearance, h.a.themeOverride, got)
 	}
@@ -80,7 +80,7 @@ func TestThemeToggleSavesAndFlipsLabel(t *testing.T) {
 	h.tt.SetDark(false)
 
 	act(func() { h.a.themeOverride = "dark" })()
-	pickMenu(h, zh.SettingsPickerAria(zh.SettingsAppearance(), zh.SettingsAppearanceLight()), zh.SettingsAppearanceSystem())
+	pickLook(h, zh.SettingsAppearanceSystem())
 	if got[len(got)-1] != "system" || h.a.themeOverride != "" {
 		t.Errorf("Switching back to System: call %q, temporary override %q", got, h.a.themeOverride)
 	}
@@ -228,17 +228,17 @@ func TestThemeShiftGivesUpWhenNothingChanges(t *testing.T) {
 	heavyTest(t)
 	h, _, _ := shiftHarness(t)
 	h.openSettings(zh.SettingsTabLook())
-	h.settle() // Let the page switch land before reading the dropdown's bounds.
-	btn, ok := h.tt.AccessNamed(zh.SettingsPickerAria(zh.SettingsAppearance(), zh.SettingsAppearanceSystem()))
+	h.settle() // Let the page switch land before reading the card's bounds.
+	btn, ok := h.tt.AccessByRole(ui.RoleRadio, zh.SettingsAppearanceLight())
 	if !ok {
-		t.Fatal("Appearance dropdown disappeared")
+		t.Fatal("The card of the light theme disappeared")
 	}
-	pickMenu(h, zh.SettingsPickerAria(zh.SettingsAppearance(), zh.SettingsAppearanceSystem()), zh.SettingsAppearanceLight())
+	pickLook(h, zh.SettingsAppearanceLight())
 	if h.a.shift == nil {
 		t.Fatal("Changing the theme should start a transition")
 	}
 	if cx, cy := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2; h.a.shift.origin != (ui.Point{X: cx, Y: cy}) {
-		t.Errorf("Transition center %v should be the center of the dropdown button (%v, %v)", h.a.shift.origin, cx, cy)
+		t.Errorf("Transition center %v should be the center of the card (%v, %v)", h.a.shift.origin, cx, cy)
 	}
 	h.tt.Advance(shiftWait + 50*time.Millisecond)
 	if h.a.shift != nil {

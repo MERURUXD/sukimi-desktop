@@ -14,6 +14,10 @@ import (
 
 // shotCover is a fictional cover with a vertical top-to-bottom gradient and a spot at the upper left. The bottom-left badges lie over bottom.
 func shotCover(top, bottom, spot color.RGBA) *ui.Bitmap {
+	return ui.NewBitmap(shotCoverImage(top, bottom, spot))
+}
+
+func shotCoverImage(top, bottom, spot color.RGBA) *image.RGBA {
 	const w, h = 150, 200
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	mix := func(a, b uint8, k float64) uint8 { return uint8(float64(a)*(1-k) + float64(b)*k) }
@@ -27,7 +31,7 @@ func shotCover(top, bottom, spot color.RGBA) *ui.Bitmap {
 			img.SetRGBA(x, y, c)
 		}
 	}
-	return ui.NewBitmap(img)
+	return img
 }
 
 // Capture single-source and multi-source cards together in Library at a real window size, once in light and once in dark, plus both unread-count tooltips.

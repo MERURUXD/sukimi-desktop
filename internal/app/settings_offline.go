@@ -45,7 +45,7 @@ func (a *app) offlineSettings() {
 	})
 	moving := live(func() bool { return a.offlineMoving })
 	locked := live(func() bool {
-		return a.offlineMoving || a.offlineCleaning || a.offlinePicking || a.offlineOrphans.busy || a.storage.checking || a.cfg.StoragePlan != nil
+		return a.offlineMoving || a.offlineCleaning || a.offlinePicking || a.offlineSyncing || a.offlineOrphans.busy || a.storage.checking || a.cfg.StoragePlan != nil
 	})
 	settingsLiveSection(m.SettingsOfflineReading(), note, moving, func() {
 		settingsShow(live(func() bool { return a.offlineOpenErr != nil && a.offStore() == nil && !a.offlineMoving }), func() {
@@ -325,9 +325,9 @@ func (a *app) activeOfflineRoot() string {
 	return a.offlineRoot
 }
 
-// Block directory changes while offline saves are queued, so they cannot keep writing to the old location.
+// Block directory changes while offline saves or progress syncs are active, so they cannot keep writing to the old location.
 func (a *app) pickOfflineDir() error {
-	if a.offlineMoving || a.offlineCleaning || a.offlinePicking || a.offlineOrphans.busy || a.storage.checking || a.cfg.StoragePlan != nil {
+	if a.offlineMoving || a.offlineCleaning || a.offlinePicking || a.offlineSyncing || a.offlineOrphans.busy || a.storage.checking || a.cfg.StoragePlan != nil {
 		return nil
 	}
 	if o := a.off; o != nil && len(o.jobs) > 0 {
@@ -362,7 +362,7 @@ func (a *app) pickOfflineDir() error {
 			if a.quitting != quitRunning {
 				return
 			}
-			if a.offlineMoving || a.offlineCleaning || a.offlineOrphans.busy || a.storage.checking || a.cfg.StoragePlan != nil {
+			if a.offlineMoving || a.offlineCleaning || a.offlineSyncing || a.offlineOrphans.busy || a.storage.checking || a.cfg.StoragePlan != nil {
 				return
 			}
 			if o := a.off; o != nil && len(o.jobs) > 0 {
@@ -416,6 +416,9 @@ func isBlockedOfflineMoveTarget(to string, protected []string) bool {
 }
 
 func (a *app) startOfflineMove(to string) {
+	if a.offlineMoving {
+		return
+	}
 	from := a.offlineRoot
 	// Detach the store so new operations cannot obtain it during the move. Connection and sign-in must not reopen it (activeOfflineRoot).
 	owner := a.offlineOwner()
@@ -424,6 +427,8 @@ func (a *app) startOfflineMove(to string) {
 	// Use post rather than later: record the move result even if the session changes, or configuration could still point to the old directory.
 	a.inflight.Add(1)
 	go func() {
+		// Wait for any in-flight syncOffline goroutine (including ones from an earlier session) to finish settling on the old store before moving.
+		a.offlineSyncWG.Wait()
 		var confirm func() (func() error, error)
 		var ownerToken string
 		var err error

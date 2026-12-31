@@ -388,13 +388,15 @@ func Fragment(dst vec4, pos vec2) vec4 {
 			if fade > 0.0 {
 				a := edgeDelta(pos)
 				yEdge := level(a)
-				gain := mix(0.15, 0.26, State.z)
+				// Let nearby covers tint the sidebar more strongly without lifting its base tone.
+				gain := mix(0.15, 0.44, State.z)
+				limit := mix(0.055, 0.09, State.z)
 				luma := mix(0.04, 0.065, State.z)
 				if Light {
 					luma = 0.025
 				}
 				spill := (a-vec3(yEdge))*gain + vec3(yEdge*luma)
-				c += clamp(spill, vec3(-0.055), vec3(0.055)) * exp(-depthEdge/54.0) * (1.0 - smoothstep(116.0, 156.0, depthEdge)) * fade * smoothstep(112.0, 180.0, size)
+				c += clamp(spill, vec3(-limit), vec3(limit)) * exp(-depthEdge/54.0) * (1.0 - smoothstep(116.0, 156.0, depthEdge)) * fade * smoothstep(112.0, 180.0, size)
 			}
 		}
 	}

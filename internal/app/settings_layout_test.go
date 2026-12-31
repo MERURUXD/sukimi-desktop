@@ -1,6 +1,8 @@
 package app
 
 import (
+	"image/color"
+	"math"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -213,4 +215,217 @@ func TestSettingsDownloadConversionQualityErrorLayout(t *testing.T) {
 
 func rectsOverlap(a, b ui.Rect) bool {
 	return a.X < b.X+b.W && b.X < a.X+a.W && a.Y < b.Y+b.H && b.Y < a.Y+a.H
+}
+
+// licensesPage must render inside a settingsTile so its card padding uses tk.Surface
+// and high-contrast themes draw a 1px tk.Border around the section group.
+func TestSettingsLicensesPageTileAndHighContrastBorder(t *testing.T) {
+	defer setKitPrefsOverride(kitPrefsOverride{})
+
+	const (
+		winW    = 760
+		winH    = 480
+		pagePad = 24
+	)
+
+	themes := []struct {
+		name string
+		dark bool
+		hc   bool
+	}{
+		{"ThemeLight", false, false},
+		{"ThemeDark", true, false},
+		{"ThemeHighContrastLight", false, true},
+		{"ThemeHighContrastDark", true, true},
+	}
+
+	styleColorRGBA := func(c s.Color) color.RGBA {
+		return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
+	}
+	blendOver := func(fg, bg s.Color) color.RGBA {
+		a := float64(fg.A) / 255.0
+		r := float64(fg.R)*a + float64(bg.R)*(1-a)
+		g := float64(fg.G)*a + float64(bg.G)*(1-a)
+		b := float64(fg.B)*a + float64(bg.B)*(1-a)
+		return color.RGBA{
+			R: uint8(math.Round(r)),
+			G: uint8(math.Round(g)),
+			B: uint8(math.Round(b)),
+			A: 255,
+		}
+	}
+	maxChanDelta := func(a, b color.RGBA) int {
+		dr := int(a.R) - int(b.R)
+		if dr < 0 {
+			dr = -dr
+		}
+		dg := int(a.G) - int(b.G)
+		if dg < 0 {
+			dg = -dg
+		}
+		db := int(a.B) - int(b.B)
+		if db < 0 {
+			db = -db
+		}
+		return max(dr, max(dg, db))
+	}
+
+	firstPara := licenseParagraphs()[0]
+
+	for _, tc := range themes {
+		t.Run(tc.name, func(t *testing.T) {
+			setKitPrefsOverride(kitPrefsOverride{Active: tc.hc, HighContrast: tc.hc})
+			th := appTheme(tc.dark, tc.hc)
+			tk := kitTokensFor(th, tc.hc)
+			a := &app{}
+			tt := ui.NewTester(func() {
+				c := ui.Current()
+				c.SetTheme(th)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(pagePad)).Children(func() {
+					settingsColumn(func() {
+						a.licensesPage()
+					})
+				})
+			}, winW, winH)
+			tt.Frame()
+
+			firstR, ok := tt.Find(firstPara)
+			if !ok {
+				t.Fatalf("%s: first license paragraph not found", tc.name)
+			}
+			if d := firstR.X - pagePad; d < -2 || d > 2 {
+				t.Errorf("%s: first paragraph left edge x=%.1f does not align with page heading (%d)", tc.name, firstR.X, pagePad)
+			}
+
+			img := tt.Image()
+			sx := float32(img.Bounds().Dx()) / winW
+			sy := float32(img.Bounds().Dy()) / winH
+			pxAt := func(x, y float32) color.RGBA {
+				return img.RGBAAt(int(math.Round(float64(x*sx))), int(math.Round(float64(y*sy))))
+			}
+
+			canvasRGBA := styleColorRGBA(tk.Canvas)
+			surfaceRGBA := styleColorRGBA(tk.Surface)
+
+			// Verify canvas outside the section group matches tk.Canvas.
+			gotCanvas := pxAt(winW/2, 8)
+			if d := maxChanDelta(gotCanvas, canvasRGBA); d > 3 {
+				t.Errorf("%s: canvas pixel %v does not match tk.Canvas %v (delta=%d)", tc.name, gotCanvas, canvasRGBA, d)
+			}
+
+			// Sample inside the 16px top padding of the licenses card above the first text line.
+			groupY := float32(pagePad + settingsGroupGap)
+			gotPad := pxAt(winW/2, groupY+8)
+			if d := maxChanDelta(gotPad, surfaceRGBA); d > 3 {
+				t.Errorf("%s: card padding pixel %v does not match tk.Surface %v (tk.Canvas=%v, delta=%d)",
+					tc.name, gotPad, surfaceRGBA, canvasRGBA, d)
+			}
+
+			// Check the 1px top border along the straight horizontal edge at x = winW/2.
+			borderOnSurface := blendOver(tk.Border, tk.Surface)
+			borderOnCanvas := blendOver(tk.Border, tk.Canvas)
+			var edgePixels []color.RGBA
+			hasBorder := false
+			for dy := -1; dy <= 2; dy++ {
+				p := pxAt(winW/2, groupY+float32(dy))
+				edgePixels = append(edgePixels, p)
+				nearBorder := maxChanDelta(p, borderOnSurface) <= 10 || maxChanDelta(p, borderOnCanvas) <= 10
+				notBg := maxChanDelta(p, canvasRGBA) > 15 && maxChanDelta(p, surfaceRGBA) > 15
+				if nearBorder && notBg {
+					hasBorder = true
+				}
+			}
+			if tc.hc && !hasBorder {
+				t.Errorf("%s: expected 1px tk.Border (%v on surface / %v on canvas) at section top edge, got pixels %v",
+					tc.name, borderOnSurface, borderOnCanvas, edgePixels)
+			}
+			if !tc.hc && hasBorder {
+				t.Errorf("%s: unexpected border at section top edge in normal mode, got pixels %v", tc.name, edgePixels)
+			}
+		})
+	}
+}
+
+// Dependent automatic backup rows (time and retention) must indent by settingsIndent
+// under backup interval in both disabled (Interval == 0) and enabled (Interval > 0) states,
+// while the independent backup directory row stays aligned at the section root.
+func TestSettingsAutoBackupDependentIndent(t *testing.T) {
+	cases := []struct {
+		name     string
+		interval int
+		locale   string
+		width    int
+	}{
+		{"disabled-zh-wide", 0, "zh-Hans", 1200},
+		{"enabled-zh-wide", 1, "zh-Hans", 1200},
+		{"disabled-en-narrow", 0, "en", 860},
+		{"enabled-en-narrow", 1, "en", 860},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h, s := serverSettingsHarness(t)
+			s.mu.Lock()
+			s.values["backupInterval"] = tc.interval
+			s.mu.Unlock()
+			h.tt.Resize(float32(tc.width), 2000)
+			h.tt.SetLocale(tc.locale)
+
+			m := locales.In(tc.locale)
+			openSettingsTab(h, "backup")
+			h.until("auto backup settings loaded", func() bool {
+				return h.a.backupView != nil && h.a.backupView.loaded && h.tt.HasText(m.SettingsBackupInterval())
+			})
+			h.tt.Frame()
+
+			findLabel := func(label string) ui.Rect {
+				t.Helper()
+				r, ok := h.tt.Find(label)
+				if !ok {
+					t.Fatalf("%s: label %q missing; visible text: %q", tc.name, label, h.tt.Texts())
+				}
+				return r
+			}
+
+			intervalRect := findLabel(m.SettingsBackupInterval())
+			timeRect := findLabel(m.SettingsBackupTime())
+			ttlRect := findLabel(m.SettingsBackupRetention())
+			pathRect := findLabel(m.SettingsBackupDirectory())
+
+			for label, rect := range map[string]ui.Rect{
+				"bk-time": timeRect,
+				"bk-ttl":  ttlRect,
+			} {
+				got := rect.X - intervalRect.X
+				if d := got - settingsIndent; d < -1 || d > 1 {
+					t.Errorf("%s: %s left offset from bk-interval = %.1f, want %.1f (±1px) (interval.X=%.1f, row.X=%.1f)",
+						tc.name, label, got, float32(settingsIndent), intervalRect.X, rect.X)
+				}
+			}
+
+			if got := pathRect.X - intervalRect.X; got < -1 || got > 1 {
+				t.Errorf("%s: bk-path left offset from bk-interval = %.1f, want 0 (±1px) (interval.X=%.1f, path.X=%.1f)",
+					tc.name, got, intervalRect.X, pathRect.X)
+			}
+
+			limit := float32(tc.width - shelfRight)
+			for name, r := range map[string]ui.Rect{
+				"bk-interval": intervalRect,
+				"bk-time":     timeRect,
+				"bk-ttl":      ttlRect,
+				"bk-path":     pathRect,
+			} {
+				if right := r.X + r.W; right > limit+1 {
+					t.Errorf("%s: %s label right edge x=%.1f extends beyond content limit %.1f (rect=%+v)",
+						tc.name, name, right, limit, r)
+				}
+			}
+			if timeInput, ok := h.tt.Find("03:00"); ok {
+				if right := timeInput.X + timeInput.W; right > limit+1 {
+					t.Errorf("%s: bk-time input right edge x=%.1f extends beyond content limit %.1f (rect=%+v)",
+						tc.name, right, limit, timeInput)
+				}
+			}
+		})
+	}
 }

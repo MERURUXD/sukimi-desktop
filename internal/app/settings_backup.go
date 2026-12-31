@@ -637,18 +637,20 @@ func (a *app) backupSettingsView() {
 				}
 				return save(autoBackup, backend.AutoBackupSettingsPatch{BackupInterval: &n})
 			})
-			a.settingText("bk-time", m.SettingsBackupTime(), m.SettingsBackupTimeHint(), g.Time, textOpts{number: true, off: off, why: needsInterval}, func(v string) error {
-				if _, err := time.Parse("15:04", v); err != nil {
-					return catalogError(locales.Messages.SettingsBackupTimeError)
-				}
-				return save(autoBackup, backend.AutoBackupSettingsPatch{BackupTime: &v})
-			})
-			a.settingText("bk-ttl", m.SettingsBackupRetention(), m.SettingsBackupRetentionHint(), strconv.Itoa(g.TTL), textOpts{number: true, unit: m.SettingsDayUnit(), off: off, why: needsInterval}, func(v string) error {
-				n, err := parseCount(v, locales.Messages.SettingsBackupRetention)
-				if err != nil {
-					return err
-				}
-				return save(autoBackup, backend.AutoBackupSettingsPatch{BackupTTL: &n})
+			settingsSub(func() {
+				a.settingText("bk-time", m.SettingsBackupTime(), m.SettingsBackupTimeHint(), g.Time, textOpts{number: true, off: off, why: needsInterval}, func(v string) error {
+					if _, err := time.Parse("15:04", v); err != nil {
+						return catalogError(locales.Messages.SettingsBackupTimeError)
+					}
+					return save(autoBackup, backend.AutoBackupSettingsPatch{BackupTime: &v})
+				})
+				a.settingText("bk-ttl", m.SettingsBackupRetention(), m.SettingsBackupRetentionHint(), strconv.Itoa(g.TTL), textOpts{number: true, unit: m.SettingsDayUnit(), off: off, why: needsInterval}, func(v string) error {
+					n, err := parseCount(v, locales.Messages.SettingsBackupRetention)
+					if err != nil {
+						return err
+					}
+					return save(autoBackup, backend.AutoBackupSettingsPatch{BackupTTL: &n})
+				})
 			})
 			a.settingText("bk-path", m.SettingsBackupDirectory(), "", g.Path, textOpts{wide: true, placeholder: m.SettingsDefault(), off: off, tip: staticTip("bk-path", m.SettingsBackupDirectoryHint())}, func(v string) error {
 				if strings.ContainsRune(v, 0) {
@@ -720,7 +722,10 @@ func (a *app) restoreSheet(s *backupView) {
 					if miss := v.MissingSources(); len(miss) > 0 {
 						ui.Text(m.SettingsMissingSources(len(miss))).Style(style.FontSize(fontBody), style.Margin(8, 0, 0, 0))
 						// Cap a long source list so the account picker and options stay near the top.
-						ui.ScrollView().Style(style.MaxHeight(missingSourcesMaxH), style.Shrink(1), style.MinHeight(0), barLane(0, 20)).Children(func() {
+						// Keep the scroll view focusable with focusRoom clearance so keyboard users can
+						// scroll clipped sources without clipping the focus ring against restore-body.
+						ui.ScrollView().Key("restore-missing-sources").Focusable().Role(ui.RoleRegion).Label(m.SettingsMissingSourcesList(len(miss))).
+							Style(style.MaxHeight(missingSourcesMaxH), style.Shrink(1), style.MinHeight(0), style.Radius(rowR), barLane(0, 20-focusRoom)).Children(func() {
 							ui.Row().Style(style.Wrap(true), style.Gap(6)).Children(func() {
 								for _, ms := range miss {
 									name := ms.Name

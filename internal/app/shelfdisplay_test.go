@@ -322,6 +322,7 @@ func TestNSFWSettingsWhileShelfUnread(t *testing.T) {
 	if w.tt.HasText(zh.LibraryHideNSFW()) || !w.tt.HasText(zh.CommonRetry()) {
 		t.Fatalf("offers switches that do nothing: %q", w.tt.Texts())
 	}
+	scrollInto(w.harness, zh.CommonRetry())
 	w.click(zh.CommonRetry())
 	w.managed("read again")
 	if !w.tt.HasText(zh.SettingsNSFWShelf()) {
