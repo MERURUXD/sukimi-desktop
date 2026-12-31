@@ -259,11 +259,12 @@ func (s *Session) MarkChapters(ctx context.Context, ids []int, read bool) ([]bac
 // When a title spans batches, use the unread count from its last response, keeping titles in order of first appearance.
 // A failed batch does not roll back earlier batches. Shiki still publishes change events for titles already updated.
 func (s *Session) patchChapters(ctx context.Context, p api.PatchChapters) ([]backend.Unread, error) {
+	c, epoch := s.conn()
 	var out []backend.Unread
 	at := map[int64]int{}
 	for chunk := range slices.Chunk(p.ChapterIDs, api.MaxBatch) {
 		p.ChapterIDs = chunk
-		unread, err := call(ctx, s, func(c *client.Client) ([]api.MangaUnread, error) { return c.PatchChapters(ctx, p) })
+		unread, err := callOn(s, c, epoch, func(c *client.Client) ([]api.MangaUnread, error) { return c.PatchChapters(ctx, p) })
 		if err != nil {
 			return nil, err
 		}

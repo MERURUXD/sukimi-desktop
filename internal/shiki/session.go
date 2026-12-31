@@ -329,6 +329,10 @@ func call[T any](ctx context.Context, s *Session, fn func(*client.Client) (T, er
 }
 
 func callOn[T any](s *Session, c *client.Client, epoch int, fn func(*client.Client) (T, error)) (T, error) {
+	if s.current() != epoch {
+		var zero T
+		return zero, backend.ErrNoToken
+	}
 	v, err := fn(c)
 	if err != nil {
 		var zero T
@@ -348,6 +352,11 @@ func callOn[T any](s *Session, c *client.Client, epoch int, fn func(*client.Clie
 // do is call for operations that return only an error.
 func do(ctx context.Context, s *Session, fn func(*client.Client) error) error {
 	_, err := call(ctx, s, func(c *client.Client) (struct{}, error) { return struct{}{}, fn(c) })
+	return err
+}
+
+func doOn(s *Session, c *client.Client, epoch int, fn func(*client.Client) error) error {
+	_, err := callOn(s, c, epoch, func(c *client.Client) (struct{}, error) { return struct{}{}, fn(c) })
 	return err
 }
 

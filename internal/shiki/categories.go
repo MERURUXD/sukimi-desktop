@@ -3,8 +3,10 @@ package shiki
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/client"
@@ -70,9 +72,12 @@ func (s *Session) Categories(ctx context.Context) ([]backend.CategoryDetail, err
 	return out, nil
 }
 
-// Creating a category excluded from updates takes two calls. If the second fails, delete the new category rather than leaving a shelved category eligible for updates.
+const rollbackTimeout = 15 * time.Second
+
+// Creating a category excluded from updates takes two calls. If the second fails within the same session epoch, delete the new category rather than leaving a shelved category eligible for updates.
 func (s *Session) CreateCategory(ctx context.Context, name string, excluded bool) (int, error) {
-	cat, err := call(ctx, s, func(c *client.Client) (api.Category, error) { return c.CreateCategory(ctx, name) })
+	c, epoch := s.conn()
+	cat, err := callOn(s, c, epoch, func(c *client.Client) (api.Category, error) { return c.CreateCategory(ctx, name) })
 	if err != nil {
 		return 0, err
 	}
@@ -83,15 +88,18 @@ func (s *Session) CreateCategory(ctx context.Context, name string, excluded bool
 		return int(cat.ID), nil
 	}
 	exclude := string(backend.InclusionExclude)
-	got, err := call(ctx, s, func(c *client.Client) (api.Category, error) {
+	got, err := callOn(s, c, epoch, func(c *client.Client) (api.Category, error) {
 		return c.UpdateCategory(ctx, cat.ID, api.CategoryPatch{IncludeInUpdate: &exclude, IncludeInDownload: &exclude})
 	})
 	if err == nil && (got.IncludeInUpdate != exclude || got.IncludeInDownload != exclude) {
 		err = backend.ErrIncomplete
 	}
 	if err != nil {
-		bg := context.WithoutCancel(ctx)
-		do(bg, s, func(c *client.Client) error { return c.DeleteCategory(bg, cat.ID) })
+		if s.current() == epoch && !errors.Is(err, backend.ErrNoToken) {
+			bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
+			defer cancel()
+			_ = doOn(s, c, epoch, func(c *client.Client) error { return c.DeleteCategory(bg, cat.ID) })
+		}
 		return 0, err
 	}
 	return int(cat.ID), nil
@@ -147,25 +155,24 @@ func (s *Session) MoveCategory(ctx context.Context, id, order int) error {
 	if id == defaultCategory {
 		return backend.ErrDefaultCategory
 	}
-	return do(ctx, s, func(c *client.Client) error {
-		cats, err := c.Categories(ctx)
-		if err != nil {
-			return err
-		}
-		slices.SortStableFunc(cats, func(a, b api.Category) int { return cmp.Compare(a.Sort, b.Sort) })
-		from := slices.IndexFunc(cats, func(c api.Category) bool { return c.ID == int64(id) })
-		to := slices.IndexFunc(cats, func(c api.Category) bool { return c.Sort == order })
-		if from < 0 || to < 0 {
-			return backend.ErrIncomplete
-		}
-		ids := make([]int64, 0, len(cats))
-		for _, c := range cats {
-			ids = append(ids, c.ID)
-		}
-		moved := ids[from]
-		ids = slices.Insert(slices.Delete(ids, from, from+1), to, moved)
-		return c.ReorderCategories(ctx, ids)
-	})
+	c, epoch := s.conn()
+	cats, err := callOn(s, c, epoch, func(c *client.Client) ([]api.Category, error) { return c.Categories(ctx) })
+	if err != nil {
+		return err
+	}
+	slices.SortStableFunc(cats, func(a, b api.Category) int { return cmp.Compare(a.Sort, b.Sort) })
+	from := slices.IndexFunc(cats, func(c api.Category) bool { return c.ID == int64(id) })
+	to := slices.IndexFunc(cats, func(c api.Category) bool { return c.Sort == order })
+	if from < 0 || to < 0 {
+		return backend.ErrIncomplete
+	}
+	ids := make([]int64, 0, len(cats))
+	for _, c := range cats {
+		ids = append(ids, c.ID)
+	}
+	moved := ids[from]
+	ids = slices.Insert(slices.Delete(ids, from, from+1), to, moved)
+	return doOn(s, c, epoch, func(c *client.Client) error { return c.ReorderCategories(ctx, ids) })
 }
 
 func (s *Session) SetCategoryMeta(ctx context.Context, id int, key, value string) error {

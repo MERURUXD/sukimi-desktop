@@ -43,10 +43,11 @@ func (s *Session) ResolveOrigins(ctx context.Context, refs []backend.MangaRef) (
 		}
 		all[i] = api.MihonManga{Source: mihon, SourceName: r.SourceName, URL: r.URL, Title: r.Title}
 	}
+	c, epoch := s.conn()
 	out := make([]int, 0, len(refs))
 	// Batch title and URL payloads by bytes; a library with ten thousand entries can exceed Shiki's body limit.
 	for req := range bodyBatches(all) {
-		ids, err := call(ctx, s, func(c *client.Client) ([]int64, error) { return c.ResolveManga(ctx, req...) })
+		ids, err := callOn(s, c, epoch, func(c *client.Client) ([]int64, error) { return c.ResolveManga(ctx, req...) })
 		if err != nil {
 			return nil, err
 		}

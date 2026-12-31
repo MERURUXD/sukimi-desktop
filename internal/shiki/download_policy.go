@@ -3,7 +3,6 @@ package shiki
 import (
 	"context"
 	"errors"
-	"slices"
 
 	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/client"
@@ -131,29 +130,31 @@ func (s *Session) KeepDownloads(ctx context.Context, chapters []int) (int, error
 			return 0, backend.ErrRejected
 		}
 	}
-	queued := 0
-	_, err := callAtAPILevel(ctx, s, downloadPolicyAPILevel, func(c *client.Client) (struct{}, error) {
-		first := true
-		for chunk := range slices.Chunk(chapters, api.MaxBatch) {
-			if !first {
-				if cur, _ := s.conn(); cur != c {
-					return struct{}{}, backend.ErrNoToken
-				}
-			}
-			first = false
-			n, err := c.EnqueueKeptDownloads(ctx, ids64(chunk)...)
-			if err != nil {
-				if cur, _ := s.conn(); cur != c {
-					return struct{}{}, backend.ErrNoToken
-				}
-				return struct{}{}, err
-			}
-			if cur, _ := s.conn(); cur != c {
-				return struct{}{}, backend.ErrNoToken
-			}
-			queued += n
+	c, epoch := s.conn()
+	level, err := s.apiLevel(ctx, c, epoch)
+	if err != nil {
+		return 0, err
+	}
+	if level < downloadPolicyAPILevel {
+		return 0, backend.ErrNotSupported
+	}
+	return s.keepDownloadsOn(ctx, c, epoch, chapters)
+}
+
+func (s *Session) keepDownloadsOn(ctx context.Context, c *client.Client, epoch int, chapters []int) (int, error) {
+	if len(chapters) == 0 {
+		return 0, nil
+	}
+	for _, id := range chapters {
+		if id <= 0 {
+			return 0, backend.ErrRejected
 		}
-		return struct{}{}, nil
+	}
+	queued := 0
+	err := batchesOn(s, c, epoch, chapters, func(c *client.Client, ids []int64) error {
+		n, err := c.EnqueueKeptDownloads(ctx, ids...)
+		queued += n
+		return err
 	})
 	if errors.Is(err, backend.ErrNoToken) {
 		return 0, err

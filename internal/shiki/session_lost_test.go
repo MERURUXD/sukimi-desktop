@@ -20,3 +20,26 @@ func TestLateSessionCallbackCannotReviveLostEpoch(t *testing.T) {
 		t.Fatalf("late session persisted: %v", err)
 	}
 }
+
+func TestCallOnAndDoOnPreCheckSkipsSupersededEpoch(t *testing.T) {
+	s := NewSession("http://example.invalid", backend.AuthLogin, &backend.MemoryTokens{}, nil)
+	c, oldEpoch := s.conn()
+	if err := s.SignOut(); err != nil {
+		t.Fatal(err)
+	}
+
+	called := false
+	if _, err := callOn(s, c, oldEpoch, func(*client.Client) (int, error) {
+		called = true
+		return 1, nil
+	}); !errors.Is(err, backend.ErrNoToken) || called {
+		t.Fatalf("callOn superseded epoch = (err=%v, called=%v), want (ErrNoToken, false)", err, called)
+	}
+
+	if err := doOn(s, c, oldEpoch, func(*client.Client) error {
+		called = true
+		return nil
+	}); !errors.Is(err, backend.ErrNoToken) || called {
+		t.Fatalf("doOn superseded epoch = (err=%v, called=%v), want (ErrNoToken, false)", err, called)
+	}
+}
