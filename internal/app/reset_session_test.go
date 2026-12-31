@@ -806,23 +806,44 @@ func TestBookmarkMediaStoreReuseAcrossSessionSwitchDuringMateDeleteAndRebuild(t 
 			}
 
 			// Release background Rebuild and concurrently Save new entries on the reused stores.
+			// If Save wins the lock before Rebuild clears the quarantined manifest error, Save
+			// cleanly refuses the write and we perform it right after Rebuild completes.
 			close(releaseRebuild)
 			var saveWG sync.WaitGroup
+			var retryMain, retryMate bool
 			saveWG.Add(2)
 			go func() {
 				defer saveWG.Done()
 				if _, _, err := reMain.Save(kNew, bookmarkmedia.Meta{Ext: ".png"}, makeGalleryTestPNG(tColor(77, 88, 99))); err != nil {
+					if isRecoverableManifestErr(err) {
+						retryMain = true
+						return
+					}
 					t.Errorf("concurrent reMain.Save(kNew): %v", err)
 				}
 			}()
 			go func() {
 				defer saveWG.Done()
 				if _, _, err := reMate.Save(mateNew, bookmarkmedia.Meta{Ext: ".png"}, makeGalleryTestPNG(tColor(111, 122, 133))); err != nil {
+					if isRecoverableManifestErr(err) {
+						retryMate = true
+						return
+					}
 					t.Errorf("concurrent reMate.Save(mateNew): %v", err)
 				}
 			}()
 			rebuildWG.Wait()
 			saveWG.Wait()
+			if retryMain {
+				if _, _, err := reMain.Save(kNew, bookmarkmedia.Meta{Ext: ".png"}, makeGalleryTestPNG(tColor(77, 88, 99))); err != nil {
+					t.Errorf("post-rebuild reMain.Save(kNew): %v", err)
+				}
+			}
+			if retryMate {
+				if _, _, err := reMate.Save(mateNew, bookmarkmedia.Meta{Ext: ".png"}, makeGalleryTestPNG(tColor(111, 122, 133))); err != nil {
+					t.Errorf("post-rebuild reMate.Save(mateNew): %v", err)
+				}
+			}
 			a.bmMediaWork.Wait()
 			drainPosts(post)
 
@@ -863,6 +884,279 @@ func TestBookmarkMediaStoreReuseAcrossSessionSwitchDuringMateDeleteAndRebuild(t 
 		if len(a.bmMediaStores) != 0 {
 			t.Fatalf("bmMediaStores not pruned after GC: got %d entries, want 0", len(a.bmMediaStores))
 		}
+		got, err := os.ReadFile(sentinelPath)
+		if err != nil || !bytes.Equal(got, sentinelData) {
+			t.Fatalf("offline sentinel changed: err=%v got=%x", err, got)
+		}
+	})
+}
+
+func TestBookmarkMateStoreResidentAcrossGCAndReleasedOnSwitch(t *testing.T) {
+	const addr = "https://fake-mate-residency.example"
+
+	newTestApp := func(t *testing.T) (*app, string, string, string, []byte) {
+		t.Helper()
+		baseDir := t.TempDir()
+		dir1 := filepath.Join(baseDir, "cfg-dir-1")
+		dir2 := filepath.Join(baseDir, "cfg-dir-2")
+		offRoot := filepath.Join(baseDir, "offline-root")
+		if err := os.MkdirAll(dir1, 0o755); err != nil {
+			t.Fatalf("mkdir dir1: %v", err)
+		}
+		if err := os.MkdirAll(dir2, 0o755); err != nil {
+			t.Fatalf("mkdir dir2: %v", err)
+		}
+		cfg := &config{
+			path:       filepath.Join(dir1, "config.json"),
+			Server:     addr,
+			OfflineDir: offRoot,
+		}
+		a := newApp(cfg, nil, func(fn func()) { fn() })
+		a.offlineRoot = offRoot
+		a.server = addr
+		t.Cleanup(func() {
+			if a.stop != nil {
+				a.stop()
+			}
+			a.bmMediaWork.Wait()
+		})
+
+		acct := backend.AccountOf(backend.Instance{Kind: backend.Shiki, ID: "fake-mate-inst"}, 303)
+		st, err := offline.Open(offRoot, acct, addr)
+		if err != nil {
+			t.Fatalf("offline.Open: %v", err)
+		}
+		if err := st.PutManga(offline.Manga{ID: 8001, Title: "虚构离线哨兵"}, 1); err != nil {
+			t.Fatalf("PutManga: %v", err)
+		}
+		sentinelPath := filepath.Join(offline.Dir(offRoot, acct), "sentinel-mate.bin")
+		sentinelData := []byte("offline-sentinel-mate-residency-\x00\xab\xcd")
+		if err := os.WriteFile(sentinelPath, sentinelData, 0o644); err != nil {
+			t.Fatalf("write sentinel: %v", err)
+		}
+		a.useAccount(acct, st, offRoot, nil)
+		return a, dir1, dir2, sentinelPath, sentinelData
+	}
+
+	t.Run("sameSessionSurvivesGC", func(t *testing.T) {
+		a, _, _, sentinelPath, sentinelData := newTestApp(t)
+
+		var mainWeak, mateWeak weak.Pointer[bookmarkmedia.Store]
+		func() {
+			// Open mate first and then main to verify neither call evicts the other for the same (owner, root).
+			mateSt, err := a.bookmarkMateStore()
+			if err != nil || mateSt == nil {
+				t.Fatalf("bookmarkMateStore(1): st=%v err=%v", mateSt, err)
+			}
+			mainSt, err := a.bookmarkMediaStore()
+			if err != nil || mainSt == nil {
+				t.Fatalf("bookmarkMediaStore(1): st=%v err=%v", mainSt, err)
+			}
+			mainWeak, mateWeak = weak.Make(mainSt), weak.Make(mateSt)
+		}()
+
+		for range 4 {
+			runtime.GC()
+		}
+
+		if mateWeak.Value() == nil {
+			t.Fatal("active session mate store was collected by GC while session and directory were unchanged")
+		}
+		if mainWeak.Value() == nil {
+			t.Fatal("active session main store was collected by GC while session and directory were unchanged")
+		}
+
+		// Reactive UI evaluation paths must reuse the resident instances without reopening from disk.
+		_ = a.bookmarkGalleryView()
+		_ = a.bookmarkMediaHealth()
+
+		gotMate, err := a.bookmarkMateStore()
+		if err != nil || gotMate == nil {
+			t.Fatalf("bookmarkMateStore(2): st=%v err=%v", gotMate, err)
+		}
+		if gotMate != mateWeak.Value() {
+			t.Fatal("bookmarkMateStore reopened a new Store after GC in the same session")
+		}
+		gotMain, err := a.bookmarkMediaStore()
+		if err != nil || gotMain == nil {
+			t.Fatalf("bookmarkMediaStore(2): st=%v err=%v", gotMain, err)
+		}
+		if gotMain != mainWeak.Value() {
+			t.Fatal("bookmarkMediaStore reopened a new Store after GC in the same session")
+		}
+
+		got, err := os.ReadFile(sentinelPath)
+		if err != nil || !bytes.Equal(got, sentinelData) {
+			t.Fatalf("offline sentinel changed: err=%v got=%x", err, got)
+		}
+	})
+
+	t.Run("directorySwitchReleasesOldMateStore", func(t *testing.T) {
+		a, _, dir2, sentinelPath, sentinelData := newTestApp(t)
+
+		var mainWeak1, mateWeak1 weak.Pointer[bookmarkmedia.Store]
+		var mainWeak2, mateWeak2 weak.Pointer[bookmarkmedia.Store]
+		func() {
+			main1, err := a.bookmarkMediaStore()
+			if err != nil || main1 == nil {
+				t.Fatalf("bookmarkMediaStore(dir1): st=%v err=%v", main1, err)
+			}
+			mate1, err := a.bookmarkMateStore()
+			if err != nil || mate1 == nil {
+				t.Fatalf("bookmarkMateStore(dir1): st=%v err=%v", mate1, err)
+			}
+			mainWeak1, mateWeak1 = weak.Make(main1), weak.Make(mate1)
+			dir1Mate := mate1.Dir()
+
+			// Switch active storage directory within the same session.
+			a.cfg.path = filepath.Join(dir2, "config.json")
+
+			mate2, err := a.bookmarkMateStore()
+			if err != nil || mate2 == nil {
+				t.Fatalf("bookmarkMateStore(dir2): st=%v err=%v", mate2, err)
+			}
+			if mate2 == mate1 || mate2.Dir() == dir1Mate {
+				t.Fatalf("directory switch reused old mate store: oldDir=%q newDir=%q", dir1Mate, mate2.Dir())
+			}
+			main2, err := a.bookmarkMediaStore()
+			if err != nil || main2 == nil {
+				t.Fatalf("bookmarkMediaStore(dir2): st=%v err=%v", main2, err)
+			}
+			mainWeak2, mateWeak2 = weak.Make(main2), weak.Make(mate2)
+		}()
+
+		for range 4 {
+			runtime.GC()
+		}
+
+		if mainWeak1.Value() != nil || mateWeak1.Value() != nil {
+			t.Fatalf("old directory stores not released after directory switch + GC: main1Alive=%v mate1Alive=%v",
+				mainWeak1.Value() != nil, mateWeak1.Value() != nil)
+		}
+		if mainWeak2.Value() == nil || mateWeak2.Value() == nil {
+			t.Fatalf("new directory stores did not stay resident across GC: main2Alive=%v mate2Alive=%v",
+				mainWeak2.Value() != nil, mateWeak2.Value() != nil)
+		}
+		a.pruneBookmarkMediaStores()
+		if len(a.bmMediaStores) != 2 {
+			t.Fatalf("bmMediaStores after dir switch + prune = %d, want 2", len(a.bmMediaStores))
+		}
+
+		// Sign out must release the active directory's main & mate stores even without resetSession.
+		a.forgetAccount()
+		for range 4 {
+			runtime.GC()
+		}
+		if mainWeak2.Value() != nil || mateWeak2.Value() != nil {
+			t.Fatalf("active stores not released after forgetAccount + GC: main2Alive=%v mate2Alive=%v",
+				mainWeak2.Value() != nil, mateWeak2.Value() != nil)
+		}
+		a.pruneBookmarkMediaStores()
+		if len(a.bmMediaStores) != 0 {
+			t.Fatalf("bmMediaStores after forgetAccount + prune = %d, want 0", len(a.bmMediaStores))
+		}
+
+		got, err := os.ReadFile(sentinelPath)
+		if err != nil || !bytes.Equal(got, sentinelData) {
+			t.Fatalf("offline sentinel changed: err=%v got=%x", err, got)
+		}
+	})
+
+	t.Run("backgroundWriteReusesSameMateStoreAcrossSwitch", func(t *testing.T) {
+		a, dir1, dir2, sentinelPath, sentinelData := newTestApp(t)
+		mateBg := bookmarkmedia.Key{MangaID: 95, ChapterID: 951, Page: 1}
+		mateFg := bookmarkmedia.Key{MangaID: 95, ChapterID: 951, Page: 3}
+		owner := a.offlineOwner().Key()
+
+		var mateWeak1 weak.Pointer[bookmarkmedia.Store]
+		func() {
+			mate1, err := a.bookmarkMateStore()
+			if err != nil || mate1 == nil {
+				t.Fatalf("bookmarkMateStore(dir1): st=%v err=%v", mate1, err)
+			}
+			mateWeak1 = weak.Make(mate1)
+
+			// Start an in-flight background writer holding mate1 while the UI switches away and back.
+			writeStarted := make(chan struct{})
+			releaseWrite := make(chan struct{})
+			var bgWG sync.WaitGroup
+			bgWG.Add(1)
+			go func() {
+				defer bgWG.Done()
+				close(writeStarted)
+				<-releaseWrite
+				if _, _, err := mate1.Save(mateBg, bookmarkmedia.Meta{Ext: ".png"}, makeGalleryTestPNG(tColor(15, 25, 35))); err != nil {
+					t.Errorf("background mate1.Save(mateBg): %v", err)
+				}
+			}()
+			<-writeStarted
+
+			// Switch to dir2 (retiring dir1 from bookmarkGallery) and run GC.
+			a.cfg.path = filepath.Join(dir2, "config.json")
+			if _, err := a.bookmarkMateStore(); err != nil {
+				close(releaseWrite)
+				bgWG.Wait()
+				t.Fatalf("bookmarkMateStore(dir2): %v", err)
+			}
+			for range 4 {
+				runtime.GC()
+			}
+
+			// Switch back to dir1 while the background write is still in flight; weak index must return mate1.
+			a.cfg.path = filepath.Join(dir1, "config.json")
+			reMate, err := a.bookmarkMateStore()
+			if err != nil || reMate == nil {
+				close(releaseWrite)
+				bgWG.Wait()
+				t.Fatalf("bookmarkMateStore(dir1 return): st=%v err=%v", reMate, err)
+			}
+			if reMate != mate1 {
+				close(releaseWrite)
+				bgWG.Wait()
+				t.Fatal("returning to dir1 during in-flight background write created a second mate Store")
+			}
+
+			// Release background write and concurrently write another mate entry via the reused Store.
+			close(releaseWrite)
+			var fgWG sync.WaitGroup
+			fgWG.Add(1)
+			go func() {
+				defer fgWG.Done()
+				if _, _, err := reMate.Save(mateFg, bookmarkmedia.Meta{Ext: ".png"}, makeGalleryTestPNG(tColor(55, 65, 75))); err != nil {
+					t.Errorf("foreground reMate.Save(mateFg): %v", err)
+				}
+			}()
+			bgWG.Wait()
+			fgWG.Wait()
+
+			// Reopen fresh from disk to confirm serialized writes preserved both entries cleanly.
+			diskMate, err := bookmarkmedia.Open(bookmarkMateRoot(dir1), owner)
+			if err != nil || diskMate == nil {
+				t.Fatalf("reopen mate from disk: st=%v err=%v", diskMate, err)
+			}
+			if !diskMate.Has(mateBg) || !diskMate.Has(mateFg) {
+				t.Fatalf("disk mate state mismatch: has(mateBg)=%v has(mateFg)=%v", diskMate.Has(mateBg), diskMate.Has(mateFg))
+			}
+			if stats := diskMate.Stats(); stats.MissingFiles != 0 || stats.Count != 2 {
+				t.Fatalf("disk mate stats = %+v, want Count=2 MissingFiles=0", stats)
+			}
+
+			// Release session after background write completed.
+			a.resetSession()
+			a.forgetAccount()
+		}()
+
+		for range 4 {
+			runtime.GC()
+		}
+		if mateWeak1.Value() != nil {
+			t.Fatal("mate store not reclaimed after background write finished and session switched")
+		}
+		a.pruneBookmarkMediaStores()
+		if len(a.bmMediaStores) != 0 {
+			t.Fatalf("bmMediaStores not pruned after GC: got %d entries, want 0", len(a.bmMediaStores))
+		}
+
 		got, err := os.ReadFile(sentinelPath)
 		if err != nil || !bytes.Equal(got, sentinelData) {
 			t.Fatalf("offline sentinel changed: err=%v got=%x", err, got)

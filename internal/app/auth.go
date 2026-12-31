@@ -449,6 +449,7 @@ func (a *app) forgetAccount() {
 	a.account, a.offlineParked = backend.Account{}, parkedOffline{}
 	a.setOfflineState(nil)
 	a.offlineDamageNoted = weak.Pointer[offline.Store]{}
+	retireBookmarkMedia(a.bookmarkGallery)
 	a.pruneBookmarkMediaStores()
 	a.screen = screenLogin
 	a.cfg.OfflineLocked = true

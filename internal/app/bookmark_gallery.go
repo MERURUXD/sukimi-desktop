@@ -215,6 +215,7 @@ type bookmarkGallery struct {
 	removeOps int
 
 	media      *bookmarkmedia.Store
+	mates      *bookmarkmedia.Store
 	mediaOwner string
 	mediaRoot  string
 }
@@ -306,7 +307,7 @@ func retireBookmarkMedia(g *bookmarkGallery) {
 	if g == nil {
 		return
 	}
-	g.media, g.mediaOwner, g.mediaRoot = nil, "", ""
+	g.media, g.mates, g.mediaOwner, g.mediaRoot = nil, nil, "", ""
 }
 
 func (a *app) pendingBookmarkDelete(dir string, key bookmarkmedia.Key) <-chan struct{} {
@@ -1419,19 +1420,22 @@ func (a *app) bookmarkMediaStore() (*bookmarkmedia.Store, error) {
 	owner := a.offlineOwner().Key()
 	dir := bookmarkmedia.Dir(root, owner)
 	if dir == "" {
-		if g.media != nil || g.mediaOwner != "" || g.mediaRoot != "" {
+		if g.media != nil || g.mates != nil || g.mediaOwner != "" || g.mediaRoot != "" {
 			retireBookmarkMedia(g)
 		}
 		return nil, bookmarkmedia.ErrNoLocation
 	}
-	if g.media != nil && g.mediaOwner == owner && g.mediaRoot == root {
-		err := g.media.ManifestError()
-		if isRecoverableManifestErr(err) {
-			a.maybeAutoRebuildBookmarkMedia(g.media)
+	if g.mediaOwner == owner && g.mediaRoot == root {
+		if g.media != nil {
+			err := g.media.ManifestError()
+			if isRecoverableManifestErr(err) {
+				a.maybeAutoRebuildBookmarkMedia(g.media)
+			}
+			return g.media, err
 		}
-		return g.media, err
+	} else {
+		retireBookmarkMedia(g)
 	}
-	retireBookmarkMedia(g)
 	if a.bmMediaStores == nil {
 		a.bmMediaStores = map[string]weak.Pointer[bookmarkmedia.Store]{}
 	}

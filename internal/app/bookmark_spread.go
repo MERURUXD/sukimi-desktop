@@ -104,15 +104,30 @@ func bookmarkMateRoot(root string) string { return filepath.Join(root, bookmarkS
 
 // bookmarkMateStore keeps the other halves apart from the bookmarked originals, which only hold pages someone chose.
 func (a *app) bookmarkMateStore() (*bookmarkmedia.Store, error) {
+	g := a.ensureBookmarkGallery()
 	root := a.bookmarkMediaRoot()
-	if root == "" {
+	owner := a.offlineOwner().Key()
+	mateRoot := ""
+	if root != "" {
+		mateRoot = bookmarkMateRoot(root)
+	}
+	dir := bookmarkmedia.Dir(mateRoot, owner)
+	if dir == "" {
+		if g.media != nil || g.mates != nil || g.mediaOwner != "" || g.mediaRoot != "" {
+			retireBookmarkMedia(g)
+		}
 		return nil, bookmarkmedia.ErrNoLocation
 	}
-	root = bookmarkMateRoot(root)
-	owner := a.offlineOwner().Key()
-	dir := bookmarkmedia.Dir(root, owner)
-	if dir == "" {
-		return nil, bookmarkmedia.ErrNoLocation
+	if g.mediaOwner == owner && g.mediaRoot == root {
+		if g.mates != nil {
+			err := g.mates.ManifestError()
+			if isRecoverableManifestErr(err) {
+				a.maybeAutoRebuildBookmarkMedia(g.mates)
+			}
+			return g.mates, err
+		}
+	} else {
+		retireBookmarkMedia(g)
 	}
 	var st *bookmarkmedia.Store
 	if wp, ok := a.bmMediaStores[dir]; ok {
@@ -123,8 +138,9 @@ func (a *app) bookmarkMateStore() (*bookmarkmedia.Store, error) {
 	}
 	if st == nil {
 		var err error
-		st, err = bookmarkmedia.Open(root, owner)
+		st, err = bookmarkmedia.Open(mateRoot, owner)
 		if st == nil {
+			g.mates, g.mediaOwner, g.mediaRoot = nil, owner, root
 			return nil, err
 		}
 		a.pruneBookmarkMediaStores()
@@ -133,6 +149,7 @@ func (a *app) bookmarkMateStore() (*bookmarkmedia.Store, error) {
 		}
 		a.bmMediaStores[dir] = weak.Make(st)
 	}
+	g.mates, g.mediaOwner, g.mediaRoot = st, owner, root
 	err := st.ManifestError()
 	if isRecoverableManifestErr(err) {
 		a.maybeAutoRebuildBookmarkMedia(st)
