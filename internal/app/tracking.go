@@ -96,6 +96,7 @@ func (m *mangaTracking) cancelAllSearches() {
 	for _, s := range m.searches {
 		if s != nil {
 			s.cancelSearch()
+			s.covers.clear()
 		}
 	}
 }
@@ -169,6 +170,7 @@ func (a *app) evictTracking(keep int) {
 		if victim == nil {
 			return
 		}
+		victim.cancelRequests()
 		delete(t.mangas, victimID)
 	}
 }
@@ -202,6 +204,13 @@ func (a *app) cancelTrackerSearch(mangaID, trackerID int) {
 func (a *app) cancelTrackSheetSearch(sh *trackSheet) {
 	if sh != nil && sh.kind == trackSheetSearch {
 		a.cancelTrackerSearch(sh.mangaID, sh.trackerID)
+		if a.tracking != nil && sh.mangaID > 0 {
+			if m := a.tracking.mangas[sh.mangaID]; m != nil {
+				if s := m.searches[sh.trackerID]; s != nil {
+					s.covers.clear()
+				}
+			}
+		}
 	}
 }
 
@@ -376,6 +385,7 @@ func (a *app) searchTracker(mangaID, trackerID int, query string) {
 	search.query = strings.TrimSpace(query)
 	search.loading, search.message = false, nil
 	if search.query == "" {
+		search.covers.clear()
 		search.trackHits, search.loaded = trackHits{}, false
 		return
 	}
@@ -407,6 +417,13 @@ func (a *app) searchTracker(mangaID, trackerID int, query string) {
 				a.evictTracking(mangaID)
 				return
 			}
+			keep := make(map[string]bool, len(hits.items))
+			for _, item := range hits.items {
+				if item.CoverURL != "" {
+					keep[item.CoverURL] = true
+				}
+			}
+			search.covers.prune(keep)
 			search.trackHits, search.loaded = hits, true
 			a.evictTracking(mangaID)
 		}

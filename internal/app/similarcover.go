@@ -75,7 +75,7 @@ func (c *similarCovers) trim() {
 			return
 		}
 		total -= e.bytes
-		delete(c.byURL, e.address)
+		c.deleteEntry(e.address)
 		delete(c.use, e.address)
 	}
 }
