@@ -268,7 +268,7 @@ func (a *app) similarHuntView(p *similarPage, it similarItem) {
 						}
 					})
 					cancel := act(func() { h.renaming = false })
-					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+					ui.Row().Ref(&h.renameForm).Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 						row, input := kitTextInput(&h.input, kitInputOpts{Size: sizeSM, Search: true, Placeholder: m.SimilarRenameLabel(), Label: m.SimilarRenameLabel()})
 						row.Style(style.Grow(1), style.MinWidth(0))
 						input.OnSubmit(find)
@@ -277,6 +277,10 @@ func (a *app) similarHuntView(p *similarPage, it similarItem) {
 								return false
 							}
 							if input.Composing() {
+								return true
+							}
+							if h.renameForm.Shown().Empty() {
+								act(a.similarBack)()
 								return true
 							}
 							cancel()

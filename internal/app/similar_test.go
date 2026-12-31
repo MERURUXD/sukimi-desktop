@@ -20,6 +20,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/anilist"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -1312,4 +1313,136 @@ func TestSimilarSeedChipHighContrastBorder(t *testing.T) {
 			t.Errorf("%s standard current seed chip unexpectedly gained border: topEdgeContrast=%d", mode, gap)
 		}
 	}
+}
+
+func TestSimilarOffscreenInlineFormsDoNotSwallowBack(t *testing.T) {
+	makeScrollable := func() *similarHarness {
+		s := newSimilarHarness(t, 1280, 600)
+		s.conn.browse = func(context.Context, string, string) ([]backend.Manga, error) { return nil, nil }
+		works := slices.Clone(fakeSimilarWorks)
+		works[2].summary = strings.Repeat("这是一段用于撑开右侧预览窗格滚动区域的长简介内容，确保重命名输入框可以滚出可视区域之外。\n\n", 18)
+		extraRecs := slices.Clone(works[0].recommendations)
+		for id := int64(200); id < 224; id++ {
+			works = append(works, fakeWork{
+				id:      id,
+				native:  fmt.Sprintf("架空推荐 %d", id),
+				chinese: fmt.Sprintf("架空推荐 %d", id),
+				author:  "虚构作者",
+				status:  "FINISHED",
+				genres:  []string{"Mystery"},
+			})
+			extraRecs = append(extraRecs, id)
+		}
+		works[0].recommendations = extraRecs
+		s.ani.works = works
+		s.open()
+		return s
+	}
+
+	// 1. Off-screen step.fix scrolled out of the list viewport must not swallow Back or Escape.
+	for _, tc := range []struct {
+		name   string
+		focus  bool
+		scroll func(s *similarHarness)
+		fire   func(s *similarHarness)
+	}{
+		{"KeyBack", false, func(s *similarHarness) { s.a.similar.list.ScrollToEnd() }, func(s *similarHarness) { s.tt.Key(0, ui.KeyBack) }},
+		{"Escape", false, func(s *similarHarness) { s.a.similar.list.ScrollToEnd() }, func(s *similarHarness) { s.tt.Key(0, ui.KeyEscape) }},
+		{"EscapeFocused", true, func(s *similarHarness) { s.a.similar.list.state().ScrollTo(0, 320) }, func(s *similarHarness) { s.tt.Key(0, ui.KeyEscape) }},
+		{"BackShortcut", false, func(s *similarHarness) { s.a.similar.list.ScrollToEnd() }, func(s *similarHarness) { s.tt.Key(backMods, backKey) }},
+	} {
+		t.Run("OffscreenFix/"+tc.name, func(t *testing.T) {
+			s := makeScrollable()
+			s.click(zh.SimilarWrongWork())
+			s.settle()
+			if s.a.similar.step().fix == nil {
+				t.Fatal("step.fix did not open")
+			}
+			if tc.focus {
+				s.tt.Focus(zh.SimilarFixSearch())
+				s.settle()
+			}
+			// Scroll far enough down that similar-fix is completely out of the list viewport.
+			tc.scroll(s)
+			s.settle()
+			if r, ok := s.tt.Find(zh.SimilarFixSearch()); ok && r.Y+r.H > 0 {
+				t.Fatalf("expected step.fix to be scrolled off-screen, still at %+v", r)
+			}
+			tc.fire(s)
+			s.settle()
+			if s.a.section == sectionSimilar || s.a.similar != nil {
+				t.Fatalf("%s was swallowed by off-screen step.fix: section=%q similar=%v fix=%v",
+					tc.name, s.a.section, s.a.similar != nil, s.a.similar != nil && s.a.similar.step().fix != nil)
+			}
+		})
+	}
+
+	// 2. Off-screen h.renaming scrolled out of the right pane ScrollView must not swallow Back or auto-focused Escape.
+	openAndScrollRenameOffscreen := func(t *testing.T, s *similarHarness) *similarHunt {
+		t.Helper()
+		s.click("灯塔守的信")
+		s.settle()
+		s.click(zh.SimilarHunt())
+		s.until("hunt finished", func() bool {
+			h := s.a.similar.hunts[3]
+			return h != nil && h.srcState.loaded && h.count().waiting == 0
+		})
+		s.settle()
+		s.click(zh.SimilarRename())
+		s.settle()
+		h := s.a.similar.hunts[3]
+		if !h.renaming {
+			t.Fatal("h.renaming did not open")
+		}
+		paneAt := ui.Point{X: 1280 - similarPaneRight - similarPaneW/2, Y: 300}
+		for range 8 {
+			s.tt.Wheel(paneAt, 0, 300, false, 0)
+			s.tt.Advance(2 * time.Second)
+			s.settle()
+		}
+		if r, ok := s.tt.Find(zh.SimilarRenameLabel()); ok && r.Y+r.H > similarPaneTop {
+			t.Fatalf("expected rename input to be scrolled off-screen above pane top (%v), got %+v", similarPaneTop, r)
+		}
+		return h
+	}
+
+	for _, tc := range []struct {
+		name string
+		fire func(s *similarHarness)
+	}{
+		{"EscapeAutoFocused", func(s *similarHarness) { s.tt.Key(0, ui.KeyEscape) }},
+		{"KeyBack", func(s *similarHarness) { s.tt.Key(0, ui.KeyBack) }},
+		{"BackShortcut", func(s *similarHarness) { s.tt.Key(backMods, backKey) }},
+	} {
+		t.Run("OffscreenRename/"+tc.name, func(t *testing.T) {
+			s := makeScrollable()
+			openAndScrollRenameOffscreen(t, s)
+			tc.fire(s)
+			s.settle()
+			if s.a.section == sectionSimilar || s.a.similar != nil {
+				t.Fatalf("%s was swallowed by off-screen h.renaming: section=%q similar=%v",
+					tc.name, s.a.section, s.a.similar != nil)
+			}
+		})
+	}
+
+	// 3. When h.renaming is off-screen in the pane while step.fix is visible in the list,
+	// Back skips the off-screen rename form and dismisses the visible step.fix instead.
+	t.Run("OffscreenRenameSkipsToVisibleFix", func(t *testing.T) {
+		s := makeScrollable()
+		s.click(zh.SimilarWrongWork())
+		s.settle()
+		h := openAndScrollRenameOffscreen(t, s)
+		s.tt.Key(0, ui.KeyBack)
+		s.settle()
+		if s.a.section != sectionSimilar || s.a.similar == nil {
+			t.Fatalf("expected visible step.fix to intercept Back, left sectionSimilar (section=%q)", s.a.section)
+		}
+		if s.a.similar.step().fix != nil {
+			t.Fatalf("visible step.fix stayed open; off-screen h.renaming=%v intercepted instead", h.renaming)
+		}
+		if !h.renaming {
+			t.Error("off-screen h.renaming should not have been closed silently")
+		}
+	})
 }

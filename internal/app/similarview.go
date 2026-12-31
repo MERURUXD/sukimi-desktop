@@ -297,7 +297,7 @@ func (a *app) similarFixView(p *similarPage, step *similarStep, cancelable bool)
 	m := locales.In(c.Locale())
 	fix := step.fix
 	search := act(func() { a.searchSimilarFix(p, fix) })
-	ui.Column().Key("similar-fix").Style(style.Gap(8), style.MaxWidth(520), fadeEnter(similarSwap)).Children(func() {
+	ui.Column().Key("similar-fix").Ref(&fix.form).Style(style.Gap(8), style.MaxWidth(520), fadeEnter(similarSwap)).Children(func() {
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			row, input := kitTextInput(&fix.q, kitInputOpts{Search: true, Placeholder: m.SimilarFixSearch(), Label: m.SimilarFixSearch()})
 			row.Style(style.Grow(1), style.MinWidth(0))
@@ -310,6 +310,10 @@ func (a *app) similarFixView(p *similarPage, step *similarStep, cancelable bool)
 						return false
 					}
 					if input.Composing() {
+						return true
+					}
+					if fix.form.Shown().Empty() {
+						act(a.similarBack)()
 						return true
 					}
 					cancel()
