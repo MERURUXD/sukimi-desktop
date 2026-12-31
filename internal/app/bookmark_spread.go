@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"weak"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
 	"github.com/MERURUXD/sukimi-desktop/internal/seam"
@@ -103,28 +104,52 @@ func bookmarkMateRoot(root string) string { return filepath.Join(root, bookmarkS
 
 // bookmarkMateStore keeps the other halves apart from the bookmarked originals, which only hold pages someone chose.
 func (a *app) bookmarkMateStore() (*bookmarkmedia.Store, error) {
+	g := a.ensureBookmarkGallery()
 	root := a.bookmarkMediaRoot()
-	if root == "" {
-		return nil, bookmarkmedia.ErrNoLocation
-	}
-	root = bookmarkMateRoot(root)
 	owner := a.offlineOwner().Key()
-	dir := bookmarkmedia.Dir(root, owner)
+	mateRoot := ""
+	if root != "" {
+		mateRoot = bookmarkMateRoot(root)
+	}
+	dir := bookmarkmedia.Dir(mateRoot, owner)
 	if dir == "" {
+		if g.media != nil || g.mates != nil || g.mediaOwner != "" || g.mediaRoot != "" {
+			retireBookmarkMedia(g)
+		}
 		return nil, bookmarkmedia.ErrNoLocation
 	}
-	st := a.bmMediaStores[dir]
+	if g.mediaOwner == owner && g.mediaRoot == root {
+		if g.mates != nil {
+			err := g.mates.ManifestError()
+			if isRecoverableManifestErr(err) {
+				a.maybeAutoRebuildBookmarkMedia(g.mates)
+			}
+			return g.mates, err
+		}
+	} else {
+		retireBookmarkMedia(g)
+	}
+	var st *bookmarkmedia.Store
+	if wp, ok := a.bmMediaStores[dir]; ok {
+		st = wp.Value()
+		if st == nil {
+			delete(a.bmMediaStores, dir)
+		}
+	}
 	if st == nil {
 		var err error
-		st, err = bookmarkmedia.Open(root, owner)
+		st, err = bookmarkmedia.Open(mateRoot, owner)
 		if st == nil {
+			g.mates, g.mediaOwner, g.mediaRoot = nil, owner, root
 			return nil, err
 		}
+		a.pruneBookmarkMediaStores()
 		if a.bmMediaStores == nil {
-			a.bmMediaStores = map[string]*bookmarkmedia.Store{}
+			a.bmMediaStores = map[string]weak.Pointer[bookmarkmedia.Store]{}
 		}
-		a.bmMediaStores[dir] = st
+		a.bmMediaStores[dir] = weak.Make(st)
 	}
+	g.mates, g.mediaOwner, g.mediaRoot = st, owner, root
 	err := st.ManifestError()
 	if isRecoverableManifestErr(err) {
 		a.maybeAutoRebuildBookmarkMedia(st)

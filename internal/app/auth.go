@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"weak"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
@@ -46,7 +47,7 @@ func (a *app) connect() {
 		}
 	}
 	a.resetSession()
-	a.off = shelf
+	a.setOfflineState(shelf)
 	a.server, a.busy = addr, true
 	a.connectAddr = addr != connect.LocalAddr
 	ctx, keys := a.sessionCtx, a.keys
@@ -130,7 +131,8 @@ func (a *app) connect() {
 			finishProbe()
 			// Do not attach account data on the sign-in screen. useAccount runs
 			// after session restore or successful sign-in.
-			a.busy, a.info, a.conn, a.off, a.account = false, info, s, nil, backend.Account{}
+			a.busy, a.info, a.conn, a.account = false, info, s, backend.Account{}
+			a.setOfflineState(nil)
 			if other || last.Resolved() && acct.Resolved() && acct != last {
 				// Clearing snapshots also resets widget state on the UI thread.
 				// Do it before the new session writes its snapshots and widgets.
@@ -157,7 +159,8 @@ func (a *app) connect() {
 				switch {
 				case shelf != nil:
 					// The probe succeeded but restore did not. Retain the shelf and clear the session so it remains offline.
-					a.conn, a.off = nil, shelf
+					a.conn = nil
+					a.setOfflineState(shelf)
 					a.resumeOfflineCovers(shelf)
 				case local != nil && local.Count() > 0:
 					a.showOffline(local, a.authProblem)
@@ -216,10 +219,10 @@ func (a *app) noteOfflineOpen(err error) {
 // noteOfflineDamage reports once per opened store the files it had to skip.
 // Settings › Storage names them.
 func (a *app) noteOfflineDamage(st *offline.Store) {
-	if a.offlineDamageNoted == st {
+	if st == nil || a.offlineDamageNoted.Value() == st {
 		return
 	}
-	a.offlineDamageNoted = st
+	a.offlineDamageNoted = weak.Make(st)
 	m := a.messages()
 	if n := len(st.Broken()); n > 0 {
 		a.fail(m.OfflineDamagedWorks(n))
@@ -236,15 +239,15 @@ func (a *app) useAccount(acct backend.Account, st *offline.Store, root string, o
 	a.account = acct
 	switch {
 	case root != a.activeOfflineRoot():
-		a.off = nil
+		a.setOfflineState(nil)
 		if !a.offlineMoving {
 			a.reopenOffline(backend.Account{}, false)
 		}
 	case st == nil:
-		a.off = nil
+		a.setOfflineState(nil)
 		a.noteOfflineOpen(openErr)
 	case a.off == nil || a.off.store != st:
-		a.off = &offlineState{store: st}
+		a.setOfflineState(&offlineState{store: st})
 		a.noteOfflineDamage(st)
 	}
 	if st != nil {
@@ -443,7 +446,11 @@ func (a *app) rememberAccount(acct backend.Account) {
 
 func (a *app) forgetAccount() {
 	a.dropSnaps()
-	a.account, a.off, a.offlineParked = backend.Account{}, nil, parkedOffline{}
+	a.account, a.offlineParked = backend.Account{}, parkedOffline{}
+	a.setOfflineState(nil)
+	a.offlineDamageNoted = weak.Pointer[offline.Store]{}
+	retireBookmarkMedia(a.bookmarkGallery)
+	a.pruneBookmarkMediaStores()
 	a.screen = screenLogin
 	a.cfg.OfflineLocked = true
 	a.rememberAccount(backend.Account{Instance: a.info.Instance})
@@ -454,7 +461,10 @@ func (a *app) changeServer() {
 	a.offlineParked = parkedOffline{}
 	a.clearWidgets()
 	// Discard unsubmitted credentials so the next server does not inherit them.
-	a.conn, a.off, a.account, a.username, a.password = nil, nil, backend.Account{}, "", ""
+	a.conn, a.account, a.username, a.password = nil, backend.Account{}, "", ""
+	a.setOfflineState(nil)
+	a.offlineDamageNoted = weak.Pointer[offline.Store]{}
+	a.pruneBookmarkMediaStores()
 	a.setupToken, a.password2 = "", ""
 	a.screen, a.connectAddr = screenConnect, true
 	a.dropLocalAddr()

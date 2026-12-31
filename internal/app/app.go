@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"weak"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/anilist"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -166,7 +167,7 @@ type app struct {
 	covers               map[*ui.Bitmap]*coverUse
 	coverBytes           int
 	bmThumbs             *bmThumbCache
-	bmMediaStores        map[string]*bookmarkmedia.Store
+	bmMediaStores        map[string]weak.Pointer[bookmarkmedia.Store]
 	bmMediaRebuilding    map[string]bool
 	bmMediaAutoTried     map[string]bool
 	bmPendingDeletes     map[bmPendingDeleteKey]chan struct{}
@@ -365,7 +366,7 @@ type app struct {
 	// offlineOpenErr records the last failure to open local copies and is cleared on success.
 	offlineOpenErr error
 	// offlineDamageNoted is the store whose damaged files were already reported.
-	offlineDamageNoted *offline.Store
+	offlineDamageNoted weak.Pointer[offline.Store]
 	offlineParked      parkedOffline
 	offlineOrphans     offlineOrphans
 	// An empty cacheRoot keeps covers and page images off disk (tests and demos); nil snaps disables local snapshots.
@@ -494,6 +495,7 @@ func (a *app) resetSession() {
 	a.offlineSyncing, a.offlineSyncAgain = false, false
 	a.updateStarting = false
 	a.detail, a.flight, a.zoom, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, nil, nil, false, false
+	a.prefsConfirm, a.prefsDone, a.prefsUndoRec, a.prefsUndo = false, "", nil, nil
 	a.resetUpdateForecasts()
 	// Release the reader's chapter holds when the session closes the reader.
 	a.holdOpenChapters()
@@ -573,7 +575,10 @@ func (a *app) resetSession() {
 	// Keep the offline store for possible reuse after sign-in. openAccount
 	// and useAccount check ownership before reusing it. Queued work is discarded.
 	if a.off != nil {
-		a.off = &offlineState{store: a.off.store}
+		a.setOfflineState(&offlineState{store: a.off.store})
+	}
+	if a.off == nil || a.offlineDamageNoted.Value() != a.off.store {
+		a.offlineDamageNoted = weak.Pointer[offline.Store]{}
 	}
 	// later drops the callbacks of work this reset abandoned, including those that would have resumed a waiting quit.
 	if a.quitting == quitFlushing {

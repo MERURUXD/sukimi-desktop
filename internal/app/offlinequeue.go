@@ -72,9 +72,21 @@ func (a *app) noteOfflinePaused(o *offlineState) {
 	a.fail(a.messages().OfflineSavePaused(len(o.jobs)))
 }
 
+// setOfflineState replaces a.off, stopping any armed recheck timer on the
+// outgoing state so replaced sessions do not leave timers or stores pinned.
+// Skipping when a.off == next preserves an existing offline shelf state.
+func (a *app) setOfflineState(next *offlineState) {
+	if old := a.off; old != nil && old != next && old.recheck != nil {
+		old.recheck.Stop()
+		old.recheck = nil
+	}
+	a.off = next
+}
+
 func (a *app) recheckOffline(o *offlineState) {
 	if o.recheck != nil {
 		o.recheck.Stop()
+		o.recheck = nil
 	}
 	o.recheck = time.AfterFunc(offlineRecheck, func() {
 		a.post(func() { a.probeOffline(o) })
@@ -111,6 +123,7 @@ func (a *app) resumeOffline() {
 	o.paused = false
 	if o.recheck != nil {
 		o.recheck.Stop()
+		o.recheck = nil
 	}
 	a.pumpOffline()
 }

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"weak"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
@@ -214,6 +215,7 @@ type bookmarkGallery struct {
 	removeOps int
 
 	media      *bookmarkmedia.Store
+	mates      *bookmarkmedia.Store
 	mediaOwner string
 	mediaRoot  string
 }
@@ -305,7 +307,7 @@ func retireBookmarkMedia(g *bookmarkGallery) {
 	if g == nil {
 		return
 	}
-	g.media, g.mediaOwner, g.mediaRoot = nil, "", ""
+	g.media, g.mates, g.mediaOwner, g.mediaRoot = nil, nil, "", ""
 }
 
 func (a *app) pendingBookmarkDelete(dir string, key bookmarkmedia.Key) <-chan struct{} {
@@ -342,6 +344,23 @@ func (a *app) resetBookmarkGallery() {
 		}
 	}
 	a.bookmarkGallery = nil
+	a.pruneBookmarkMediaStores()
+}
+
+// pruneBookmarkMediaStores removes directory entries whose weak pointer has
+// already been cleared by GC. Entries whose Store is still live (whether held
+// by the current gallery or by any in-flight background delete/rebuild/save/
+// spread/export goroutine) are intentionally retained so re-entering the same
+// directory always reuses that instance and its persistMu write lock.
+func (a *app) pruneBookmarkMediaStores() {
+	for dir, wp := range a.bmMediaStores {
+		if wp.Value() == nil {
+			delete(a.bmMediaStores, dir)
+		}
+	}
+	if len(a.bmMediaStores) == 0 {
+		a.bmMediaStores = nil
+	}
 }
 
 func (a *app) markBookmarkGalleryStale() {
@@ -1401,36 +1420,46 @@ func (a *app) bookmarkMediaStore() (*bookmarkmedia.Store, error) {
 	owner := a.offlineOwner().Key()
 	dir := bookmarkmedia.Dir(root, owner)
 	if dir == "" {
-		if g.media != nil || g.mediaOwner != "" || g.mediaRoot != "" {
+		if g.media != nil || g.mates != nil || g.mediaOwner != "" || g.mediaRoot != "" {
 			retireBookmarkMedia(g)
 		}
 		return nil, bookmarkmedia.ErrNoLocation
 	}
-	if g.media != nil && g.mediaOwner == owner && g.mediaRoot == root {
-		err := g.media.ManifestError()
-		if isRecoverableManifestErr(err) {
-			a.maybeAutoRebuildBookmarkMedia(g.media)
+	if g.mediaOwner == owner && g.mediaRoot == root {
+		if g.media != nil {
+			err := g.media.ManifestError()
+			if isRecoverableManifestErr(err) {
+				a.maybeAutoRebuildBookmarkMedia(g.media)
+			}
+			return g.media, err
 		}
-		return g.media, err
+	} else {
+		retireBookmarkMedia(g)
 	}
-	retireBookmarkMedia(g)
 	if a.bmMediaStores == nil {
-		a.bmMediaStores = map[string]*bookmarkmedia.Store{}
+		a.bmMediaStores = map[string]weak.Pointer[bookmarkmedia.Store]{}
 	}
-	if st := a.bmMediaStores[dir]; st != nil {
-		g.media, g.mediaOwner, g.mediaRoot = st, owner, root
-		err := st.ManifestError()
-		if isRecoverableManifestErr(err) {
-			a.maybeAutoRebuildBookmarkMedia(st)
+	if wp, ok := a.bmMediaStores[dir]; ok {
+		if st := wp.Value(); st != nil {
+			g.media, g.mediaOwner, g.mediaRoot = st, owner, root
+			err := st.ManifestError()
+			if isRecoverableManifestErr(err) {
+				a.maybeAutoRebuildBookmarkMedia(st)
+			}
+			return st, err
 		}
-		return st, err
+		delete(a.bmMediaStores, dir)
 	}
 	st, err := bookmarkmedia.Open(root, owner)
 	if st == nil {
 		g.media, g.mediaOwner, g.mediaRoot = nil, owner, root
 		return nil, err
 	}
-	a.bmMediaStores[dir] = st
+	a.pruneBookmarkMediaStores()
+	if a.bmMediaStores == nil {
+		a.bmMediaStores = map[string]weak.Pointer[bookmarkmedia.Store]{}
+	}
+	a.bmMediaStores[dir] = weak.Make(st)
 	g.media, g.mediaOwner, g.mediaRoot = st, owner, root
 	merr := st.ManifestError()
 	if isRecoverableManifestErr(merr) {
