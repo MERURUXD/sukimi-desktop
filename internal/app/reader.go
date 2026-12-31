@@ -182,7 +182,7 @@ type reader struct {
 	// cross holds the current chapter transition and crossSeq changes on each replacement (readercross.go).
 	// ended records local completion from trackProgress or stripEnds for the completion notice, not server acknowledgment. miss holds a failed next-chapter prefetch.
 	// pushed is a pending advance from chapter end, including Continue Reading in strip mode. Leaving the end invalidates it (stillPushed).
-	// pulled is the symmetric pending turn backward from chapter start. Leaving page 0 half 0 invalidates it (stillPulled).
+	// pulled is the symmetric pending turn backward from chapter start. Leaving page 0 half 0 (or scrolling away from the top in strip mode) invalidates it (stillPulled).
 	cross    crossing
 	crossSeq uint64
 	ended    map[step]bool
