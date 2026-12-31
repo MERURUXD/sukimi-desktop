@@ -107,7 +107,7 @@ func TestBookmarkThumbFlight(t *testing.T) {
 	if len(marks) != 2 {
 		t.Fatalf("got %d bookmarks", len(marks))
 	}
-	colors := []color.RGBA{{245, 12, 120, 255}, {18, 220, 90, 255}}
+	colors := []color.RGBA{{245, 12, 12, 255}, {18, 220, 90, 255}}
 	cache := h.a.ensureBookmarkThumbs()
 	for i, bm := range marks {
 		key := bookmarkmedia.Key{MangaID: d.m.id, ChapterID: bm.chID, Page: bm.page}
@@ -319,7 +319,8 @@ func hueBox(img *image.RGBA, red bool) image.Rectangle {
 			c := img.RGBAAt(x, y)
 			d := int(c.G) - int(c.R)
 			if red {
-				d = int(c.R) - int(c.G) - 80 // the page has warm accents of its own
+				// Exclude warm accents and the pink Bangumi icon behind the panel.
+				d = int(c.R) - int(max(c.G, c.B)) - 80
 			}
 			if d > 60 {
 				box = box.Union(image.Rect(x, y, x+1, y+1))

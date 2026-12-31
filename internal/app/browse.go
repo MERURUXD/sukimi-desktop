@@ -567,7 +567,11 @@ func primarySmall(key, label string) ui.Element {
 	return solidFace(b, style.Palette.Accent, 14)
 }
 
-func (a *app) iconTile(path, name string, size, r float32) {
+func (a *app) iconTile(path, name, extension string, size, r float32) {
+	if bmp := sourceSiteIcon(extension, name); bmp != nil {
+		siteIconTile(bmp, size, r)
+		return
+	}
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	m := a.iconRef(path)
@@ -640,7 +644,7 @@ func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
 		if s.managed {
 			localFolderIcon()
 		} else {
-			a.iconTile(s.icon, srcName, 36, 8)
+			a.iconTile(s.icon, srcName, s.ext, 36, 8)
 		}
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -713,7 +717,7 @@ func (a *app) extRow(m locales.Messages, e *extension) {
 	row.OnHover(hov.Set)
 	show := func() bool { return hov.Get() || row.FocusWithin() }
 	row.Children(func() {
-		a.iconTile(e.icon, e.name, 36, 8)
+		a.iconTile(e.icon, e.name, e.pkg, 36, 8)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 				ui.Text(e.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))

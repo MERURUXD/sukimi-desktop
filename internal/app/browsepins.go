@@ -170,7 +170,7 @@ func (a *app) pinRowView(m locales.Messages, b *browse, s *source) {
 	srcName := src.displayName(m)
 	ui.Column().Key("pin" + src.id).Style(style.Padding(0, 0, 18, 0)).Children(func() {
 		ui.Row().Style(style.Height(32), style.Gap(10), style.Align(style.Center), style.Padding(a.pagePad(0, shelfRight, 0, 10))).Children(func() {
-			a.iconTile(src.icon, srcName, 24, 6)
+			a.iconTile(src.icon, srcName, src.ext, 24, 6)
 			name := ui.Text(srcName).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 			a.zoomingName(src.id, zoomRow, name, fontTitle, float32(style.Bold))
 			ui.Text(joinDot(languageName(m, langGroup(src.lang)), listing)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
