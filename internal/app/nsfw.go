@@ -464,7 +464,10 @@ func (a *app) nsfwSettings() {
 			if n > 0 {
 				value = m.SettingsNSFWMarkedCount(n)
 			}
-			settingsLink("settings-nsfw-marks", m.SettingsNSFWMarks(), "", value, act(func() { a.openSettingsPage(pageNSFWMarks) }))
+			a.returnSettingsPageFocus(
+				settingsLink("settings-nsfw-marks", m.SettingsNSFWMarks(), "", value, act(func() { a.openSettingsPage(pageNSFWMarks) })),
+				"settings-nsfw-marks",
+			)
 		})
 	})
 }

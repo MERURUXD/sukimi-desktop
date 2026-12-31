@@ -142,20 +142,41 @@ func (a *app) layoutIndexState() {
 			case x.confirm:
 				settingsConfirmActions(settingsConfirmOpts{
 					CancelLabel:  m.ReaderCancel(),
+					CancelKey:    readerMetaClearKey + "-cancel",
 					ConfirmLabel: m.ReaderClearAll(),
+					ConfirmKey:   "reader-meta-clear-confirm",
+					FocusCancel:  a.takeSettingsConfirmCancelFocus(readerMetaClearKey, false),
 					AskedAt:      &x.askedAt,
-					OnCancel:     func() { x.confirm = false },
-					OnConfirm:    a.clearLayouts,
+					OnCancel: func() {
+						a.settingsConfirmFocusCancel = ""
+						a.armSettingsConfirmRefocus(readerMetaClearKey)
+						x.confirm = false
+					},
+					OnConfirm: func() {
+						a.settingsConfirmFocusCancel = ""
+						a.clearLayouts()
+					},
 				})
 			case x.clearErr != nil:
 				// A failed clear needs a new confirmation before retrying the deletion.
 				// The error stays until then, so canceling keeps the retry offered.
-				settingsQuietButton(m.ReaderClearAgain()).OnClick(act(func() { x.confirm, x.askedAt = true, c.Now() }))
+				b := settingsQuietButton(m.ReaderClearAgain()).Key("reader-meta-clear-again").OnClick(act(func() {
+					x.confirm, x.askedAt = true, c.Now()
+					a.armSettingsConfirmCancel(readerMetaClearKey)
+				}))
+				a.returnSettingsConfirmFocus(b, readerMetaClearKey, false)
 			case n > 0:
-				b := settingsQuietButton(m.ReaderClear()).Disabled(a.metaWrites.busy()).OnClick(act(func() { x.confirm, x.cleared, x.askedAt = true, false, c.Now() }))
-				if a.metaWrites.busy() && !a.metaWrites.clearing {
+				busy := a.metaWrites.busy()
+				b := settingsQuietButton(m.ReaderClear()).Key(readerMetaClearKey).Disabled(busy).OnClick(act(func() {
+					x.confirm, x.cleared, x.askedAt = true, false, c.Now()
+					a.armSettingsConfirmCancel(readerMetaClearKey)
+				}))
+				if busy && !a.metaWrites.clearing {
 					b.Tooltip(m.ReaderClearBusy())
 				}
+				a.returnSettingsConfirmFocus(b, readerMetaClearKey, busy)
+			default:
+				a.finishSettingsConfirmRefocus(readerMetaClearKey, "read")
 			}
 		})
 	})

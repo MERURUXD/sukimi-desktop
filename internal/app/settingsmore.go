@@ -27,8 +27,8 @@ func (a *app) categoryTabShown() bool {
 	return a.section == sectionSettings && a.settingsTab == "library" && !a.managesShelves()
 }
 
-func toolButton(key, label string, icon *ui.SVG, off bool, do func()) {
-	kitIconButton(label, icon, kitButtonOpts{
+func toolButton(key, label string, icon *ui.SVG, off bool, do func()) ui.Element {
+	return kitIconButton(label, icon, kitButtonOpts{
 		Variant:  btnGhost,
 		Size:     sizeSM,
 		Disabled: off,
@@ -198,6 +198,9 @@ func (a *app) categorySettings() {
 				}
 				a.manageCategoryRow(m, k, pos, len(editable), busy)
 			}
+			if !busy && m.remove == nil {
+				a.finishSettingsConfirmRefocus("cat-delete-", "library")
+			}
 		})
 		settingsShow(live(func() bool { return m.state.loaded }), func() {
 			busyFn := live(func() bool { return m.action != categoryIdle || m.state.loading || a.libraryWriting })
@@ -261,13 +264,17 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 	deleting := m.remove != nil && m.remove.id == id
 	tile.Children(func() {
 		if deleting {
+			key := catDeleteKey(id)
+			cancelOff := !m.action.idle()
 			settingsConfirmRow(settingsConfirmOpts{
 				Title:           msgs.SettingsCategoryDeletePrompt(k.name),
 				Hint:            msgs.SettingsCategoryDeleteHint(),
+				CancelKey:       key + "-cancel",
 				ConfirmLabel:    msgs.SettingsActionDelete(),
 				ConfirmKey:      "settings-category-delete-confirm",
 				ConfirmVariant:  btnDanger,
-				CancelDisabled:  !m.action.idle(),
+				FocusCancel:     a.takeSettingsConfirmCancelFocus(key, cancelOff),
+				CancelDisabled:  cancelOff,
 				ConfirmDisabled: busy,
 				OnCancel:        a.cancelCategoryDeletion,
 				OnConfirm:       a.confirmCategoryDeletion,
@@ -323,7 +330,11 @@ func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, tota
 						d.renameID, d.rename, d.renameSent = id, k.name, false
 						m.actionStatus, m.actionProblem = nil, false
 					})
-					toolButton("delete", msgs.SettingsDeleteCategory(k.name), iconTrash, off, func() { a.requestCategoryDeletion(id) })
+					a.returnSettingsConfirmFocus(
+						toolButton("delete", msgs.SettingsDeleteCategory(k.name), iconTrash, off, func() { a.requestCategoryDeletion(id) }),
+						catDeleteKey(id),
+						off,
+					)
 				})
 				toggle(live(func() bool {
 					if cur := m.find(id); cur != nil {
@@ -403,6 +414,10 @@ func (a *app) extensionSettings() {
 			}
 			for _, s := range e.items {
 				a.storeRow(e, s, busy)
+			}
+			if !busy && e.remove == nil {
+				a.finishSettingsConfirmRefocus("store-remove-", "sources")
+				a.finishSettingsConfirmRefocus("store-trust-", "sources")
 			}
 			if st.loaded && len(e.items) == 0 {
 				settingsNote(m.SettingsNoExtensionStores())
@@ -514,13 +529,17 @@ func (a *app) storeRow(e *extensionStores, s extensionStore, busy bool) {
 	_, signed := a.conn.(backend.SignedStores)
 	settingsListTile().Key("store-" + s.indexURL).Label(name).Children(func() {
 		if removing {
+			key := storeRemoveKey(s.indexURL)
+			cancelOff := e.action != extensionStoreIdle
 			settingsConfirmRow(settingsConfirmOpts{
 				Title:           m.SettingsRemoveExtensionPrompt(name),
 				Hint:            m.SettingsRemoveExtensionHint(),
+				CancelKey:       key + "-cancel",
 				ConfirmLabel:    m.SettingsRemove(),
 				ConfirmKey:      "settings-extension-remove-confirm",
 				ConfirmVariant:  btnDanger,
-				CancelDisabled:  e.action != extensionStoreIdle,
+				FocusCancel:     a.takeSettingsConfirmCancelFocus(key, cancelOff),
+				CancelDisabled:  cancelOff,
 				ConfirmDisabled: busy,
 				OnCancel:        a.cancelExtensionStoreRemoval,
 				OnConfirm:       a.confirmExtensionStoreRemoval,
@@ -528,6 +547,8 @@ func (a *app) storeRow(e *extensionStores, s extensionStore, busy bool) {
 			return
 		}
 		if change != nil {
+			key := storeTrustKey(s.id)
+			cancelOff := e.action != extensionStoreIdle
 			settingsConfirmRow(settingsConfirmOpts{
 				Body: func() {
 					ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
@@ -537,10 +558,12 @@ func (a *app) storeRow(e *extensionStores, s extensionStore, busy bool) {
 						settingHint(m.SettingsExtensionKeyChangedHint())
 					})
 				},
+				CancelKey:       key + "-cancel",
 				ConfirmLabel:    m.SettingsExtensionKeyTrust(),
 				ConfirmKey:      "settings-extension-key-trust",
 				ConfirmVariant:  btnPrimary,
-				CancelDisabled:  e.action != extensionStoreIdle,
+				FocusCancel:     a.takeSettingsConfirmCancelFocus(key, cancelOff),
+				CancelDisabled:  cancelOff,
 				ConfirmDisabled: busy,
 				OnCancel:        a.cancelStoreKeyChange,
 				OnConfirm:       a.trustStoreKey,
@@ -563,10 +586,19 @@ func (a *app) storeRow(e *extensionStores, s extensionStore, busy bool) {
 					ui.Text(m.SettingsExtensionStoreFingerprint(s.fingerprint)).Style(style.FontSize(fontSmall), mutedTextStyle(tk), style.SingleLine(true))
 				}
 			})
+			off := busy || e.remove != nil
 			if signed {
-				toolButton("refresh", m.SettingsExtensionStoreRefreshTooltip(name), iconRefresh, busy || e.remove != nil, func() { a.refreshExtensionStore(s.id) })
+				a.returnSettingsConfirmFocus(
+					toolButton("refresh", m.SettingsExtensionStoreRefreshTooltip(name), iconRefresh, off, func() { a.refreshExtensionStore(s.id) }),
+					storeTrustKey(s.id),
+					off,
+				)
 			}
-			toolButton("remove", m.SettingsRemoveExtensionTooltip(name), iconTrash, busy || e.remove != nil, func() { a.requestExtensionStoreRemoval(s.indexURL) })
+			a.returnSettingsConfirmFocus(
+				toolButton("remove", m.SettingsRemoveExtensionTooltip(name), iconTrash, off, func() { a.requestExtensionStoreRemoval(s.indexURL) }),
+				storeRemoveKey(s.indexURL),
+				off,
+			)
 		})
 	})
 }

@@ -282,11 +282,15 @@ func (a *app) usersSection() {
 						}, nil)
 					}, func() {
 						id := u.ID
+						a.settingsConfirmFocusCancel = ""
 						v.deleteFor = 0
 						run(func() error { return accounts.DeleteUser(ctx, id) }, func(err error) catalogError {
 							return func(m locales.Messages) string { return m.SettingsDeleteUserFailed(errorDetail(m, err)) }
 						}, nil)
 					})
+				}
+				if !v.busy && v.deleteFor == 0 {
+					a.finishSettingsConfirmRefocus("user-delete-", tabServer)
 				}
 			})
 			busyFn := live(func() bool { return v.busy })
@@ -332,15 +336,21 @@ func (a *app) userRow(v *accountsView, u backend.User, reset, remove func()) {
 	}
 	tile.Children(func() {
 		if v.deleteFor == u.ID {
+			key := userDeleteKey(u.ID)
 			settingsConfirmRow(settingsConfirmOpts{
 				Title:           m.SettingsDeleteUserPrompt(u.Name),
 				Hint:            m.SettingsDeleteUserHint(),
+				CancelKey:       key + "-cancel",
 				ConfirmLabel:    m.SettingsActionDelete(),
+				ConfirmKey:      "settings-user-delete-confirm",
 				ConfirmVariant:  btnDanger,
+				FocusCancel:     a.takeSettingsConfirmCancelFocus(key, v.busy),
 				CancelDisabled:  v.busy,
 				ConfirmDisabled: v.busy,
 				OnCancel: func() {
 					if !v.busy {
+						a.settingsConfirmFocusCancel = ""
+						a.armSettingsConfirmRefocus(key)
 						v.deleteFor = 0
 					}
 				},
@@ -374,9 +384,14 @@ func (a *app) userRow(v *accountsView, u backend.User, reset, remove func()) {
 						settingsTextButton(m.SettingsResetPassword()).Disabled(off).OnClick(act(func() {
 							v.resetFor, v.deleteFor, v.resetPassword, v.problem = u.ID, 0, "", nil
 						}))
-						toolButton("delete", m.SettingsDeleteUser(u.Name), iconTrash, off, func() {
-							v.deleteFor, v.resetFor, v.resetPassword, v.problem = u.ID, 0, "", nil
-						})
+						a.returnSettingsConfirmFocus(
+							toolButton("delete", m.SettingsDeleteUser(u.Name), iconTrash, off, func() {
+								v.deleteFor, v.resetFor, v.resetPassword, v.problem = u.ID, 0, "", nil
+								a.armSettingsConfirmCancel(userDeleteKey(u.ID))
+							}),
+							userDeleteKey(u.ID),
+							off,
+						)
 					})
 				}
 			}

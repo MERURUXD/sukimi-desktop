@@ -195,6 +195,7 @@ func (a *app) offlineOrphanRows() {
 	ui.Dynamic(func() {
 		epoch.Get()
 		if len(o.items) == 0 {
+			a.finishSettingsConfirmRefocus("offline-orphan-delete-", "storage")
 			return
 		}
 		settingsSection("", "", func() {
@@ -216,19 +217,29 @@ func (a *app) offlineOrphanRows() {
 					facts = append(facts, m.SettingsOfflineOrphanPending(x.Pending))
 				}
 				owner := x.Owner
+				orphanKey := offlineOrphanDeleteKey(owner)
 				settingsTile().Label(title).Children(func() {
 					if o.confirm != nil && *o.confirm == owner {
 						settingsConfirmRow(settingsConfirmOpts{
 							Title:           m.SettingsOfflineOrphanPrompt(),
 							Hint:            m.SettingsOfflineOrphanPromptHint(),
+							CancelKey:       orphanKey + "-cancel",
 							ConfirmLabel:    m.SettingsDelete(),
 							ConfirmKey:      "settings-offline-orphan-delete",
 							ConfirmVariant:  btnDanger,
+							FocusCancel:     a.takeSettingsConfirmCancelFocus(orphanKey, off),
 							CancelDisabled:  off,
 							ConfirmDisabled: off,
 							AskedAt:         &o.askedAt,
-							OnCancel:        func() { o.confirm = nil },
-							OnConfirm:       func() { a.discardOfflineOrphan(owner) },
+							OnCancel: func() {
+								a.settingsConfirmFocusCancel = ""
+								a.armSettingsConfirmRefocus(orphanKey)
+								o.confirm = nil
+							},
+							OnConfirm: func() {
+								a.settingsConfirmFocusCancel = ""
+								a.discardOfflineOrphan(owner)
+							},
 						})
 						return
 					}
@@ -238,9 +249,17 @@ func (a *app) offlineOrphanRows() {
 							settingHint(strings.Join(facts, " · "))
 							settingHint(m.SettingsOfflineOrphanHint())
 						})
-						kitButton(m.SettingsDelete(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Ink: kitTokens().Danger}).Disabled(off || o.confirm != nil).OnClick(act(func() { o.confirm, o.askedAt = &owner, c.Now() }))
+						btnOff := off || o.confirm != nil
+						b := kitButton(m.SettingsDelete(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Ink: kitTokens().Danger}).Key(orphanKey).Disabled(btnOff).OnClick(act(func() {
+							o.confirm, o.askedAt = &owner, c.Now()
+							a.armSettingsConfirmCancel(orphanKey)
+						}))
+						a.returnSettingsConfirmFocus(b, orphanKey, btnOff)
 					})
 				})
+			}
+			if !off && o.confirm == nil {
+				a.finishSettingsConfirmRefocus("offline-orphan-delete-", "storage")
 			}
 		})
 	})

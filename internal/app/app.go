@@ -241,16 +241,25 @@ type app struct {
 	serverConf       *serverConf
 	serverBackups    *serverBackups
 	// dial identifies servers and opens sessions, including embedded Shiki.
-	dial                      *connect.Dialer
-	syncBackend               backend.Sync // nil uses the server's implementation; tests can inject one.
-	settingsTab, settingsBack string
-	settingsPage              string // Key in settingsPages for the open subpage; empty shows the section itself.
-	settingsSeen              string
-	settingsFresh             bool
-	lookDetail                *detail          // What the preview in Settings › Appearance shows when no detail page is open.
-	lookSliding               *ui.Signal[bool] // The preview of the glass is scrolling, so the one of the detail page holds still.
-	drafts                    settingsDrafts
-	askOut                    bool
+	dial                           *connect.Dialer
+	syncBackend                    backend.Sync // nil uses the server's implementation; tests can inject one.
+	settingsTab, settingsBack      string
+	settingsPage                   string                // Key in settingsPages for the open subpage; empty shows the section itself.
+	settingsPageOpener             string                // settingsLinkRow key on the parent tab to restore focus to when leaving settingsPage.
+	settingsPageFresh              bool                  // Focus settings-page-back once when entering a subpage.
+	settingsPageRefocus            bool                  // Restore focus to settingsPageOpener once when returning from a subpage.
+	settingsConfirmFocusCancel     string                // Confirmation key whose Cancel button should AutoFocus once when opened.
+	settingsConfirmRefocus         string                // Trigger button key to focus once after dismissing a settings inline confirmation.
+	settingsConfirmRefocusDeferred bool                  // True once returnSettingsConfirmFocus saw a disabled target and deferred restoration.
+	settingsNavEl                  map[string]ui.Element // Mounted settings sidebar items for fallback focus restoration.
+	settingsBackEl                 ui.Element            // Mounted top-left settings back button for fallback focus restoration.
+	settingsPageBackEl             ui.Element            // Mounted subpage back button for fallback focus restoration.
+	settingsSeen                   string
+	settingsFresh                  bool
+	lookDetail                     *detail          // What the preview in Settings › Appearance shows when no detail page is open.
+	lookSliding                    *ui.Signal[bool] // The preview of the glass is scrolling, so the one of the detail page holds still.
+	drafts                         settingsDrafts
+	askOut                         bool
 
 	detail            *detail
 	flight            *flight

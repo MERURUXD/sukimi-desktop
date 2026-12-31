@@ -1,6 +1,8 @@
 package app
 
 import (
+	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -111,6 +113,20 @@ var settingsPages = map[string]settingsPage{
 	pageLicenses:        {tab: "about", label: locales.Messages.SettingsAboutLicensesTitle, view: (*app).licensesPage},
 }
 
+// settingsPageOpeners maps each settings subpage to the settingsLinkRow key on its parent tab for return focus.
+var settingsPageOpeners = map[string]string{
+	pageShikiStorage:    pageShikiStorage,
+	pageOfflineStorage:  pageOfflineStorage,
+	pageBookmarkStorage: pageBookmarkStorage,
+	pageImageStorage:    pageImageStorage,
+	pageAIStorage:       pageAIStorage,
+	pageReaderKeys:      "settings-reader-keys",
+	pageShelves:         "manage-shelves",
+	pageDownloadScope:   "download-scope",
+	pageNSFWMarks:       "settings-nsfw-marks",
+	pageLicenses:        "settings-licenses-open",
+}
+
 func currentSettingsTab(id string) settingsTab {
 	for _, t := range settingsTabs {
 		if t.id == id {
@@ -139,7 +155,139 @@ func (a *app) shownSettingsPage() (settingsPage, bool) {
 	return p, true
 }
 
-func (a *app) openSettingsPage(id string) { a.settingsPage = id }
+func (a *app) openSettingsPage(id string) {
+	if id == "" {
+		a.closeSettingsPage()
+		return
+	}
+	a.settingsPage = id
+	a.settingsPageFresh = true
+	a.settingsPageRefocus = false
+	a.settingsPageOpener = settingsPageOpeners[id]
+	a.settingsConfirmFocusCancel = ""
+	a.clearSettingsConfirmRefocus()
+}
+
+func (a *app) closeSettingsPage() {
+	if a.settingsPage == "" {
+		return
+	}
+	if a.settingsPageOpener == "" {
+		a.settingsPageOpener = settingsPageOpeners[a.settingsPage]
+	}
+	a.settingsPage = ""
+	a.settingsPageFresh = false
+	a.settingsPageRefocus = a.settingsPageOpener != ""
+	a.settingsConfirmFocusCancel = ""
+	a.clearSettingsConfirmRefocus()
+}
+
+// armSettingsConfirmCancel requests one-shot AutoFocus on the Cancel button for key when its inline confirmation opens.
+func (a *app) armSettingsConfirmCancel(key string) {
+	a.settingsConfirmFocusCancel = key
+}
+
+// armSettingsConfirmRefocus records the trigger button key to focus once after dismissing an inline confirmation.
+func (a *app) armSettingsConfirmRefocus(key string) {
+	a.settingsConfirmRefocus = key
+	a.settingsConfirmRefocusDeferred = false
+}
+
+// clearSettingsConfirmRefocus clears any pending inline confirmation refocus request.
+func (a *app) clearSettingsConfirmRefocus() {
+	a.settingsConfirmRefocus = ""
+	a.settingsConfirmRefocusDeferred = false
+}
+
+// takeSettingsConfirmCancelFocus consumes the one-shot Cancel AutoFocus for key once the Cancel button is enabled.
+func (a *app) takeSettingsConfirmCancelFocus(key string, disabled bool) bool {
+	if !disabled && a.settingsConfirmFocusCancel != "" && a.settingsConfirmFocusCancel == key {
+		a.settingsConfirmFocusCancel = ""
+		return true
+	}
+	return false
+}
+
+func settingsRootFocused() bool {
+	if c := ui.Current(); c != nil {
+		if root := c.Root(); root.Valid() {
+			return ui.Untrack(root.FocusWithin)
+		}
+	}
+	return false
+}
+
+// returnSettingsPageFocus gives b keyboard focus once if it opened the settings subpage that was just left.
+func (a *app) returnSettingsPageFocus(b ui.Element, key string) ui.Element {
+	if a.settingsPageRefocus && a.settingsPageOpener == key {
+		a.settingsPageRefocus = false
+		a.settingsPageOpener = ""
+		b.AutoFocus(ui.FocusOptions{PreventScroll: true})
+	}
+	return b
+}
+
+// returnSettingsConfirmFocus gives b keyboard focus once if its inline confirmation was just dismissed.
+// When b is disabled, the pending key is deferred until b becomes enabled unless the user moves focus elsewhere first.
+func (a *app) returnSettingsConfirmFocus(b ui.Element, key string, disabled bool) ui.Element {
+	if a.settingsConfirmRefocus != "" && a.settingsConfirmRefocus == key {
+		if disabled {
+			a.settingsConfirmRefocusDeferred = true
+			return b
+		}
+		deferred := a.settingsConfirmRefocusDeferred
+		a.clearSettingsConfirmRefocus()
+		if deferred && settingsRootFocused() {
+			return b
+		}
+		b.AutoFocus(ui.FocusOptions{PreventScroll: true})
+	}
+	return b
+}
+
+// focusSettingsFallback moves keyboard focus to an available mounted Settings control when the
+// original return-focus target has been unmounted.
+func (a *app) focusSettingsFallback(tabID string) {
+	if a.settingsPage != "" && a.settingsPageBackEl.Valid() {
+		a.settingsPageBackEl.Focus(ui.FocusOptions{PreventScroll: true})
+		return
+	}
+	if el, ok := a.settingsNavEl[tabID]; ok && el.Valid() {
+		el.Focus(ui.FocusOptions{PreventScroll: true})
+		return
+	}
+	if a.settingsBackEl.Valid() {
+		a.settingsBackEl.Focus(ui.FocusOptions{PreventScroll: true})
+	}
+}
+
+// finishSettingsConfirmRefocus clears a pending confirm refocus matching prefix if its trigger
+// button was not mounted in the current render and restores focus to a fallback Settings control
+// unless the user already moved focus elsewhere while waiting.
+func (a *app) finishSettingsConfirmRefocus(prefix, tabID string) {
+	if a.settingsConfirmRefocus != "" && strings.HasPrefix(a.settingsConfirmRefocus, prefix) {
+		deferred := a.settingsConfirmRefocusDeferred
+		a.clearSettingsConfirmRefocus()
+		if deferred && settingsRootFocused() {
+			return
+		}
+		a.focusSettingsFallback(tabID)
+	}
+}
+
+const (
+	settingsSignOutKey = "settings-sign-out"
+	readerMetaClearKey = "reader-meta-clear"
+)
+
+func catDeleteKey(id int) string       { return "cat-delete-" + strconv.Itoa(id) }
+func tagDeleteKey(name string) string  { return "tag-delete-" + name }
+func userDeleteKey(id int) string      { return "user-delete-" + strconv.Itoa(id) }
+func storeRemoveKey(url string) string { return "store-remove-" + url }
+func storeTrustKey(id string) string   { return "store-trust-" + id }
+func offlineOrphanDeleteKey(o backend.Account) string {
+	return fmt.Sprintf("offline-orphan-delete-%s-%s-%d", o.Kind, o.ID, o.User)
+}
 
 // settingsBackStep dismisses an open inline confirmation or short form first,
 // then returns from a subpage to its parent tab, or exits Settings from a tab.
@@ -149,7 +297,7 @@ func (a *app) settingsBackStep() {
 		if a.dismissSettingsInline(true) {
 			return
 		}
-		a.settingsPage = ""
+		a.closeSettingsPage()
 		return
 	}
 	if a.dismissSettingsInline(false) {
@@ -176,6 +324,8 @@ func (a *app) dismissSettingsInline(subpage bool) bool {
 		case pageOfflineStorage:
 			if a.offlineOrphans.confirm != nil {
 				if !a.offlineOrphans.busy && !a.offlineMoving {
+					a.settingsConfirmFocusCancel = ""
+					a.armSettingsConfirmRefocus(offlineOrphanDeleteKey(*a.offlineOrphans.confirm))
 					a.offlineOrphans.confirm = nil
 				}
 				return true
@@ -194,11 +344,15 @@ func (a *app) dismissSettingsInline(subpage bool) bool {
 			return true
 		}
 		if a.askOut {
+			a.settingsConfirmFocusCancel = ""
+			a.armSettingsConfirmRefocus(settingsSignOutKey)
 			a.askOut = false
 			return true
 		}
 		if v := a.accounts; v != nil && v.deleteFor != 0 {
 			if !v.busy {
+				a.settingsConfirmFocusCancel = ""
+				a.armSettingsConfirmRefocus(userDeleteKey(v.deleteFor))
 				v.deleteFor = 0
 			}
 			return true
@@ -211,6 +365,10 @@ func (a *app) dismissSettingsInline(subpage bool) bool {
 		}
 	case "library":
 		if t := &a.tagManage; t.editing != "" || t.confirm != "" {
+			if t.confirm != "" {
+				a.settingsConfirmFocusCancel = ""
+				a.armSettingsConfirmRefocus(tagDeleteKey(t.confirm))
+			}
 			t.editing, t.text, t.confirm = "", "", ""
 			return true
 		}
@@ -242,6 +400,8 @@ func (a *app) dismissSettingsInline(subpage bool) bool {
 	case "read":
 		if x := a.layoutIndex; x != nil && x.confirm {
 			if !a.metaWrites.clearing {
+				a.settingsConfirmFocusCancel = ""
+				a.armSettingsConfirmRefocus(readerMetaClearKey)
 				x.confirm = false
 			}
 			return true
@@ -270,6 +430,8 @@ func (a *app) categoryRowBusy() bool {
 
 // clearSettingsPageInline resets non-busy inline state owned by a settings subpage.
 func (a *app) clearSettingsPageInline(page string) {
+	a.settingsConfirmFocusCancel = ""
+	a.clearSettingsConfirmRefocus()
 	switch page {
 	case pageShelves:
 		if a.shelfRowOpen() && !a.shelfManageBusy() {
@@ -319,12 +481,24 @@ func (a *app) clearSettingsInline() {
 	if l := a.trackerLogin; l != nil {
 		l.token = ""
 	}
+	a.settingsConfirmFocusCancel = ""
+	a.clearSettingsConfirmRefocus()
+	if a.section != sectionSettings || a.settingsPage == "" {
+		a.settingsPageFresh = false
+		a.settingsPageRefocus = false
+		a.settingsPageOpener = ""
+	}
 }
 
 func (a *app) leaveSettings() {
 	closeSettingTip()
 	a.menu = nil
 	a.settingsPage = ""
+	a.settingsPageFresh = false
+	a.settingsPageRefocus = false
+	a.settingsPageOpener = ""
+	a.settingsConfirmFocusCancel = ""
+	a.clearSettingsConfirmRefocus()
 	a.section = a.settingsBack
 	if a.section == "" || a.section == sectionSettings {
 		a.section = sectionLib
@@ -347,6 +521,12 @@ func (a *app) settingsHead(toggleRoom bool) {
 			animIcon(iconBack, 18, iconAnimOpts{Hovered: hov.Get})
 		})
 		b.OnClick(act(a.leaveSettings))
+		a.settingsBackEl = b
+		ui.OnCleanup(func() {
+			if a.settingsBackEl == b {
+				a.settingsBackEl = ui.Element{}
+			}
+		})
 		ui.Text(m.SettingsTitle()).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold))
 		ui.Spacer()
 		if toggleRoom {
@@ -394,7 +574,21 @@ func (a *app) settingsNav(t *ui.Theme) {
 		item.OnClick(act(func() {
 			a.settingsTab = tab.id
 			a.settingsPage = ""
+			a.settingsPageFresh = false
+			a.settingsPageRefocus = false
+			a.settingsPageOpener = ""
+			a.settingsConfirmFocusCancel = ""
+			a.clearSettingsConfirmRefocus()
 		}))
+		if a.settingsNavEl == nil {
+			a.settingsNavEl = map[string]ui.Element{}
+		}
+		a.settingsNavEl[tab.id] = item
+		ui.OnCleanup(func() {
+			if a.settingsNavEl[tab.id] == item {
+				delete(a.settingsNavEl, tab.id)
+			}
+		})
 		icon := tab.icon
 		item.Children(func() {
 			animIcon(icon, navGlyphSize, iconAnimOpts{
@@ -414,6 +608,14 @@ func (a *app) settingsNav(t *ui.Theme) {
 func (a *app) settingsView() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
+	root := c.Root()
+	ui.Watch(func() bool {
+		return root.Valid() && root.FocusWithin()
+	}, func(in, _ bool) {
+		if in && a.settingsConfirmRefocusDeferred {
+			a.clearSettingsConfirmRefocus()
+		}
+	})
 	var previous settingsRoute
 	ui.DynamicOn(live(func() settingsRoute {
 		tab := a.shownSettingsTab()
@@ -447,7 +649,19 @@ func (a *app) settingsView() {
 					a.storageMount(r.page)
 					trail = func() { a.storageTotal(m) }
 				}
-				text := settingsTitle(title, tab.label(m), sub, trail, act(func() { a.settingsPage = "" }))
+				focusBack := sub && a.settingsPageFresh
+				if focusBack {
+					a.settingsPageFresh = false
+				}
+				text, pageBack := settingsTitle(title, tab.label(m), sub, focusBack, trail, act(a.closeSettingsPage))
+				if sub && pageBack.Valid() {
+					a.settingsPageBackEl = pageBack
+					ui.OnCleanup(func() {
+						if a.settingsPageBackEl == pageBack {
+							a.settingsPageBackEl = ui.Element{}
+						}
+					})
+				}
 				if tab.id == "storage" && sub {
 					a.storageTitle(text)
 				}
@@ -456,6 +670,11 @@ func (a *app) settingsView() {
 					a.settingsSeen = key
 					view(a)
 				})
+				if !sub && a.settingsPageRefocus {
+					a.settingsPageRefocus = false
+					a.settingsPageOpener = ""
+					a.focusSettingsFallback(tab.id)
+				}
 			})
 			if tab.id == "storage" {
 				a.storageFlight(column, m)
@@ -466,19 +685,18 @@ func (a *app) settingsView() {
 
 // settingsTitle renders the tab title. On a subpage, the back button comes first and identifies the parent tab to screen readers and in its tooltip.
 // trail, which may be nil, draws at the right end.
-func settingsTitle(title, parent string, sub bool, trail, back func()) (text ui.Element) {
+func settingsTitle(title, parent string, sub, focusBack bool, trail, back func()) (text, backBtn ui.Element) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 		if sub {
-			hov := ui.NewSignal(false)
-			b := glassButton(ui.ButtonBase().Key("settings-page-back").Label(m.SettingsBackTo(parent)).Tooltip(m.SettingsBackTo(parent)).Style(
+			b := headerIcon(glassButton(ui.ButtonBase().Key("settings-page-back").Style(
 				style.Width(ctrlH), style.Height(ctrlH), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center),
-			), ui.Untrack(c.Theme), false)
-			b.OnHover(hov.Set)
-			b.Children(func() {
-				animIcon(iconBack, 18, iconAnimOpts{Hovered: hov.Get})
-			}).OnClick(back)
+			), ui.Untrack(c.Theme), false), m.SettingsBackTo(parent), iconBack, 18).OnClick(back)
+			if focusBack {
+				b.AutoFocus(ui.FocusOptions{PreventScroll: true})
+			}
+			backBtn = b
 		}
 		text = ui.Text(title).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.MinWidth(0))
 		if trail != nil {
@@ -486,7 +704,7 @@ func settingsTitle(title, parent string, sub bool, trail, back func()) (text ui.
 			trail()
 		}
 	})
-	return text
+	return text, backBtn
 }
 
 func (a *app) generalSettings() {
@@ -756,7 +974,10 @@ func (a *app) readSettings() {
 	})
 	a.upscaleSettings()
 	settingsSection("", "", func() {
-		settingsLink("settings-reader-keys", m.SettingsReaderOperations(), "", "", act(func() { a.openSettingsPage(pageReaderKeys) }))
+		a.returnSettingsPageFocus(
+			settingsLink("settings-reader-keys", m.SettingsReaderOperations(), "", "", act(func() { a.openSettingsPage(pageReaderKeys) })),
+			"settings-reader-keys",
+		)
 	})
 }
 
@@ -826,15 +1047,27 @@ func (a *app) serverSettings() {
 			a.changePasswordRow()
 			settingRow(m.SettingsSignedIn(), "", func() {
 				ui.Show(live(func() bool { return !a.askOut }), func() {
-					settingsTextButtonEnd(m.SettingsServerSignOut()).OnClick(act(func() { a.askOut = true }))
+					b := settingsTextButtonEnd(m.SettingsServerSignOut()).Key(settingsSignOutKey).OnClick(act(func() {
+						a.askOut = true
+						a.armSettingsConfirmCancel(settingsSignOutKey)
+					}))
+					a.returnSettingsConfirmFocus(b, settingsSignOutKey, false)
 				})
 				ui.Show(live(func() bool { return a.askOut }), func() {
 					ui.Row().Style(style.Gap(8)).Children(func() {
 						settingsConfirmActions(settingsConfirmOpts{
+							CancelKey:      settingsSignOutKey + "-cancel",
 							ConfirmLabel:   m.SettingsServerConfirmSignOut(),
+							ConfirmKey:     "settings-sign-out-confirm",
 							ConfirmVariant: btnPrimary,
-							OnCancel:       func() { a.askOut = false },
+							FocusCancel:    a.takeSettingsConfirmCancelFocus(settingsSignOutKey, false),
+							OnCancel: func() {
+								a.settingsConfirmFocusCancel = ""
+								a.armSettingsConfirmRefocus(settingsSignOutKey)
+								a.askOut = false
+							},
 							OnConfirm: func() {
+								a.settingsConfirmFocusCancel = ""
 								a.askOut = false
 								a.signOut()
 							},

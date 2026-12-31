@@ -135,13 +135,16 @@ func TestSettingsConfirmFocusMatchesMain(t *testing.T) {
 		h.until("user delete confirm", func() bool {
 			return h.a.accounts.deleteFor != 0 && h.tt.HasText(zh.SettingsDeleteUserPrompt("读者丁"))
 		})
+		if !h.tt.Focused(zh.CommonCancel()) {
+			t.Fatalf("expected focus on %q after opening user delete confirm", zh.CommonCancel())
+		}
 		if h.tt.Focused(zh.SettingsActionDelete()) {
 			t.Fatalf("expected focus NOT to land on %q after opening user delete confirm", zh.SettingsActionDelete())
 		}
 		h.tt.KeyPress(0, ui.KeyEnter)
 		h.settle()
-		if h.a.accounts.deleteFor == 0 || !h.tt.HasText(zh.SettingsDeleteUserPrompt("读者丁")) {
-			t.Fatalf("pressing Enter immediately after opening user delete confirm must not delete user")
+		if h.a.accounts.deleteFor != 0 || !h.tt.HasText("读者丁") {
+			t.Fatalf("pressing Enter immediately after opening user delete confirm must cancel without deleting user (deleteFor=%d)", h.a.accounts.deleteFor)
 		}
 	})
 }
