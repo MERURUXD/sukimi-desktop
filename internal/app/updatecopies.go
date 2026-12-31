@@ -197,9 +197,10 @@ func (a *app) canDownloadUpdate(ch feedChapter) bool {
 	return a.serverFileAvailable(ch.id) && a.downloadSourceAllowed(ch.sourceID)
 }
 
-// A download can complete between queue polls, after the feed was loaded.
+// Live Suwayomi rows already incorporate newer completions and deletions.
+// Snapshots and other backends can still use an inventory-only completion.
 func (a *app) updateCopySaved(id int, downloaded bool) bool {
-	if q := a.downloads; q != nil && !downloaded {
+	if q := a.downloads; q != nil && !downloaded && (a.updates == nil || !a.updates.liveFiles) {
 		_, downloaded = q.collection.byChapter[id]
 	}
 	return downloaded && a.serverFileAvailable(id) || a.offlineHas(id)

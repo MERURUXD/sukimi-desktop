@@ -78,10 +78,26 @@ func (a *app) applySavedDownloads(r []backend.Downloaded, counts map[int]int) {
 		d.mangas[ch.Manga] = downloadedManga{ch.MangaDownloaded, d.revision}
 	}
 	a.restoreLibraryDownloads(a.mangas, since)
+	if u := a.updates; u != nil {
+		a.restoreUpdateDownloads(u.rows, since)
+	}
 	for _, d := range a.liveDetails() {
 		a.restoreDetailDownloads(d, since)
 	}
 	a.libraryRev++
+}
+
+// Suwayomi can change outside this client without a queue transition.
+// Only facts newer than the page request may override its download flags.
+func (a *app) restoreUpdateDownloads(rows []update, since uint64) {
+	if a.downloadSnapshot() == since || a.kind() != backend.Suwayomi {
+		return
+	}
+	for i := range rows {
+		if saved := a.downloadChanges.chapters[rows[i].id]; saved.revision > since {
+			rows[i].downloaded = saved.value
+		}
+	}
 }
 
 func (a *app) restoreLibraryDownloads(mangas []*manga, since uint64) {

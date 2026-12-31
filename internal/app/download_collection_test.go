@@ -191,6 +191,171 @@ func TestDownloadRecentDoesNotPromoteReplacement(t *testing.T) {
 	checkDownloadShelfActions(t, actions(), false)
 }
 
+func checkSuwayomiDownloadPages(t *testing.T, a *app, mangaID, chapterID int, want bool) {
+	t.Helper()
+	a.libraryShelfManga()
+	m := a.mangaByID(mangaID)
+	if m == nil {
+		t.Fatalf("manga %d missing from library", mangaID)
+	}
+	if got := m.hasDownloads(); got != want {
+		t.Errorf("library download badge for manga %d: got %t, want %t", mangaID, got, want)
+	}
+	u := a.updates
+	i := slices.IndexFunc(u.rows, func(r update) bool { return r.id == chapterID })
+	if i < 0 {
+		t.Fatalf("chapter %d missing from updates", chapterID)
+	}
+	ch := a.feedChapterAt(u, i)
+	if got := a.updateSaved(ch, a.queuedCopy(ch)); got != want {
+		t.Errorf("updates download badge for chapter %d: got %t, want %t", chapterID, got, want)
+	}
+}
+
+func TestDownloadSuwayomiLivePagesSupersedeInventory(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	a := h.a
+	st, err := offline.Open(t.TempDir(), a.account, h.url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saveOfflineChapter(t, st, 2, "虚构作品 2", 2002)
+	a.setOfflineState(&offlineState{store: st})
+	h.fake.SetDownloaded(1002, true)
+	h.fake.SetDownloaded(2001, false)
+	q := &downloads{}
+	a.downloads = q
+	a.refreshDownloadCollection(q)
+	h.until("initial inventory", func() bool { return !q.collection.loading && q.collection.byChapter != nil })
+	scans := h.fake.Requests("SavedChapters")
+	a.updates = &updates{}
+	a.loadUpdates(a.updates, false, updatesPage)
+	h.until("initial updates", func() bool { return !a.updates.loading })
+	checkSuwayomiDownloadPages(t, a, 1, 1002, true)
+	checkSuwayomiDownloadPages(t, a, 3, 3002, false)
+
+	// Another client removes two files and saves a third without changing
+	// this client's queue. A library update refreshes both loaded pages.
+	h.fake.SetDownloaded(1002, false)
+	h.fake.SetDownloaded(2002, false)
+	h.fake.SetDownloaded(3002, true)
+	a.roundEnded()
+	h.until("live library and updates", func() bool { return !a.busy && !a.updates.loading })
+	for range 3 {
+		a.applyDownloads(q, backend.DownloadQueue{})
+	}
+	if q.collection.loading || h.fake.Requests("SavedChapters") != scans {
+		t.Fatal("a page refresh or idle poll rescanned the inventory")
+	}
+	checkSuwayomiDownloadPages(t, a, 1, 1002, false)
+	checkSuwayomiDownloadPages(t, a, 2, 2002, true) // The device file remains.
+	checkSuwayomiDownloadPages(t, a, 3, 3002, true)
+	if a.mangaByID(2).downloaded != 0 || slices.ContainsFunc(a.updates.rows, func(r update) bool { return r.id == 2002 && r.downloaded }) {
+		t.Fatal("the device copy was reported as a server file")
+	}
+
+	// Opening Downloads again can return the original inventory even
+	// though the intervening page responses had different flags.
+	h.fake.SetDownloaded(1002, true)
+	h.fake.SetDownloaded(2002, true)
+	h.fake.SetDownloaded(3002, false)
+	a.refreshDownloadCollection(q)
+	h.until("second inventory", func() bool { return !q.collection.loading })
+	checkSuwayomiDownloadPages(t, a, 1, 1002, true)
+	checkSuwayomiDownloadPages(t, a, 3, 3002, false)
+}
+
+func TestDownloadSuwayomiPartialInventoryRespectsLivePages(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	a := h.a
+	q := &downloads{}
+	a.downloads, a.updates = q, &updates{}
+	ready, release := gateDownloadResponse(t, h, "MangaDetail")
+	// Hide the optional collection API to exercise the known-book fallback.
+	// Only manga 2 had any downloads when the scan started.
+	a.conn = struct{ backend.Conn }{a.conn}
+	a.refreshDownloadCollection(q)
+	waitGatedResponse(t, ready)
+	h.fake.SetDownloaded(3002, true)
+	a.roundEnded()
+	h.until("new file outside scan coverage", func() bool { return !a.busy && !a.updates.loading })
+	close(release)
+	h.until("partial inventory", func() bool { return !q.collection.loading })
+	if !q.collection.partial || q.collection.counts[2] != 2 || h.fake.Requests("MangaDetail") != 1 {
+		t.Fatalf("unexpected partial inventory or rescan: %v", q.collection.counts)
+	}
+	checkSuwayomiDownloadPages(t, a, 3, 3002, true)
+	h.fake.SetDownloaded(2001, false)
+	h.fake.SetDownloaded(2002, false)
+	a.roundEnded()
+	h.until("removal from a previously covered book", func() bool { return !a.busy && !a.updates.loading })
+	checkSuwayomiDownloadPages(t, a, 2, 2002, false)
+}
+
+func TestDownloadSuwayomiLateInventoryAfterLivePages(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	a := h.a
+	q := &downloads{}
+	a.downloads, a.updates = q, &updates{}
+	h.fake.SetDownloaded(1002, true)
+	ready, release := gateDownloadResponse(t, h, "SavedChapters")
+	a.refreshDownloadCollection(q)
+	waitGatedResponse(t, ready)
+	h.fake.SetDownloaded(1002, false)
+	h.fake.SetDownloaded(3002, true)
+	a.roundEnded()
+	h.until("newer page responses", func() bool { return !a.busy && !a.updates.loading })
+	close(release)
+	h.until("inventory settled", func() bool { return !q.collection.loading && q.collection.byChapter != nil })
+	checkSuwayomiDownloadPages(t, a, 1, 1002, false)
+	checkSuwayomiDownloadPages(t, a, 3, 3002, true)
+	if q.collection.counts[1] != 0 || q.collection.counts[3] != 1 || h.fake.Requests("SavedChapters") != 2 {
+		t.Fatalf("expected one replacement scan, got %d scans and counts %v", h.fake.Requests("SavedChapters"), q.collection.counts)
+	}
+}
+
+func TestDownloadSuwayomiOlderInventoryFinishesBeforeLivePages(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	a := h.a
+	q := &downloads{}
+	a.downloads, a.updates = q, &updates{}
+	h.fake.SetDownloaded(1002, true)
+	ready, release := gateDownloadResponse(t, h, "SavedChapters")
+	a.refreshDownloadCollection(q)
+	waitGatedResponse(t, ready)
+	h.fake.SetDownloaded(1002, false)
+	releaseLibrary, releaseFeed := h.fake.Hold("Library"), h.fake.Hold("UpdatesFeed")
+	defer releaseLibrary()
+	defer releaseFeed()
+	a.roundEnded()
+	close(release)
+	h.until("old scan published while both pages are in flight", func() bool {
+		return !q.collection.loading && q.collection.counts[1] == 1
+	})
+	releaseLibrary()
+	releaseFeed()
+	h.until("newer live responses", func() bool { return !a.busy && !a.updates.loading })
+	checkSuwayomiDownloadPages(t, a, 1, 1002, false)
+}
+
+func TestDownloadSuwayomiLateFeedKeepsDeletionReceipt(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	a := h.a
+	h.fake.SetQueue([]apitest.Download{})
+	h.fake.SetDownloaded(1002, true)
+	u := &updates{}
+	a.updates = u
+	ready, release := gateDownloadResponse(t, h, "UpdatesFeed")
+	a.loadUpdates(u, false, updatesPage)
+	waitGatedResponse(t, ready)
+	h.fake.SetFailOperation("SavedChapters", true) // Only the receipt can correct the old page.
+	a.runDownload(downloadCommand{kind: downloadDelete, ids: []int{1002}})
+	h.until("confirmed deletion", func() bool { return a.downloadChanges.chapters[1002].revision > 0 && !a.downloadBusy() })
+	close(release)
+	h.until("old feed response", func() bool { return !u.loading })
+	checkSuwayomiDownloadPages(t, a, 1, 1002, false)
+}
+
 func TestDownloadUpdateOpensEditionConfirmedAfterFeedLoad(t *testing.T) {
 	a, u := copiesFeed(update{manga: 1, name: "第12话"}, update{manga: 2, name: "第12话"})
 	a.updates, a.downloads = u, &downloads{}

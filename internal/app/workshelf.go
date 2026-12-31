@@ -175,7 +175,10 @@ func (a *app) projectDownloads(m *manga, members []int) {
 	var server map[int]int
 	blocked := a.downloads != nil && a.downloads.serverFilesBlocked()
 	verified := false
-	if q := a.downloads; q != nil && !blocked {
+	// Live Suwayomi library counts already include newer inventory changes
+	// and deletion receipts. Keep inventory fallback for detached cards and snapshots.
+	liveCount := a.downloads != nil && !a.libraryStale && a.kind() == backend.Suwayomi && a.inLibrary(m)
+	if q := a.downloads; q != nil && !blocked && !liveCount {
 		server = q.collection.counts
 		// A transient failure does not make the previous inventory less
 		// authoritative than a summary that still counts inaccessible files.

@@ -25,8 +25,9 @@ type downloadCollection struct {
 	unavailable             map[int]int          // Chapter to manga; the server still holds a record but cannot open its file.
 	counts                  map[int]int
 	loading, again, partial bool
-	checkVolume             bool   // Queue recovery cannot establish which files survived.
-	shelfHold               uint64 // Shelf read that requires a newer full inventory, even after a local match.
+	pages                   *downloadPageRead // Suwayomi page requests started during this scan.
+	checkVolume             bool              // Queue recovery cannot establish which files survived.
+	shelfHold               uint64            // Shelf read that requires a newer full inventory, even after a local match.
 	err                     catalogError
 	checked                 time.Time
 	version                 int
@@ -184,6 +185,25 @@ func (a *app) loadLibraryDownloads() {
 	}
 }
 
+// When a Suwayomi page starts during a scan, either response may arrive
+// first. Only successful pages can contradict the older scan. If the scan
+// wins the race, its revision belongs before those pages, not after them.
+type downloadPageRead struct {
+	revision         uint64
+	library, updates bool
+}
+
+func (a *app) beginDownloadPageRead() *downloadPageRead {
+	q := a.downloads
+	if q == nil || !q.collection.loading || a.kind() != backend.Suwayomi {
+		return &downloadPageRead{revision: a.downloadSnapshot()}
+	}
+	if q.collection.pages == nil || q.collection.pages.revision != a.downloadSnapshot() {
+		q.collection.pages = &downloadPageRead{revision: a.downloadSnapshot()}
+	}
+	return q.collection.pages
+}
+
 // Reload on entry, on completed mutations or queue transitions, and after
 // reconnecting. Polling page progress must not rescan the entire collection.
 func (a *app) refreshDownloadCollection(q *downloads) {
@@ -195,7 +215,7 @@ func (a *app) refreshDownloadCollection(q *downloads) {
 		c.again = true
 		return
 	}
-	c.loading, c.again = true, false
+	c.loading, c.again, c.pages = true, false, nil
 	conn, ctx, st := a.conn, a.sessionCtx, a.offStore()
 	// A full inventory does not need per-chapter lookup hints. Once this
 	// session has returned one, avoid rebuilding them on every queue change.
@@ -305,15 +325,25 @@ func (a *app) refreshDownloadCollection(q *downloads) {
 				c.version++
 			}
 			c.listingRead = &downloadListingRead{requested: requested}
+			if s := a.smartShelves; s != nil && s.state == smartShelvesLoading && s.readSeq == shelfRead && !partial && !q.missing {
+				s.verifiedDuring = shelfRead
+			}
+			if !a.acceptDownloadCollection(q, rows, partial, known) {
+				// Coalesce conflicting pages with any pending queue refresh.
+				if !c.again {
+					a.refreshDownloadCollection(q)
+				}
+				return
+			}
+			if c.pages != nil {
+				c.pages.revision = a.downloadSnapshot()
+				c.pages = nil
+			}
 			// A departure during a legacy scan may be the next scan's only
 			// hint for a book outside the library.
 			if !partial || !c.again {
 				c.observed = nil
 			}
-			if s := a.smartShelves; s != nil && s.state == smartShelvesLoading && s.readSeq == shelfRead && !partial && !q.missing {
-				s.verifiedDuring = shelfRead
-			}
-			a.acceptDownloadCollection(q, rows, partial, known)
 			a.ensureDownloadListings()
 			if st := a.offStore(); st != nil && !q.serverFilesBlocked() {
 				files := c.byChapter
@@ -355,12 +385,13 @@ func (a *app) refreshDownloadCollection(q *downloads) {
 
 // Record a single revision for the new server facts, so slower library and
 // details requests cannot restore stale flags. Never mix in device-only files.
-func (a *app) acceptDownloadCollection(q *downloads, rows []backend.CompletedDownload, partial bool, known []downloadLookup) {
+// Return false if a newer live page contradicts this scan and we must retry.
+func (a *app) acceptDownloadCollection(q *downloads, rows []backend.CompletedDownload, partial bool, known []downloadLookup) bool {
 	c := &q.collection
 	if partial && c.shelfHold != 0 {
 		// Legacy chapter flags cannot verify files on a detached volume.
 		c.partial = true
-		return
+		return true
 	}
 	next := make(map[int]backend.CompletedDownload, len(rows))
 	counts := map[int]int{}
@@ -396,6 +427,18 @@ func (a *app) acceptDownloadCollection(q *downloads, rows []backend.CompletedDow
 			set(id, item.Manga, true)
 		}
 	}
+	// A feed refresh can have observed a different file even when two
+	// consecutive inventories are identical.
+	if u := a.updates; u != nil && a.kind() == backend.Suwayomi {
+		for _, r := range u.rows {
+			if _, saved := next[r.id]; saved != r.downloaded && (!partial || covered[r.manga]) {
+				if c.pages != nil && c.pages.updates {
+					return false
+				}
+				set(r.id, r.manga, saved)
+			}
+		}
+	}
 	for _, d := range a.liveDetails() {
 		for _, ch := range d.chapters {
 			_, saved := next[ch.id]
@@ -408,6 +451,9 @@ func (a *app) acceptDownloadCollection(q *downloads, rows []backend.CompletedDow
 	missing := map[int]int{}
 	for _, m := range a.mangas {
 		if (!partial || covered[m.id]) && m.downloaded != counts[m.id] {
+			if c.pages != nil && c.pages.library {
+				return false
+			}
 			missing[m.id] = counts[m.id]
 		}
 	}
@@ -447,6 +493,7 @@ func (a *app) acceptDownloadCollection(q *downloads, rows []backend.CompletedDow
 	case changed:
 		a.shelfDownloadsChanged(shelfServerChange)
 	}
+	return true
 }
 
 func (c *downloadCollection) observe(b downloadBook) {

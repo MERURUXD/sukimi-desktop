@@ -40,6 +40,7 @@ type update struct {
 type updates struct {
 	feedPager
 	snapshotMore bool     // Partial unread count until a live response arrives.
+	liveFiles    bool     // Suwayomi has supplied per-chapter flags for these rows.
 	rows         []update // Server order, excluding chapters fetched with the initial library addition.
 	raw          int      // Raw rows returned so far, including filtered ones; a reload requests at least this many.
 	total        int
@@ -297,6 +298,7 @@ func (a *app) fetchUpdates(u *updates, next bool, limit int, withCheck bool) {
 		return
 	}
 	s, ctx := a.conn, a.sessionCtx
+	downloads := a.beginDownloadPageRead()
 	if withCheck {
 		u.checkGen++
 	}
@@ -333,6 +335,9 @@ func (a *app) fetchUpdates(u *updates, next bool, limit int, withCheck bool) {
 				rows = append(rows, update{n.Chapter.ID, n.Manga.ID, n.Chapter.Name, n.Manga.Title, n.Manga.SourceName, n.Manga.Cover, n.Manga.SourceID,
 					fetched, n.Chapter.Read, n.Chapter.Downloaded, n.Chapter.LastPage})
 			}
+			downloads.updates = true
+			u.liveFiles = s.Kind() == backend.Suwayomi
+			a.restoreUpdateDownloads(rows, downloads.revision)
 			if next {
 				u.rows = append(u.rows, rows...)
 			} else {

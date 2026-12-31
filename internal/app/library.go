@@ -234,7 +234,7 @@ func (a *app) loadLibrary() {
 	}
 	a.libraryQuery++
 	query := a.libraryQuery
-	downloadRevision := a.downloadSnapshot()
+	downloads := a.beginDownloadPageRead()
 	progressRevision := a.progressSnapshot()
 	s, ctx, read := a.conn, a.sessionCtx, a.libraryRead
 	a.busy = true
@@ -267,7 +267,8 @@ func (a *app) loadLibrary() {
 			wasStale := a.libraryStale
 			a.busy, a.libraryLoaded, a.libraryErr = false, true, nil
 			a.acceptShelfWorks(works)
-			a.acceptLibrarySnapshot(mangas, cats, lib.AdultSources, downloadRevision, progressRevision)
+			downloads.library = true
+			a.acceptLibrarySnapshot(mangas, cats, lib.AdultSources, downloads.revision, progressRevision)
 			a.acceptShelfDefs(lib.Shelves)
 			a.loadLibraryDownloads()
 			a.shelfStoreReloaded(shelfStoreLibrary, "")
