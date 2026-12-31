@@ -4910,6 +4910,7 @@
   "settingsPageCacheUsage": "{used} / {limit} used",
   "settingsPageCacheTip": "Removes least recently viewed pages first. Reload the chapter in the reader if a source replaces images.",
   "settingsTipAria": "About {label}",
+  "settingsTipAlert": "Contains warning",
   "similarTitle": "Similar manga",
   "similarEntryOpen": "See similar",
   "similarEntryCount": "{count, plural, one {# title} other {# titles}}",

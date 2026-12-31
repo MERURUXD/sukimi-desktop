@@ -6122,6 +6122,7 @@
   "settingsPageCacheUsage": "已用 {used} / {limit}",
   "settingsPageCacheTip": "超限先删最久未看的页。来源换图后请在阅读器重新载入本话。",
   "settingsTipAria": "{label}说明",
+  "settingsTipAlert": "包含警告",
   "@settingsPageCacheUsage": {
     "placeholders": {
       "used": {

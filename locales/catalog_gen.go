@@ -42599,6 +42599,18 @@ func (msgs Messages) SettingsTipAria(label string) string {
 	return Catalog.Format(msgs.locale, "settingsTipAria", map[string]any{"label": label})
 }
 
+// SettingsTipAlert says "包含警告"
+// in the language the app shows.
+func SettingsTipAlert() string {
+	return Catalog.Say("settingsTipAlert", nil)
+}
+
+// SettingsTipAlert says "包含警告"
+// in the language of msgs.
+func (msgs Messages) SettingsTipAlert() string {
+	return Catalog.Format(msgs.locale, "settingsTipAlert", nil)
+}
+
 // SimilarTitle says "相似推荐"
 // in the language the app shows.
 func SimilarTitle() string {
