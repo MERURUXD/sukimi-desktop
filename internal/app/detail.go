@@ -861,17 +861,17 @@ func (a *app) detailBackdrop() {
 				ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: riseDuration, Ease: flightEase}}),
 			)
 		}
-		box.Children(func() { a.detailBackdropArt(d, scroll.Y, nil) })
+		// Flowing has the display refresh 30 times a second, also between two moves of a touchpad, which makes a slow scroll stutter.
+		moved, moving := trackBusy(ui.NewSignal(false))
+		ui.Watch(scroll.Y, func(float32, float32) { moved() })
+		box.Children(func() { a.detailBackdropArt(d, scroll.Y, func() bool { return !moving() }) })
 	})
 }
 
-// detailBackdropArt fills its parent with the colors of the cover, moving while the setting is on and still, which may be nil, reports true. Build it once the cover is there.
+// detailBackdropArt fills its parent with the colors of the cover, moving while the setting is on and still reports true. Build it once the cover is there.
 func (a *app) detailBackdropArt(d *detail, scrollY func() float32, still func() bool) {
 	c := ui.Current()
 	t, reduce := ui.Untrack(c.Theme), kitPrefs().ReduceMotion
-	if still == nil {
-		still = func() bool { return true }
-	}
 	fill := style.Of(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0))
 	ui.Show(live(func() bool { return d.m.palette.ok }), func() {
 		active, hidden := c.WindowActive(), c.WindowHidden()

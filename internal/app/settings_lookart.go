@@ -36,7 +36,6 @@ const (
 
 	lookDetailH   = 268
 	lookDetailPad = 20
-	lookRest      = 150 * time.Millisecond // Longer than between two events of a wheel.
 )
 
 // miniCover is a made-up cover: a sky from top to bottom, a disc in it, and a strip of ground.
@@ -206,7 +205,7 @@ func (a *app) lookStage(key string, slides bool, body func(width func() float32,
 	stage := ui.Box().Key(key).AccessHidden(true).Style(
 		style.Radius(settingsTileR), style.Overflow(style.Clip), style.Background(kitTokens().Canvas),
 	)
-	moved, moving := lookBusy(ui.NewSignal(false))
+	moved, moving := trackBusy(ui.NewSignal(false))
 	lookMoves(stage, moved)
 	frozen := func() bool { return moving() || !slides && a.lookSliding.Get() }
 	ui.Effect(func() {
@@ -251,7 +250,7 @@ func (a *app) lookGlassStage() {
 		})
 		scroll := ui.NewScrollState()
 		scroll.ScrollTo(0, lookLoops/2*lookLoopH+lookScrolled)
-		slid, _ := lookBusy(a.lookSliding)
+		slid, _ := trackBusy(a.lookSliding)
 		ui.Watch(scroll.Y, func(float32, float32) { slid() })
 		// The glass lets the pointer through to the covers behind it.
 		over := func(el ui.Element) ui.Element { return el.IgnoreInput(true) }
@@ -475,37 +474,6 @@ func lookMoves(el ui.Element, fn func()) {
 		}
 		at = now
 	})
-}
-
-// lookBusy sets busy from a call of touch until none came for a moment.
-func lookBusy(busy *ui.Signal[bool]) (touch func(), get func() bool) {
-	c := ui.Current()
-	var last time.Time
-	var cancel func()
-	var wait func(time.Duration)
-	wait = func(d time.Duration) {
-		cancel = c.After(d, func() {
-			cancel = nil
-			if left := lookRest - c.Now().Sub(last); left > 0 {
-				wait(left)
-				return
-			}
-			busy.Set(false)
-		})
-	}
-	ui.OnCleanup(func() {
-		if cancel != nil {
-			cancel()
-			busy.Set(false)
-		}
-	})
-	return func() {
-		last = c.Now()
-		busy.Set(true)
-		if cancel == nil {
-			wait(lookRest)
-		}
-	}, busy.Get
 }
 
 // lookDetailBlank stands in for a work while the library has none to show.
