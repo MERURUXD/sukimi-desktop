@@ -482,7 +482,10 @@ func (a *app) downloadsView() {
 	a.watchDownloadSources(q, rowsMemo.Get)
 
 	box.Children(func() {
-		list := ui.List(rowsMemo.Get, downloadListRow.key, func(r downloadListRow, _ ui.ListRow) {
+		list := ui.List(rowsMemo.Get, downloadListRow.key, func(r downloadListRow, slot ui.ListRow) {
+			// Each item exposes its own name and actions. Announcing the
+			// layout slot too would add a second focus target for the chapter.
+			slot.Element().Role(ui.RoleNone)
 			switch r.kind {
 			case dlPageHeader:
 				ui.Column().Style(style.Padding(a.pagePad(shelfTop, shelfRight, 0, 0)), style.Gap(14)).Children(func() {
@@ -542,7 +545,7 @@ func (a *app) downloadsView() {
 							return footState{kind: 1}
 						case len(q.books.rows) > 0:
 							return footState{}
-						case (q.collection.byChapter == nil || q.collection.checkVolume) && q.collection.loading:
+						case (q.collection.byChapter == nil || q.collection.awaitingVolume()) && q.collection.loading:
 							return footState{kind: 1}
 						case q.collection.err == nil && !q.missing && (!slices.ContainsFunc(q.queue, q.inQueueList) || q.tab != downloadAll):
 							return footState{kind: 2, failed: loadErrKey{text: downloadEmptyTitle(m, q.tab)}}

@@ -134,6 +134,20 @@ func (a *app) downloadCollectionNotice(q *downloads, m locales.Messages) {
 	})
 }
 
+func (a *app) clearDownloadHistory() {
+	st := a.offStore()
+	if st == nil {
+		return
+	}
+	ctx := a.sessionCtx
+	a.later(func() func() {
+		if err := a.downloadJournal.write(ctx, st, st.ClearDownloadHistory); err != nil {
+			return func() { a.fail(a.messages().DownloadsHistoryProblem()) }
+		}
+		return nil
+	})
+}
+
 func (a *app) downloadBooksHead(q *downloads, m locales.Messages) {
 	type summary struct {
 		tab         downloadTab
@@ -152,22 +166,12 @@ func (a *app) downloadBooksHead(q *downloads, m locales.Messages) {
 							softButton(m.DownloadsHistoryClear()).Key("clear-download-history").Tooltip(m.DownloadsHistoryClearHint()).OnClick(func() { ask.Set(true) })
 							return
 						}
-						settingsConfirmActions(settingsConfirmOpts{
-							ConfirmLabel: m.CommonClear(), ConfirmKey: "clear-download-history-confirm",
-							OnCancel: func() { ask.Set(false) },
-							OnConfirm: func() {
-								ask.Set(false)
-								if st := a.offStore(); st != nil {
-									ctx := a.sessionCtx
-									a.later(func() func() {
-										if err := a.downloadJournal.write(ctx, st, st.ClearDownloadHistory); err != nil {
-											return func() { a.fail(a.messages().DownloadsHistoryProblem()) }
-										}
-										return nil
-									})
-								}
-							},
-						})
+						quietButton(m.CommonCancel(), sizeSM).Key("clear-download-history-confirm-cancel").OnClick(act(func() { ask.Set(false) }))
+						clear := kitButton(m.CommonClear(), kitButtonOpts{Variant: btnDanger, Size: sizeSM}).Key("clear-download-history-confirm")
+						onConfirmClick(clear, act(func() {
+							ask.Set(false)
+							a.clearDownloadHistory()
+						}))
 					})
 				}
 			}
@@ -379,7 +383,7 @@ func (a *app) savedBookRow(q *downloads, b *savedBook, m locales.Messages) {
 	label := joinNonEmpty(" · ", title, note, hint)
 	row := ui.Row().Style(style.Padding(a.pagePad(1, shelfRight, 1, 0)), style.MinWidth(0))
 	row.Children(func() {
-		trigger := ui.ButtonBase().Key(key).Label(label).Expanded(expanded).Style(
+		trigger := ui.ButtonBase().Key(key).Role(ui.RoleDisclosure).Label(label).Expanded(expanded).Style(
 			style.Height(72), style.Padding(0, 12, 0, 8), style.Radius(rowR), style.Gap(14), style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Justify(style.Start))
 		trigger.OnHover(hover.Set)
 		show := func() bool { return hover.Get() || trigger.Focused() }
