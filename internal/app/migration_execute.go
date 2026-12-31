@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"sort"
+	"sync"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
@@ -26,27 +27,51 @@ func serverMigratesMarks(ctx context.Context, s backend.Conn) (bool, error) {
 	return m.ServerMigratesMarks(ctx)
 }
 
+func readMigrationPair(ctx context.Context, s backend.Conn, pair migrationPair, refreshTo bool) (from, to backend.MigrationBook, fromErr, toErr error) {
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		to, toErr = readMigrationBook(ctx, s, pair.to, refreshTo)
+	}()
+	from, fromErr = readMigrationBook(ctx, s, pair.from, false)
+	wg.Wait()
+	return from, to, fromErr, toErr
+}
+
 func checkMigrationWorkLinks(ctx context.Context, s backend.Conn, pair migrationPair) error {
 	works, ok := s.(backend.Works)
 	if !ok {
 		return nil
 	}
-	for _, entry := range []struct {
-		id     int
+	var (
+		fromWork, toWork backend.Work
+		fromErr, toErr   error
+		wg               sync.WaitGroup
+	)
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		toWork, toErr = works.WorkForManga(ctx, pair.to)
+	}()
+	fromWork, fromErr = works.WorkForManga(ctx, pair.from)
+	wg.Wait()
+	for _, res := range []struct {
+		work   backend.Work
+		err    error
 		linked catalogError
 	}{
-		{pair.from, locales.Messages.MigrationErrorOriginalLinked},
-		{pair.to, locales.Messages.MigrationErrorTargetLinked},
+		{fromWork, fromErr, locales.Messages.MigrationErrorOriginalLinked},
+		{toWork, toErr, locales.Messages.MigrationErrorTargetLinked},
 	} {
-		work, err := works.WorkForManga(ctx, entry.id)
-		if errors.Is(err, backend.ErrNotSupported) {
-			break
+		if errors.Is(res.err, backend.ErrNotSupported) {
+			return nil
 		}
-		if err != nil && !errors.Is(err, backend.ErrNotFound) {
-			return migrationMarksReadError(err)
+		if res.err != nil && !errors.Is(res.err, backend.ErrNotFound) {
+			return migrationMarksReadError(res.err)
 		}
-		if work.ID != 0 {
-			return catalogErrorWithCause{entry.linked, backend.ErrRejected}
+		if res.work.ID != 0 {
+			return catalogErrorWithCause{res.linked, backend.ErrRejected}
 		}
 	}
 	return nil
@@ -181,21 +206,57 @@ func (r migrationResult) confirmedChapters(ids, fallback []int, hasFlag func(bac
 }
 
 func (r *migrationResult) refresh(ctx context.Context, s backend.Conn, pair migrationPair) {
-	if library, err := s.Library(ctx); err == nil {
-		r.library = &library
+	r.refreshWithLibrary(ctx, s, pair, true)
+}
+
+func (r *migrationResult) refreshWithLibrary(ctx context.Context, s backend.Conn, pair migrationPair, refreshLibrary bool) {
+	var (
+		lib     backend.Library
+		libErr  error
+		hasLib  bool
+		from    backend.MigrationBook
+		to      backend.MigrationBook
+		fromErr error
+		toErr   error
+	)
+	if refreshLibrary {
+		var wg sync.WaitGroup
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			from, to, fromErr, toErr = readMigrationPair(ctx, s, pair, false)
+		}()
+		lib, libErr = s.Library(ctx)
+		hasLib = true
+		wg.Wait()
 	} else {
-		r.refreshErr = incomplete(err, locales.Messages.MigrationErrorIncompleteLibrary)
+		from, to, fromErr, toErr = readMigrationPair(ctx, s, pair, false)
 	}
-	for _, dst := range []struct {
-		id   int
-		book **backend.MigrationBook
-	}{{pair.from, &r.from}, {pair.to, &r.to}} {
-		book, err := readMigrationBook(ctx, s, dst.id, false)
-		if err != nil {
-			r.refreshErr = errors.Join(r.refreshErr, err)
+	if fromErr == nil {
+		r.from = &from
+	}
+	if toErr == nil {
+		r.to = &to
+	}
+	// When skipping per-title full library refresh in batch mode, fall back immediately
+	// to a full Library reread if either book reread failed, the move errored, or the
+	// target entered the library without a confirmed Added payload for incremental apply.
+	if !hasLib && (fromErr != nil || toErr != nil || r.err != nil || (r.to != nil && r.to.InLibrary && r.added == nil)) {
+		lib, libErr = s.Library(ctx)
+		hasLib = true
+	}
+	if hasLib {
+		if libErr == nil {
+			r.library = &lib
 		} else {
-			*dst.book = &book
+			r.refreshErr = incomplete(libErr, locales.Messages.MigrationErrorIncompleteLibrary)
 		}
+	}
+	if fromErr != nil {
+		r.refreshErr = errors.Join(r.refreshErr, fromErr)
+	}
+	if toErr != nil {
+		r.refreshErr = errors.Join(r.refreshErr, toErr)
 	}
 	if r.removeAttempted && !r.removed {
 		switch {
@@ -266,25 +327,28 @@ func migrateError(err error) error {
 }
 
 func executeMigration(ctx context.Context, s backend.Conn, pair migrationPair, opts migrationOptions, progress func(migrationText)) (out migrationResult) {
-	defer func() {
-		if out.attempted && ctx.Err() == nil {
-			progress(locales.Messages.MigrationReloadResult)
-			out.refresh(ctx, s, pair)
-		}
-	}()
-	from, err := readMigrationBook(ctx, s, pair.from, false)
-	if err != nil {
-		out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationReadOriginalFailed(errorDetail(m, err)) }, err}
+	from, to, fromErr, toErr := readMigrationPair(ctx, s, pair, false)
+	if fromErr != nil {
+		out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationReadOriginalFailed(errorDetail(m, fromErr)) }, fromErr}
 		return
 	}
-	to, err := readMigrationBook(ctx, s, pair.to, false)
-	if err != nil {
-		out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationReadTargetFailed(errorDetail(m, err)) }, err}
+	if toErr != nil {
+		out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationReadTargetFailed(errorDetail(m, toErr)) }, toErr}
 		return
 	}
 	if out.err = validateMigrationPair(from, to, false); out.err != nil {
 		return
 	}
+	return executeMigrationBooks(ctx, s, pair, from, to, opts, progress, true)
+}
+
+func executeMigrationBooks(ctx context.Context, s backend.Conn, pair migrationPair, from, to backend.MigrationBook, opts migrationOptions, progress func(migrationText), refreshLibrary bool) (out migrationResult) {
+	defer func() {
+		if out.attempted && ctx.Err() == nil {
+			progress(locales.Messages.MigrationReloadResult)
+			out.refreshWithLibrary(ctx, s, pair, refreshLibrary)
+		}
+	}()
 	p := makeMigrationPreview(from, to)
 	got, err := readMigrationMarks(ctx, s, pair)
 	if err != nil {

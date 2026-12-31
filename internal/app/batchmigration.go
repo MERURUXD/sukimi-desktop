@@ -411,11 +411,11 @@ func runBatchJob(ctx context.Context, s backend.Conn, m *migrationState, unconfi
 	if err := sendUnsent(); err != nil {
 		return migrationResult{}, 0, err
 	}
-	from, err := readMigrationBook(ctx, s, pair.from, false)
-	var to backend.MigrationBook
+	// Refresh the destination chapters from its source; a title search alone does not populate them for chapter-number matching.
+	from, to, fromErr, toErr := readMigrationPair(ctx, s, pair, true)
+	err := fromErr
 	if err == nil {
-		// Refresh the destination chapters from its source; a title search alone does not populate them for chapter-number matching.
-		to, err = readMigrationBook(ctx, s, pair.to, true)
+		err = toErr
 	}
 	if err == nil {
 		err = validateMigrationPair(from, to, false)
@@ -427,7 +427,7 @@ func runBatchJob(ctx context.Context, s backend.Conn, m *migrationState, unconfi
 	lost = migration.Unmatched(chapterPlan(from), chapterPlan(to))
 	opts := defaultMigrationOptions()
 	opts.keepOld = !removeOld || lost > 0
-	return executeMigration(ctx, s, pair, opts, func(migrationText) {}), lost, nil
+	return executeMigrationBooks(ctx, s, pair, from, to, opts, func(migrationText) {}, false), lost, nil
 }
 
 func (a *app) startBatch() {
@@ -500,6 +500,7 @@ func (a *app) startBatchItems(items []*batchItem) {
 	}
 	a.later(func() func() {
 		var moved []string // Destination sources that received a title in the library.
+		var needsLibraryRefresh bool
 		for _, j := range jobs {
 			if b.stop.Load() || ctx.Err() != nil {
 				break
@@ -511,6 +512,9 @@ func (a *app) startBatchItems(items []*batchItem) {
 				}
 			})
 			result, lost, err := runBatchJob(ctx, s, &m, j.state == batchUnconfirmed, removeOld, it.lost, j.sendUnsent)
+			if err == nil && result.attempted {
+				needsLibraryRefresh = result.library == nil
+			}
 			// Count the destination if its entry is in the library, even if cleanup failed or the add response was lost.
 			if err == nil && result.targetInLibrary(m.pair.to) && !slices.Contains(moved, j.to) {
 				moved = append(moved, j.to)
@@ -546,7 +550,21 @@ func (a *app) startBatchItems(items []*batchItem) {
 		if len(moved) > 0 {
 			nsfwErr = carryNSFWSource(ctx, s, from, moved)
 		}
+		var finalLib *backend.Library
+		if needsLibraryRefresh && ctx.Err() == nil {
+			if lib, err := s.Library(ctx); err == nil {
+				finalLib = &lib
+			}
+		}
 		return func() {
+			if finalLib != nil {
+				cats, books := libraryOf(*finalLib)
+				a.acceptLibrarySnapshot(books, cats, finalLib.AdultSources, dl, progress)
+				a.startCoverWorkers()
+				if u := a.updates; u != nil {
+					u.invalidate()
+				}
+			}
 			a.endLibraryWrite()
 			if len(moved) > 0 {
 				a.loadMarks(marks.NSFW)
