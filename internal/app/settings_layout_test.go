@@ -214,3 +214,87 @@ func TestSettingsDownloadConversionQualityErrorLayout(t *testing.T) {
 func rectsOverlap(a, b ui.Rect) bool {
 	return a.X < b.X+b.W && b.X < a.X+a.W && a.Y < b.Y+b.H && b.Y < a.Y+a.H
 }
+
+// Dependent automatic backup rows (time and retention) must indent by settingsIndent
+// under backup interval in both disabled (Interval == 0) and enabled (Interval > 0) states,
+// while the independent backup directory row stays aligned at the section root.
+func TestSettingsAutoBackupDependentIndent(t *testing.T) {
+	cases := []struct {
+		name     string
+		interval int
+		locale   string
+		width    int
+	}{
+		{"disabled-zh-wide", 0, "zh-Hans", 1200},
+		{"enabled-zh-wide", 1, "zh-Hans", 1200},
+		{"disabled-en-narrow", 0, "en", 860},
+		{"enabled-en-narrow", 1, "en", 860},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h, s := serverSettingsHarness(t)
+			s.mu.Lock()
+			s.values["backupInterval"] = tc.interval
+			s.mu.Unlock()
+			h.tt.Resize(float32(tc.width), 2000)
+			h.tt.SetLocale(tc.locale)
+
+			m := locales.In(tc.locale)
+			openSettingsTab(h, "backup")
+			h.until("auto backup settings loaded", func() bool {
+				return h.a.backupView != nil && h.a.backupView.loaded && h.tt.HasText(m.SettingsBackupInterval())
+			})
+			h.tt.Frame()
+
+			findLabel := func(label string) ui.Rect {
+				t.Helper()
+				r, ok := h.tt.Find(label)
+				if !ok {
+					t.Fatalf("%s: label %q missing; visible text: %q", tc.name, label, h.tt.Texts())
+				}
+				return r
+			}
+
+			intervalRect := findLabel(m.SettingsBackupInterval())
+			timeRect := findLabel(m.SettingsBackupTime())
+			ttlRect := findLabel(m.SettingsBackupRetention())
+			pathRect := findLabel(m.SettingsBackupDirectory())
+
+			for label, rect := range map[string]ui.Rect{
+				"bk-time": timeRect,
+				"bk-ttl":  ttlRect,
+			} {
+				got := rect.X - intervalRect.X
+				if d := got - settingsIndent; d < -1 || d > 1 {
+					t.Errorf("%s: %s left offset from bk-interval = %.1f, want %.1f (±1px) (interval.X=%.1f, row.X=%.1f)",
+						tc.name, label, got, float32(settingsIndent), intervalRect.X, rect.X)
+				}
+			}
+
+			if got := pathRect.X - intervalRect.X; got < -1 || got > 1 {
+				t.Errorf("%s: bk-path left offset from bk-interval = %.1f, want 0 (±1px) (interval.X=%.1f, path.X=%.1f)",
+					tc.name, got, intervalRect.X, pathRect.X)
+			}
+
+			limit := float32(tc.width - shelfRight)
+			for name, r := range map[string]ui.Rect{
+				"bk-interval": intervalRect,
+				"bk-time":     timeRect,
+				"bk-ttl":      ttlRect,
+				"bk-path":     pathRect,
+			} {
+				if right := r.X + r.W; right > limit+1 {
+					t.Errorf("%s: %s label right edge x=%.1f extends beyond content limit %.1f (rect=%+v)",
+						tc.name, name, right, limit, r)
+				}
+			}
+			if timeInput, ok := h.tt.Find("03:00"); ok {
+				if right := timeInput.X + timeInput.W; right > limit+1 {
+					t.Errorf("%s: bk-time input right edge x=%.1f extends beyond content limit %.1f (rect=%+v)",
+						tc.name, right, limit, timeInput)
+				}
+			}
+		})
+	}
+}
