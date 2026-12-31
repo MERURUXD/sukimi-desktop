@@ -519,10 +519,10 @@ func (a *app) resumeBody(m locales.Messages, iconStyle, contentStyle style.Attr)
 		here := r.rewindSpot()
 		tick()
 		say(m.ReaderResumeAway(homeAgo(m, a.now.Add(-n.away).Unix(), a.now.Unix()), here.Name, page(here)), true)
-		b := kitButton(m.ReaderResumeLookBack(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, TrailIcon: iconChevron}).
+		var src popSource
+		b := kitButton(m.ReaderResumeLookBack(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, TrailIcon: iconChevron, Pop: &src}).
 			Style(contentStyle, style.NoShrink(true))
-		onGlass(b)
-		src := popSource{glyph: func() { ui.Icon(iconHistory).Style(style.Width(16), style.Height(16)) }}
+		src.tint = onGlass(b)
 		a.actionMenu("reader-rewind", b, style.AnchorTopStart, m.ReaderResumeLookBack(), src, func() []menuItem { return a.rewindTargets(m) })
 		barIcon(m.ReaderResumeDismiss(), iconClose, 16, false).Style(contentStyle, style.NoShrink(true)).Tooltip(m.ReaderResumeDismiss()).
 			OnClick(act(func() { r.resume = resumeNote{} }))
@@ -563,7 +563,9 @@ func (a *app) rewindButton(m locales.Messages) {
 }
 
 // onGlass fills a secondary button more than usual, where the usual fill is lost on the reader's glass.
-func onGlass(b ui.Element) {
+func onGlass(b ui.Element) style.Color {
 	ink := ui.Untrack(ui.Current().Theme).Text
-	stateFill(b, ink.Alpha(0.12), ink.Alpha(0.18), ink.Alpha(0.22))
+	idle := ink.Alpha(0.12)
+	stateFill(b, idle, ink.Alpha(0.18), ink.Alpha(0.22))
+	return idle
 }

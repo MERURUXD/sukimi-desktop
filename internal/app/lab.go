@@ -786,7 +786,9 @@ func (l *labState) topWorkbenchBar() {
 					capsuleTabs(&l.backdropIdx, labBgLabels(m)...).Key("lab-bg-tabs").Style(style.NoShrink(true))
 				})
 			})
+		src := popSource{glass: true}
 		insp := kitButton(m.LabInspector(), kitButtonOpts{
+			Pop:     &src,
 			Variant: btnGlass,
 			Size:    sizeMD,
 			Icon:    iconLabTune,
@@ -799,15 +801,21 @@ func (l *labState) topWorkbenchBar() {
 			}
 			return g
 		}))
-		insp.Children(func() {
+		badge := func() {
 			ui.DynamicOn(live(l.activeDebugFlagCount), func(n int) {
 				if n > 0 {
 					countDot(fmt.Sprintf("%d", n))
 				}
 			})
-		})
+		}
+		insp.Children(badge)
+		glyph := src.glyph
+		src.glyph = func() {
+			glyph()
+			badge()
+		}
 		insp.OnClick(act(func() { l.inspectorOpen = !l.inspectorOpen }))
-		l.inspectorPopover(insp)
+		l.inspectorPopover(insp, src)
 	})
 }
 
@@ -825,11 +833,11 @@ func (l *labState) activeDebugFlagCount() int {
 	return n
 }
 
-func (l *labState) inspectorPopover(anchor ui.Element) {
+func (l *labState) inspectorPopover(anchor ui.Element, src popSource) {
 	c := ui.Current()
 	tk := kitTokens()
 	m := locales.In(c.Locale())
-	popMorph(anchor, &l.inspectorOpen, &l.inspectorAnim, popSource{glass: true}, menuR,
+	popMorph(anchor, &l.inspectorOpen, &l.inspectorAnim, src, menuR,
 		func() ui.Placement { return ui.Placement{Side: ui.SideBottom, Align: style.End, Offset: 8} },
 		func(p ui.Element) {
 			p.Style(style.Width(340), style.MaxHeight(560)).Label(m.LabInspectorLabel()).AutoFocus()

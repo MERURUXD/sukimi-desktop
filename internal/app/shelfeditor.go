@@ -795,16 +795,12 @@ func (a *app) shelfRuleList(m locales.Messages, e *shelfEditor, off func() bool,
 		})
 		ui.Row().Style(style.Margin(6, 0, 0, 0)).Children(func() {
 			full := live(func() bool { return off() || len(e.rules) >= shelfRuleLimit })
-			hov := false
-			b := kitButton(m.ShelfRuleAdd(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Icon: iconPlus, DisabledFn: full}).Key("shelf-rule-add")
+			var hov bool
+			src := popSource{tint: tk.SurfaceSubtle, hovered: &hov}
+			b := kitButton(m.ShelfRuleAdd(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Icon: iconPlus, DisabledFn: full, Pop: &src}).Key("shelf-rule-add")
 			refs.addBtn = b
 			b.OnHover(func(in bool) { hov = in })
-			glyph := func() {
-				ui.Row().Style(style.Width(glyphWidth(b)), style.Justify(style.Center)).Children(func() {
-					ui.Text(m.ShelfRuleAdd()).Style(style.FontSize(fontBody), style.SingleLine(true))
-				})
-			}
-			a.choiceMenuLive("shelf-rule-add", b, style.AnchorTopStart, m.ShelfRuleAdd(), popSource{tint: tk.SurfaceSubtle, hovered: &hov, glyph: glyph}, func() []menuChoice {
+			a.choiceMenuLive("shelf-rule-add", b, style.AnchorTopStart, m.ShelfRuleAdd(), src, func() []menuChoice {
 				return a.shelfFieldChoices(m, e, nil, "shelf-rule-add")
 			})
 		})

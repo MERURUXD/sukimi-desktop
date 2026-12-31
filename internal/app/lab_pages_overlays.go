@@ -22,14 +22,16 @@ func (l *labState) overlaysPage() {
 			Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
 		ui.Row().Style(s.Wrap(true), s.Gap(12), s.Align(s.Center)).Children(func() {
 			// 1a. An ActionMenu opened from a glass button.
+			actSrc := popSource{glass: true}
 			actBtn := kitButton(m.LabOvActionMenu(), kitButtonOpts{
+				Pop:       &actSrc,
 				Variant:   btnGlass,
 				Size:      sizeMD,
 				Icon:      iconMore,
 				TrailIcon: iconChevronsUpDown,
 				Disabled:  off,
 			})
-			l.host.actionMenu("lab-action-menu", actBtn, s.AnchorTopStart, m.LabOvActionMenu(), popSource{glass: true}, func() []menuItem {
+			l.host.actionMenu("lab-action-menu", actBtn, s.AnchorTopStart, m.LabOvActionMenu(), actSrc, func() []menuItem {
 				return []menuItem{
 					{label: m.LibraryCheckUpdates(), icon: iconRefresh, do: act(func() { l.logEvent("ActionMenu → Check updates"); l.host.say(m.LibraryCheckUpdates()) })},
 					{label: m.LibrarySameTitleMigrate(), icon: iconMigrate, do: act(func() { l.logEvent("ActionMenu → Migrate") })},
@@ -43,19 +45,23 @@ func (l *labState) overlaysPage() {
 			})
 
 			// 1b. An external morphing menu opened from a bare icon button.
+			var bareSrc popSource
 			bareBtn := kitIconButton(m.LabOvBareMenu(), iconSettings, kitButtonOpts{
+				Pop:      &bareSrc,
 				Variant:  btnGhost,
 				Size:     sizeMD,
 				Disabled: off,
 			})
-			l.host.choiceMenu("lab-bare-menu", bareBtn, s.AnchorTopStart, m.LabOvBareMenu(), popSource{glass: false}, []menuChoice{
+			l.host.choiceMenu("lab-bare-menu", bareBtn, s.AnchorTopStart, m.LabOvBareMenu(), bareSrc, []menuChoice{
 				{label: m.SettingsDefault(), on: true, do: act(func() { l.logEvent("BareMenu → Default") })},
 				{label: m.LabStateCompact(), do: act(func() { l.logEvent("BareMenu → Compact") })},
 				{label: m.LabCtrlSortUpdated(), gap: true, do: act(func() { l.logEvent("BareMenu → Updated") })},
 			})
 
 			// 1c. Interactive popover panel.
+			popSrc := popSource{glass: true}
 			popBtn := kitButton(m.LabOvFilterPopover(), kitButtonOpts{
+				Pop:      &popSrc,
 				Variant:  btnGlass,
 				Size:     sizeMD,
 				Icon:     iconFilter,
@@ -66,7 +72,7 @@ func (l *labState) overlaysPage() {
 				l.popOpen = !l.popOpen
 				l.logEvent(fmt.Sprintf("Popover → %v", l.popOpen))
 			}))
-			popMorph(popBtn, &l.popOpen, &l.popMotion, popSource{glass: true}, menuR,
+			popMorph(popBtn, &l.popOpen, &l.popMotion, popSrc, menuR,
 				func() ui.Placement { return ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: 8} },
 				func(p ui.Element) {
 					p.Style(s.Width(300)).Label(m.LabOvFilterPopover()).AutoFocus()
