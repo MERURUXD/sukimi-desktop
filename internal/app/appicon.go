@@ -35,26 +35,11 @@ func (a *app) setAppIcon(id string) {
 func (a *app) appIconSetting() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	tk := kitTokens()
 	settingRowWith(m.SettingsAppIcon(), "", settingOpts{tip: staticTip("app-icon", forOS(m.SettingsAppIconHintMac(), m.SettingsAppIconHint()))}, func() {
 		ui.Row().Style(s.Gap(8), s.NoShrink(true)).Children(func() {
 			for _, opt := range appIconOptions(m) {
-				opt := opt
-				on := live(func() bool { return opt.value == a.cfg.appIcon() })
-				hov := ui.NewSignal(false)
-				b := ui.ButtonBase().Key("settings-app-icon-"+opt.value).Label(opt.label).Checked(on).Style(
-					s.Padding(8, 12), s.Radius(16),
-					s.Dynamic(func() s.Attr {
-						if on() {
-							return s.Of(s.Background(tk.SurfaceSelected), s.BorderWidth(2), s.BorderColor(tk.BorderStrong))
-						}
-						if hov.Get() {
-							return s.Of(s.Background(rowHover), s.BorderWidth(2), s.BorderColor(s.Transparent))
-						}
-						return s.Of(s.Background(s.Transparent), s.BorderWidth(2), s.BorderColor(s.Transparent))
-					}),
-				)
-				b.OnHover(hov.Set)
+				b := lookCard("settings-app-icon-"+opt.value, opt.label, func() bool { return opt.value == a.cfg.appIcon() }).
+					Style(s.Padding(8, 12), s.Radius(lookCardR))
 				bmp := appIconPreview(opt.value)
 				b.Children(func() {
 					ui.Column().Style(s.Gap(4), s.Align(s.Center)).Children(func() {

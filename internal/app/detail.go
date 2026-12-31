@@ -843,12 +843,10 @@ func detailFlowLook(dark bool) flowLook {
 
 // Attach the backdrop directly to the page transition so MyGO can finish its exit animation after the content unmounts.
 func (a *app) detailBackdrop() {
-	c := ui.Current()
 	d := a.detail
 	if d == nil {
 		return
 	}
-	t := ui.Untrack(c.Theme)
 	scroll := d.list.state()
 	ui.Show(live(func() bool { return a.cover(d.m) != nil }), func() {
 		box := ui.Box().IgnoreInput(true).Style(
@@ -863,67 +861,77 @@ func (a *app) detailBackdrop() {
 				ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: riseDuration, Ease: flightEase}}),
 			)
 		}
-		box.Children(func() {
-			fill := style.Of(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0))
-			ui.Show(live(func() bool { return d.m.palette.ok }), func() {
-				active, hidden := c.WindowActive(), c.WindowHidden()
-				flow := ui.Box().Style(fill)
-				flow.Draw(func(p *ui.Painter, rect ui.Rect) {
-					if rect.H <= scroll.Y() {
-						d.flowAt = time.Time{}
-						return
-					}
-					now := p.Now()
-					// Freeze animation when the window is not active or the backdrop is out of view; resume from the same point.
-					if a.cfg.flowBackdrop() && !reduce && active.Peek() && !hidden.Peek() {
-						if !d.flowAt.IsZero() && now.After(d.flowAt) {
-							d.flowTime += min(now.Sub(d.flowAt).Seconds(), 0.1) * flowSpeed
-						}
-						d.flowAt = now
-						p.AnimationFrameRate(30)
-					} else {
-						d.flowAt = time.Time{}
-					}
-					paintFlow(p, rect, d, d.m.palette, float32(d.flowTime), detailFlowLook(ui.Untrack(c.Theme).Dark))
-				})
-				// A paused draw does not request frames, so repaint only when visible state changes.
-				type flowEffectKey struct {
-					visible bool
-					flowOn  bool
-					active  bool
-					hidden  bool
-					dark    bool
-					pal     flowPalette
+		box.Children(func() { a.detailBackdropArt(d, scroll.Y, nil) })
+	})
+}
+
+// detailBackdropArt fills its parent with the colors of the cover, moving while the setting is on and still, which may be nil, reports true. Build it once the cover is there.
+func (a *app) detailBackdropArt(d *detail, scrollY func() float32, still func() bool) {
+	c := ui.Current()
+	t, reduce := ui.Untrack(c.Theme), kitPrefs().ReduceMotion
+	if still == nil {
+		still = func() bool { return true }
+	}
+	fill := style.Of(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0))
+	ui.Show(live(func() bool { return d.m.palette.ok }), func() {
+		active, hidden := c.WindowActive(), c.WindowHidden()
+		flow := ui.Box().Style(fill)
+		flow.Draw(func(p *ui.Painter, rect ui.Rect) {
+			if rect.H <= scrollY() {
+				d.flowAt = time.Time{}
+				return
+			}
+			now := p.Now()
+			// Freeze animation when the window is not active or the backdrop is out of view; resume from the same point.
+			if a.cfg.flowBackdrop() && ui.Untrack(still) && !reduce && active.Peek() && !hidden.Peek() {
+				if !d.flowAt.IsZero() && now.After(d.flowAt) {
+					d.flowTime += min(now.Sub(d.flowAt).Seconds(), 0.1) * flowSpeed
 				}
-				flowState := ui.NewMemo(func() flowEffectKey {
-					epoch.Get()
-					return flowEffectKey{
-						visible: scroll.Y() < flowH,
-						flowOn:  a.cfg.flowBackdrop(),
-						active:  active.Get(),
-						hidden:  hidden.Get(),
-						dark:    c.Theme().Dark,
-						pal:     d.m.palette,
-					}
-				})
-				ui.Effect(func() {
-					if !flowState.Get().visible {
-						d.flowAt = time.Time{}
-						return
-					}
-					flow.Repaint()
-				})
-			})
-			ui.Show(live(func() bool { return !d.m.palette.ok }), func() {
-				ui.Box().Style(fill).Mask(ui.Mask{Image: ui.LinearGradient{
-					Angle: 180, Start: 0.05, End: 0.95, From: style.RGBA(0, 0, 0, 1), To: style.Transparent,
-				}}).Children(func() {
-					ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover).Style(
-						style.Position(style.Absolute), style.Top(-160), style.Left(-120), style.Right(-120), style.Bottom(-160),
-						style.Opacity(pickAlpha(t.Dark, 0.6, 0.5)), style.Blur(90),
-					)
-				})
-			})
+				d.flowAt = now
+				p.AnimationFrameRate(30)
+			} else {
+				d.flowAt = time.Time{}
+			}
+			paintFlow(p, rect, d, d.m.palette, float32(d.flowTime), detailFlowLook(ui.Untrack(c.Theme).Dark))
+		})
+		// A paused draw does not request frames, so repaint only when visible state changes.
+		type flowEffectKey struct {
+			visible bool
+			flowOn  bool
+			still   bool
+			active  bool
+			hidden  bool
+			dark    bool
+			pal     flowPalette
+		}
+		flowState := ui.NewMemo(func() flowEffectKey {
+			epoch.Get()
+			return flowEffectKey{
+				visible: scrollY() < flowH,
+				flowOn:  a.cfg.flowBackdrop(),
+				still:   still(),
+				active:  active.Get(),
+				hidden:  hidden.Get(),
+				dark:    c.Theme().Dark,
+				pal:     d.m.palette,
+			}
+		})
+		ui.Effect(func() {
+			if !flowState.Get().visible {
+				d.flowAt = time.Time{}
+				return
+			}
+			flow.Repaint()
+		})
+	})
+	ui.Show(live(func() bool { return !d.m.palette.ok }), func() {
+		ui.Box().Style(fill).Mask(ui.Mask{Image: ui.LinearGradient{
+			Angle: 180, Start: 0.05, End: 0.95, From: style.RGBA(0, 0, 0, 1), To: style.Transparent,
+		}}).Children(func() {
+			ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover).Style(
+				style.Position(style.Absolute), style.Top(-160), style.Left(-120), style.Right(-120), style.Bottom(-160),
+				style.Opacity(pickAlpha(t.Dark, 0.6, 0.5)), style.Blur(90),
+			)
 		})
 	})
 }

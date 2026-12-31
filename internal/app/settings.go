@@ -563,31 +563,32 @@ func (a *app) lookSettings() {
 	m := locales.In(c.Locale())
 	dark, reduce := ui.Untrack(c.Theme).Dark, kitPrefs().ReduceMotion
 	settingsSection(m.SettingsTheme(), "", func() {
-		var pickBtn ui.Element
-		pickBtn = a.settingPickLive("settings-appearance", m.SettingsAppearance(), "",
-			func() [][2]string { return settingsAppearanceOptions(m) },
-			live(func() string { return appearances[pick(appearances, a.cfg.Appearance)].value }),
-			nil, func(v string) {
+		var themes []lookChoice
+		for _, o := range settingsAppearanceOptions(m) {
+			themes = append(themes, lookChoice{o[0], o[1], lookThemePicture(o[0])})
+		}
+		chosen := func() string { return appearances[pick(appearances, a.cfg.Appearance)].value }
+		lookChoices("settings-appearance", m.SettingsAppearance(), "", themes, chosen,
+			func(v string, card ui.Element) {
+				if v == chosen() && a.themeOverride == "" {
+					return
+				}
 				a.cfg.Appearance, a.themeOverride = v, ""
 				a.saveConfig()
-				at := pickBtn.Bounds()
+				at := card.Bounds()
 				a.beginShift(dark, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2}, a.applyAppearance)
 			})
 		a.appIconSetting()
 	})
 	a.glassSettings()
-	settingsSection(m.SettingsMotion(), "", func() {
+	settingsSection(m.SettingsDetailSection(), "", func() {
+		a.lookDetailStage()
 		settingSwitchKey("settings-flow-backdrop", m.SettingsFlowBackdrop(), "",
 			live(func() bool { return a.cfg.flowBackdrop() }), nil, func(v bool) {
 				a.cfg.setFlowBackdrop(v)
 				a.saveConfig()
 			})
-		settingRowWith(m.SettingsReduceMotion(), "", settingOpts{tip: staticTip("reduce-motion", forOS(m.SettingsReduceMotionHintMac(), m.SettingsReduceMotionHint()))}, func() {
-			ui.Text(m.SettingsFollowSystem()).Style(style.FontSize(fontBody), style.TextColor(kitTokens().InkSecondary))
-		})
-	})
-	settingsSection(m.SettingsDetailSection(), "", func() {
-		settingSwitchKey("settings-detail-info-strip", m.SettingsDetailInfoStrip(), "",
+		settingSwitchKey("settings-detail-info-strip", m.SettingsDetailInfoStrip(), m.SettingsDetailInfoStripSample(),
 			live(func() bool { return a.cfg.detailInfoStrip() }), nil, func(v bool) {
 				a.cfg.setDetailInfoStrip(v)
 				a.saveConfig()
@@ -606,6 +607,11 @@ func (a *app) lookSettings() {
 					}
 				}
 			})
+	})
+	settingsSection(m.SettingsMotion(), "", func() {
+		settingRowWith(m.SettingsReduceMotion(), "", settingOpts{tip: staticTip("reduce-motion", forOS(m.SettingsReduceMotionHintMac(), m.SettingsReduceMotionHint()))}, func() {
+			ui.Text(m.SettingsFollowSystem()).Style(style.FontSize(fontBody), style.TextColor(kitTokens().InkSecondary))
+		})
 	})
 	a.nsfwSettings()
 }
