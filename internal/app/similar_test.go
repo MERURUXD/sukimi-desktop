@@ -1033,11 +1033,18 @@ func TestSimilarHuntUsesChineseTitlesInEnglish(t *testing.T) {
 				}
 				return nil, nil
 			}
+			// Resolving an unknown seed can itself query Bangumi. Pin it so
+			// every request counted here concerns the recommendations.
+			s.a.cfg.SimilarWorks = map[string]int64{s.a.similarKey(s.a.detail.m): 1}
 			s.a.shell.locale = func() string { return "en" }
+			s.tt.SetLocale("en")
 			act(func() { s.a.openSimilar(s.a.detail) })()
 			s.until("recommendations", func() bool { return s.a.similar.step().state.loaded })
-			s.settleBangumi()
-			before := asked.Load()
+			s.a.bangumiWork.Wait()
+			// Only the explicit search below may look up a Chinese title.
+			if asked.Load() != 0 {
+				t.Error("an English page looked up Chinese titles before the search")
+			}
 			act(func() {
 				step := s.a.similar.step()
 				for _, it := range s.a.similarItems(step) {
@@ -1046,13 +1053,13 @@ func TestSimilarHuntUsesChineseTitlesInEnglish(t *testing.T) {
 					}
 				}
 			})()
-			if asked.Load() != before {
-				t.Error("an English page looked up Chinese titles before the search")
-			}
 			s.until("search finished", func() bool {
 				h := s.a.similar.hunts[3]
 				return h.srcState.loaded && h.count().waiting == 0
 			})
+			if tc.synonym == "" && asked.Load() == 0 {
+				t.Error("the search did not look up the missing Chinese title")
+			}
 			if same, _ := s.a.similar.hunts[3].found(); len(same) != 1 {
 				t.Errorf("the work was not found; searched %q", s.conn.searches())
 			}
