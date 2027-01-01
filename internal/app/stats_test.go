@@ -774,6 +774,7 @@ func TestStatsSliceCancelOnStepAndRange(t *testing.T) {
 
 	// Step to previous week: week 0 RPC must be canceled immediately.
 	a.stepStats(p, -1)
+	prevWeekKey := p.key()
 	select {
 	case id := <-canceled:
 		if id != 1 {
@@ -814,13 +815,20 @@ func TestStatsSliceCancelOnStepAndRange(t *testing.T) {
 		sl := p.slice()
 		return sl != nil && sl.loaded && !sl.loading
 	})
-	drainPosted(posted)
+	// The stub signals cancellation before returning. A nonblocking drain
+	// can miss either week's cleanup if the month callback arrives first.
+	waitPostedUntil(t, posted, "canceled week callbacks", func() bool {
+		return a.inflight.Load() == 0
+	})
 
-	if sl := p.slices[week0Key]; sl != nil && sl.err != nil {
-		t.Fatalf("canceled slice recorded error: %v", sl.err)
-	}
-	if sl := p.slices[week0Key]; sl != nil {
-		t.Fatalf("canceled incomplete slice should be removed, got %+v", sl)
+	for _, k := range []statsSpan{week0Key, prevWeekKey} {
+		sl, ok := p.slices[k]
+		if sl != nil && sl.err != nil {
+			t.Fatalf("canceled slice recorded error: %v (week %+v)", sl.err, k)
+		}
+		if ok {
+			t.Fatalf("canceled incomplete slice should be removed, got %+v for week %+v", sl, k)
+		}
 	}
 	if sl := p.slice(); sl == nil || !sl.loaded || sl.err != nil {
 		t.Fatalf("active month slice should be loaded cleanly, got %+v", sl)
