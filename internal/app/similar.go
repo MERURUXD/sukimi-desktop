@@ -172,11 +172,12 @@ type similarStep struct {
 
 // similarFix is the search for another AniList entry when the page is based on the wrong one.
 type similarFix struct {
-	q       string
-	state   loadState
-	version int
-	hits    []anilist.Media
-	form    ui.Element
+	q         string
+	automatic bool // The missing-work prompt until the user edits or submits it.
+	state     loadState
+	version   int
+	hits      []anilist.Media
+	form      ui.Element
 }
 
 type similarItem struct {
@@ -558,7 +559,7 @@ func (a *app) loadSimilarWithBinding(p *similarPage, step *similarStep, binding 
 			case errors.Is(err, anilist.ErrMissing):
 				step.state, step.missing = loadState{}, true
 				if step.m != nil && step.fix == nil {
-					step.fix = &similarFix{q: step.m.title}
+					step.fix = &similarFix{q: step.m.title, automatic: true}
 				}
 			case err != nil:
 				step.state = loadState{err: similarProblem(err)}
@@ -584,7 +585,10 @@ func (a *app) acceptSimilar(p *similarPage, step *similarStep, got *anilist.Simi
 		match.chosen = match.chosen || a.cfg.SimilarWorks[a.similarKey(step.m)] == match.id
 		a.setSimilarMatch(step.m.id, match)
 	}
-	// A returning step can start a correction while its recommendations reload.
+	// A late binding replaces an untouched prompt, but never a correction the user started.
+	if step.fix != nil && step.fix.automatic {
+		step.fix = nil
+	}
 	step.seed, step.sure, step.state, step.missing = got.Media, match.sure, loadState{loaded: true}, false
 	a.nameSimilar(p, got)
 }
@@ -845,6 +849,7 @@ func (a *app) searchSimilarFix(p *similarPage, fix *similarFix) {
 		return
 	}
 	p.cancelFix()
+	fix.automatic = false
 	fix.version++
 	fix.state, fix.hits = loadState{loading: true}, nil
 	reqCtx, reqCancel := context.WithCancel(p.ctx)

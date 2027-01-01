@@ -2425,6 +2425,63 @@ func TestSimilarRevisitCanceledStepAndFix(t *testing.T) {
 	}
 }
 
+func TestSimilarMissingThenBound(t *testing.T) {
+	for _, edit := range []string{"untouched", "typed", "cleared", "searched"} {
+		t.Run(edit, func(t *testing.T) {
+			s := newSimilarHarness(t, 1280, 800)
+			s.ani.works = slices.Clone(fakeSimilarWorks)
+			s.ani.works[0].chinese, s.ani.works[0].native = "别名", "別名"
+			s.ani.works[10].chinese, s.ani.works[10].native = "别名外传", "別名外伝"
+			s.click(zh.SimilarEntryAria())
+			s.until("automatic correction", func() bool { return s.a.similar.step().missing })
+			s.settle()
+			step := s.a.similar.step()
+			fix := step.fix
+			if fix == nil {
+				t.Fatal("missing automatic form")
+			}
+			switch edit {
+			case "typed":
+				s.fillInto(zh.SimilarFixSearch(), "灯塔守")
+				s.settle()
+			case "cleared":
+				s.click(zh.CommonClearSearch())
+				s.settle()
+			case "searched":
+				s.tt.Focus(zh.SimilarFixSearch())
+				s.tt.Key(0, ui.KeyEnter)
+				s.until("submitted correction", func() bool { return fix.state.loaded })
+			}
+			query := fix.q
+			if edit == "typed" && !strings.Contains(query, "灯塔守") || edit == "cleared" && query != "" {
+				t.Fatalf("unexpected draft before binding: %q", query)
+			}
+			// A pending bind can finish after the initial title lookup failed.
+			act(func() {
+				r := backend.Track{TrackerID: 1, MangaID: step.m.id, RemoteID: "1"}
+				s.a.similarTracksChanged(step.m.id, trackCommand{kind: trackBind, trackTarget: targetOfTrack(r)},
+					trackCommandResult{changed: 1, loaded: true, records: []backend.Track{r}}, []backend.Tracker{{ID: 1, Name: "AniList"}})
+			})()
+			s.until("matched by binding", func() bool { return step.state.loaded && step.seed.ID == 1 })
+			s.settle()
+			if edit != "untouched" {
+				if step.fix != fix || fix.q != query || edit == "searched" && !fix.state.loaded {
+					t.Fatal("the binding discarded a user correction")
+				}
+				return
+			}
+			if step.fix != nil {
+				t.Error("the automatic prompt stayed open after a successful match")
+			}
+			s.tt.Key(0, ui.KeyBack)
+			s.settle()
+			if s.a.similar != nil || s.a.shownDetail() == nil {
+				t.Fatal("the automatic prompt consumed Back instead of returning to the detail")
+			}
+		})
+	}
+}
+
 func TestSimilarReloadKeepsNewFixSearch(t *testing.T) {
 	for _, searchFirst := range []bool{false, true} {
 		t.Run(fmt.Sprintf("searchFirst=%t", searchFirst), func(t *testing.T) {

@@ -299,7 +299,9 @@ func (a *app) similarFixView(p *similarPage, step *similarStep, cancelable bool)
 	search := act(func() { a.searchSimilarFix(p, fix) })
 	ui.Column().Key("similar-fix").Ref(&fix.form).Style(style.Gap(8), style.MaxWidth(520), fadeEnter(similarSwap)).Children(func() {
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-			row, input := kitTextInput(&fix.q, kitInputOpts{Search: true, Placeholder: m.SimilarFixSearch(), Label: m.SimilarFixSearch()})
+			edited := func() { fix.automatic = false }
+			row, input := kitTextInput(&fix.q, kitInputOpts{Search: true, Placeholder: m.SimilarFixSearch(), Label: m.SimilarFixSearch(), OnClear: edited})
+			input.OnChange(edited)
 			row.Style(style.Grow(1), style.MinWidth(0))
 			input.OnSubmit(search)
 			quietButton(m.SimilarFixFind(), sizeMD).OnClick(search)

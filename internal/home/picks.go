@@ -32,43 +32,96 @@ func finish(h uint32) uint32 {
 	return h ^ h>>16
 }
 
-// Pick returns up to n items with the lowest independent seed:id scores. Adding or removing items preserves other scores and their relative order.
-func Pick[T any](items []T, n int, seed string, id func(T) int) []T {
+// FirstByScore returns up to n eligible indices in increasing score order.
+// Ties retain input order, even at the cutoff.
+func FirstByScore(count, n int, score func(int) (int64, bool)) []int {
 	type scored struct {
-		t T
-		k uint32
+		index int
+		value int64
 	}
-	all := make([]scored, len(items))
-	// Home picks from the whole library, so hash the shared start of the keys once and build no strings.
-	start := mix(offset, seed+":")
-	var digits [20]byte
-	for i, t := range items {
-		h := start
-		for _, c := range strconv.AppendInt(digits[:0], int64(id(t)), 10) {
-			h = (h ^ uint32(c)) * prime
+	n = min(n, count)
+	if n <= 0 {
+		return nil
+	}
+	// Keep a sorted prefix of n. Only better candidates enter the buffer
+	// behind it, and at most another n can accumulate before we trim.
+	limit := n + min(n, count-n)
+	// Most rows fit eight covers or fewer. Keep their scratch space on the stack.
+	var buf [16]scored
+	best := buf[:0]
+	if limit > len(buf) {
+		best = make([]scored, 0, limit)
+	}
+	trim := func() {
+		slices.SortStableFunc(best, func(a, b scored) int { return cmp.Compare(a.value, b.value) })
+		best = best[:min(n, len(best))]
+	}
+	for i := range count {
+		value, ok := score(i)
+		if !ok || len(best) >= n && value >= best[n-1].value {
+			continue
 		}
-		all[i] = scored{t, finish(h)}
+		best = append(best, scored{i, value})
+		if len(best) == n || len(best) == limit {
+			trim()
+		}
 	}
-	slices.SortStableFunc(all, func(a, b scored) int { return cmp.Compare(a.k, b.k) })
-	out := make([]T, 0, min(n, len(all)))
-	for _, s := range all[:min(n, len(all))] {
-		out = append(out, s.t)
+	if len(best) != n {
+		trim()
+	}
+	out := make([]int, len(best))
+	for i, item := range best {
+		out[i] = item.index
 	}
 	return out
 }
 
-// PickBatch works forward from batch 0. When a batch repeats the previous first id and has at least two picks, swap its first two picks.
+// Pick returns up to n items with the lowest independent seed:id scores. Adding or removing items preserves other scores and their relative order.
+func Pick[T any](items []T, n int, seed string, id func(T) int) []T {
+	// Home picks from the whole library, so hash the shared start of the keys once and build no strings.
+	start := mix(offset, seed+":")
+	var digits [20]byte
+	picks := FirstByScore(len(items), n, func(i int) (int64, bool) {
+		h := start
+		for _, c := range strconv.AppendInt(digits[:0], int64(id(items[i])), 10) {
+			h = (h ^ uint32(c)) * prime
+		}
+		return int64(finish(h)), true
+	})
+	out := make([]T, len(picks))
+	for i, index := range picks {
+		out[i] = items[index]
+	}
+	return out
+}
+
+// PickBatch swaps the first two picks when a batch repeats the previous first ID.
 func PickBatch[T any](items []T, n int, seed string, batch int, id func(T) int) []T {
-	var cur []T
-	prev, has := 0, false
-	for b := 0; b <= batch; b++ {
-		cur = Pick(items, n, seed+"#"+strconv.Itoa(b), id)
-		if len(cur) > 1 && has && id(cur[0]) == prev {
-			cur[0], cur[1] = cur[1], cur[0]
+	if batch < 0 {
+		return nil
+	}
+	pick := func(b, count int) []T { return Pick(items, count, seed+"#"+strconv.Itoa(b), id) }
+	cur := pick(batch, n)
+	if batch == 0 || len(cur) < 2 {
+		return cur
+	}
+	// Trace the swap rule backwards. A match with the previous raw first
+	// pick inverts its swap decision, a match with the second copies it.
+	// Neither match (or identical IDs) makes earlier batches irrelevant.
+	target, swap := id(cur[0]), false
+	for b := batch - 1; b >= 0; b-- {
+		prev := pick(b, 2)
+		first, second := id(prev[0]), id(prev[1])
+		if target == first {
+			swap = !swap
 		}
-		if len(cur) > 0 {
-			prev, has = id(cur[0]), true
+		if first == second || target != first && target != second {
+			break
 		}
+		target = first
+	}
+	if swap {
+		cur[0], cur[1] = cur[1], cur[0]
 	}
 	return cur
 }
