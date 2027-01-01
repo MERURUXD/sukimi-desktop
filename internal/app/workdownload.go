@@ -59,8 +59,11 @@ func workUnreadChapters(ctx context.Context, s downloadConn, works []int, skip m
 	if !ok {
 		return nil, errors.ErrUnsupported
 	}
-	var out []int
-	for _, manga := range works {
+	if len(works) == 0 {
+		return nil, nil
+	}
+	if len(works) == 1 {
+		manga := works[0]
 		w, err := ws.WorkForManga(ctx, manga)
 		switch {
 		case errors.Is(err, backend.ErrNotFound):
@@ -73,22 +76,81 @@ func workUnreadChapters(ctx context.Context, s downloadConn, works []int, skip m
 		if err != nil {
 			return nil, err
 		}
-		for ref, ch := range chs {
-			if owners != nil {
-				owners[ch.ID] = ref.Manga
-			}
-			if skip[ch.ID] {
-				ch.Downloaded = true
-			}
-			// Keep the original for alignment and read state, but never select it as a job.
-			if managed[ref.Manga] {
-				ch.Missing = true
-			}
-			chs[ref] = ch
+		return unreadWorkResult(u, chs, w.PrimaryMangaID, managed, skip, owners), nil
+	}
+
+	resolved := make([]backend.Work, len(works))
+	if err := runWorkBounded(ctx, len(works), workFetchConcurrency, func(reqCtx context.Context, i int) error {
+		manga := works[i]
+		w, err := ws.WorkForManga(reqCtx, manga)
+		switch {
+		case errors.Is(err, backend.ErrNotFound):
+			resolved[i] = backend.Work{PrimaryMangaID: manga, MangaIDs: []int{manga}}
+			return nil
+		case err != nil:
+			return err
+		default:
+			resolved[i] = w
+			return nil
 		}
-		out = append(out, unreadVersions(u, chs, recentMember(chs, w.PrimaryMangaID))...)
+	}); err != nil {
+		return nil, err
+	}
+
+	// Flatten member detail fetches across all works under one bounded worker pool to prevent nested fan-out.
+	type memberTask struct {
+		workIdx   int
+		memberIdx int
+		mangaID   int
+	}
+	totalMembers := 0
+	for _, w := range resolved {
+		totalMembers += len(w.MangaIDs)
+	}
+	details := make([][]backend.MangaDetail, len(resolved))
+	tasks := make([]memberTask, 0, totalMembers)
+	for i, w := range resolved {
+		details[i] = make([]backend.MangaDetail, len(w.MangaIDs))
+		for j, id := range w.MangaIDs {
+			tasks = append(tasks, memberTask{workIdx: i, memberIdx: j, mangaID: id})
+		}
+	}
+	if err := runWorkBounded(ctx, len(tasks), workFetchConcurrency, func(reqCtx context.Context, i int) error {
+		t := tasks[i]
+		d, err := s.MangaDetail(reqCtx, t.mangaID, false)
+		if err != nil {
+			return err
+		}
+		details[t.workIdx][t.memberIdx] = d
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+
+	var out []int
+	for i, w := range resolved {
+		managed := make(map[int]bool)
+		u, chs := unifyFetchedMembers(w.PrimaryMangaID, w.MangaIDs, details[i], managed)
+		out = append(out, unreadWorkResult(u, chs, w.PrimaryMangaID, managed, skip, owners)...)
 	}
 	return out, nil
+}
+
+func unreadWorkResult(u workch.Unified, chs map[workch.Ref]backend.Chapter, primary int, managed, skip map[int]bool, owners map[int]int) []int {
+	for ref, ch := range chs {
+		if owners != nil {
+			owners[ch.ID] = ref.Manga
+		}
+		if skip[ch.ID] {
+			ch.Downloaded = true
+		}
+		// Keep the original for alignment and read state, but never select it as a job.
+		if managed[ref.Manga] {
+			ch.Missing = true
+		}
+		chs[ref] = ch
+	}
+	return unreadVersions(u, chs, recentMember(chs, primary))
 }
 
 // recentMember follows the latest chapter read across all members, even those outside the library, as resume does.
