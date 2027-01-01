@@ -18,12 +18,13 @@ const (
 	similarEntryCoverH = 48
 )
 
-// similarCell is the entry in the strip. art identifies the results its covers come from.
+// The strip compares cells by value. Track the visible works even when their count stays the same.
 type similarCell struct {
 	show   bool
 	count  int
 	covers int
-	art    *anilist.Similar
+	art    [similarEntryCovers]*anilist.Media
+	urls   [similarEntryCovers]string
 }
 
 func (a *app) buildSimilarCell(d *detail) similarCell {
@@ -34,9 +35,12 @@ func (a *app) buildSimilarCell(d *detail) similarCell {
 	if match, ok := a.similarInfo.matched[d.m.id]; ok {
 		if got := a.similarInfo.results[match.id]; got != nil {
 			a.similarInfo.resultsLRU.touch(match.id)
-			cell.art = got
-			cell.count = len(a.similarEntryItems(got))
+			items := a.similarEntryItems(got)
+			cell.count = len(items)
 			cell.covers = min(cell.count, similarEntryCovers)
+			for i, it := range items[:cell.covers] {
+				cell.art[i], cell.urls[i] = it.media, it.media.Cover
+			}
 		}
 	}
 	return cell
@@ -80,15 +84,9 @@ func (s *stripMemory) keepEntryCovers(urls [similarEntryCovers]string) {
 }
 
 func (a *app) similarEntryArt(d *detail, cell similarCell) {
-	items := a.similarEntryItems(cell.art)
-	items = items[:min(cell.covers, len(items))]
-	var urls [similarEntryCovers]string
-	for i, it := range items {
-		urls[i] = it.media.Cover
-	}
-	d.strip.keepEntryCovers(urls)
-	for _, it := range items {
-		a.similarCoverIn(&d.strip.entryCovers, it.media, similarEntryCoverW, similarEntryCoverH, radiusSM-2)
+	d.strip.keepEntryCovers(cell.urls)
+	for _, media := range cell.art[:cell.covers] {
+		a.similarCoverIn(&d.strip.entryCovers, media, similarEntryCoverW, similarEntryCoverH, radiusSM-2)
 	}
 }
 

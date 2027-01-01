@@ -154,7 +154,7 @@ func (a *app) similarView() {
 	rows := ui.NewMemoFunc(func() []similarRow {
 		s := snap.Get()
 		if s.step == nil {
-			return last
+			return nil
 		}
 		cols := colCount(room())
 		deal.deal(cols)
@@ -315,7 +315,15 @@ func (a *app) similarSeedChip(p *similarPage, i int, s *similarStep) {
 		if s.m != nil {
 			a.workMiniCover(s.m, 20, 26)
 		} else {
-			a.similarCover(&s.seed, 20, 26, miniR)
+			// The full response can replace the cover on the same trail step.
+			ui.DynamicOn(func() string {
+				contentEpoch.Get()
+				return s.seed.Cover
+			}, func(string) {
+				if a.similar == p && a.similarInfo != nil {
+					a.similarCover(&s.seed, 20, 26, miniR)
+				}
+			})
 		}
 		ui.Text(title).ContentTransition(similarRename).TooltipTruncated().Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 	})
@@ -397,38 +405,48 @@ func (a *app) similarFixView(p *similarPage, step *similarStep, cancelable bool)
 				textButton(m.CommonCancel(), kitButtonOpts{}).OnClick(cancel)
 			}
 		})
-		type found struct {
-			loading, loaded bool
-			failure         string
-			version, hidden int
+		type status struct {
+			inactive, loading, loaded bool
+			failure                   string
+			version, hidden           int
 		}
-		concealed := func(media *anilist.Media) bool { return a.similarConcealed(media, a.similarEntry(media)) }
-		ui.DynamicOn(func() found {
+		type found struct {
+			status
+			shown []*anilist.Media
+		}
+		ui.DynamicOnFunc(func() found {
 			contentEpoch.Get()
-			f := found{loading: fix.state.loading, loaded: fix.state.loaded, version: fix.version}
+			if a.similar != p || a.similarInfo == nil {
+				return found{status: status{inactive: true}}
+			}
+			f := found{status: status{loading: fix.state.loading, loaded: fix.state.loaded, version: fix.version}}
 			if fix.state.err != nil {
 				f.failure = fix.state.err(m)
 			}
+			f.shown = make([]*anilist.Media, 0, len(fix.hits))
 			for i := range fix.hits {
-				f.hidden += b2i(concealed(&fix.hits[i]))
+				media := &fix.hits[i]
+				if a.similarConcealed(media, a.similarEntry(media)) {
+					f.hidden++
+				} else {
+					f.shown = append(f.shown, media)
+				}
 			}
 			return f
 		}, func(f found) {
 			switch {
+			case f.inactive:
+				return
 			case f.loading:
 				spinner().Label(m.CommonLoading()).Style(style.Width(16), style.Height(16))
 			case f.failure != "":
 				problemLine(f.failure, search)
-			case f.loaded && len(fix.hits) == 0:
+			case f.loaded && len(f.shown) == 0 && f.hidden == 0:
 				ui.Text(m.SimilarFixEmpty()).Role(ui.RoleStatus).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted))
 			}
-			for i := range fix.hits {
-				media := &fix.hits[i]
-				if concealed(media) {
-					continue
-				}
-				title := a.similarTitle(c.Locale(), media)
-				b := ui.ButtonBase().Key("fix-"+strconv.FormatInt(media.ID, 10)).Label(m.SimilarFixUse(title)).Style(
+			for _, media := range f.shown {
+				title := a.similarLiveTitle(p, media)
+				b := ui.ButtonBase().Key("fix-"+strconv.FormatInt(media.ID, 10)).Label(func() string { return m.SimilarFixUse(title()) }).Style(
 					style.Gap(12), style.Align(style.Center), style.Padding(6, rowPadX), style.Radius(rowR), style.Hover(style.Background(rowHover)))
 				b.OnClick(act(func() { a.fixSimilar(p, step, *media) }))
 				b.Children(func() {
@@ -442,7 +460,7 @@ func (a *app) similarFixView(p *similarPage, step *similarStep, cancelable bool)
 			if f.hidden > 0 {
 				ui.Text(m.SimilarFixHidden(f.hidden)).Role(ui.RoleStatus).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
 			}
-		})
+		}, func(a, b found) bool { return a.status == b.status && slices.Equal(a.shown, b.shown) })
 	})
 }
 
@@ -512,20 +530,18 @@ func (a *app) similarFoot(p *similarPage, snap func() similarListSnap) {
 		failure                    string
 		items, shown, hidden       int
 	}
-	var last foot
 	ui.DynamicOn(func() foot {
 		contentEpoch.Get()
 		s := snap()
 		step := s.step
 		if step == nil {
-			return last
+			return foot{}
 		}
 		f := foot{step: step, loading: step.state.loading, missing: step.missing, filtered: step.filtered(),
 			items: len(s.items), shown: len(s.shown), hidden: len(a.similarHiddenHere(step))}
 		if step.state.err != nil {
 			f.failure = step.state.err(m)
 		}
-		last = f
 		return f
 	}, func(f foot) {
 		if f.step == nil {
@@ -593,15 +609,19 @@ func (a *app) similarCoverIn(covers *similarCovers, media *anilist.Media, w, h, 
 	} else {
 		box.Style(style.AspectRatio(3.0 / 4))
 	}
-	if media.Cover == "" {
+	address := media.Cover
+	if address == "" {
 		return box
 	}
 	data := a.similarStore()
 	near := box.InView(ui.InViewOptions{Margin: style.Pad(miniCoverNear)})
 	generation := covers.generation
-	covers.trackNear(media.Cover, near.Get)
+	covers.trackNear(address, near.Get)
 	image := func() *ui.Bitmap {
-		if cover := covers.byURL[media.Cover]; cover != nil {
+		if a.similarInfo != data || generation != covers.generation {
+			return nil
+		}
+		if cover := covers.byURL[address]; cover != nil {
 			return cover.image
 		}
 		return nil
@@ -611,7 +631,7 @@ func (a *app) similarCoverIn(covers *similarCovers, media *anilist.Media, w, h, 
 	box.Children(func() {
 		ui.Show(live(func() bool {
 			if near.Get() && a.similarInfo == data && generation == covers.generation {
-				a.wantPublicCoverThen(&covers.trackCovers, media.Cover, similarCoverPx, covers.trim)
+				a.wantPublicCoverThen(&covers.trackCovers, address, similarCoverPx, covers.trim)
 			}
 			return image() != nil
 		}), func() {
@@ -627,29 +647,41 @@ func (a *app) similarCoverIn(covers *similarCovers, media *anilist.Media, w, h, 
 
 // similarBlur follows the settings for adult works. A library entry can also be marked as one by the user.
 func (a *app) similarBlur(media *anilist.Media) *ui.Animated {
+	data := a.similarInfo
 	want := func() bool {
 		contentEpoch.Get()
-		if a.similarInfo == nil {
+		if data == nil || a.similarInfo != data {
 			return true
 		}
 		lib := a.similarEntry(media)
 		return !a.nsfwRevealed && (media.Adult && a.nsfwBlurs() || lib != nil && a.nsfwBlurred(lib))
 	}
 	k := ui.NewAnimated(boolF(ui.Untrack(want)), nsfwBlurAnim)
-	ui.Watch(want, func(on, _ bool) { k.Set(boolF(on)) })
+	ui.Watch(want, func(on, _ bool) {
+		if on {
+			k.Jump(1)
+			return
+		}
+		k.Set(0)
+	})
 	return k
+}
+
+func (a *app) similarLiveTitle(p *similarPage, media *anilist.Media) func() string {
+	c := ui.Current()
+	return ui.NewMemo(func() string {
+		contentEpoch.Get()
+		if a.similar != p || a.similarInfo == nil {
+			return ""
+		}
+		return a.similarTitle(c.Locale(), media)
+	}).Get
 }
 
 func (a *app) similarTile(p *similarPage, it similarItem, selection *ui.Selector[int64]) ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	title := ui.NewMemo(func() string {
-		contentEpoch.Get()
-		if a.similar != p || a.similarInfo == nil {
-			return ""
-		}
-		return a.similarTitle(c.Locale(), it.media)
-	}).Get
+	title := a.similarLiveTitle(p, it.media)
 	selected := func() bool { return selection.Is(it.media.ID) }
 	lib := a.similarLib(it.media)
 	hov := ui.NewSignal(false)

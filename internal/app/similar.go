@@ -88,9 +88,9 @@ type similarData struct {
 	matches     int                      // Counts the changes of matched.
 	subjects    map[int64]similarSubject // By AniList ID; empty when Bangumi was asked in vain.
 	subjectsLRU similarLRU[int64]
-	keys        map[int64][]string // Normalized titles by AniList ID.
+	keys        map[int64]*similarTitleKeys
 	keysLRU     similarLRU[int64]
-	zhTitles    map[int64][]string // Chinese titles by AniList ID.
+	zhTitles    map[int64]*similarTranslation
 	zhTitlesLRU similarLRU[int64]
 	covers      similarCovers
 	links       similarLinks
@@ -199,7 +199,7 @@ func (a *app) similarStore() *similarData {
 	if a.similarInfo == nil {
 		a.similarInfo = &similarData{
 			client: a.anilistClient, results: map[int64]*anilist.Similar{}, matched: map[int]similarMatch{},
-			subjects: map[int64]similarSubject{}, keys: map[int64][]string{}, zhTitles: map[int64][]string{},
+			subjects: map[int64]similarSubject{},
 		}
 		if a.similarInfo.client == nil {
 			a.similarInfo.client, _ = anilist.NewClient("", nil) // The default address is valid.
@@ -651,14 +651,20 @@ func (a *app) nameSimilar(p *similarPage, got *anilist.Similar) {
 	}
 }
 
+// Separate AniList responses can carry different names for the same work.
+type similarTranslation struct {
+	native, subject  string
+	synonyms, titles []string
+}
+
 // chineseTitles are the known Chinese titles of a work, whatever the language of the interface: Bangumi's first, then
 // AniList's synonyms with the Simplified ones ahead.
 func (d *similarData) chineseTitles(m *anilist.Media) []string {
-	if m.ID != 0 {
-		if titles, ok := d.zhTitles[m.ID]; ok {
-			d.zhTitlesLRU.touch(m.ID)
-			return titles
-		}
+	name := d.subjectName(m.ID)
+	cached := d.zhTitles[m.ID]
+	if cached != nil && cached.native == m.Native && cached.subject == name && slices.Equal(cached.synonyms, m.Synonyms) {
+		d.zhTitlesLRU.touch(m.ID)
+		return cached.titles
 	}
 	var simplified, other []string
 	for _, s := range m.Synonyms {
@@ -672,17 +678,20 @@ func (d *similarData) chineseTitles(m *anilist.Media) []string {
 		}
 	}
 	out := append(simplified, other...)
-	if name := d.subjectName(m.ID); name != "" {
+	if name != "" {
 		out = slices.Insert(out, 0, name)
 	}
-	if m.ID != 0 {
-		if d.zhTitles == nil {
-			d.zhTitles = map[int64][]string{}
-		}
-		d.zhTitles[m.ID] = out
-		d.zhTitlesLRU.touch(m.ID)
-		evictSimilarLRU(d.zhTitles, &d.zhTitlesLRU, similarMaxKeys, nil)
+	if m.ID <= 0 {
+		return out
 	}
+	if d.zhTitles == nil {
+		d.zhTitles = make(map[int64]*similarTranslation)
+	}
+	d.zhTitles[m.ID] = &similarTranslation{
+		native: m.Native, subject: name, synonyms: slices.Clone(m.Synonyms), titles: out,
+	}
+	d.zhTitlesLRU.touch(m.ID)
+	evictSimilarLRU(d.zhTitles, &d.zhTitlesLRU, similarMaxKeys, nil)
 	return out
 }
 
