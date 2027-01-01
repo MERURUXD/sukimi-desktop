@@ -27,6 +27,18 @@ type similarCoverUse struct {
 
 // near counts an element that shows the cover while it is in or close to the view.
 func (c *similarCovers) near(address string, on bool) {
+	if !on {
+		u := c.use[address]
+		if u == nil {
+			return
+		}
+		if u.near > 0 {
+			u.near--
+		}
+		c.tick++
+		u.seen = c.tick
+		return
+	}
 	if c.use == nil {
 		c.use = map[string]*similarCoverUse{}
 	}
@@ -35,9 +47,31 @@ func (c *similarCovers) near(address string, on bool) {
 		u = &similarCoverUse{}
 		c.use[address] = u
 	}
-	u.near += 2*b2i(on) - 1
+	u.near++
 	c.tick++
 	u.seen = c.tick
+}
+
+// stop cancels in-flight downloads and drops visibility records for covers no longer cached.
+func (c *similarCovers) stop() {
+	c.trackCovers.stop()
+	for address := range c.use {
+		if c.byURL[address] == nil {
+			delete(c.use, address)
+		}
+	}
+	if len(c.use) == 0 {
+		c.use = nil
+		c.tick = 0
+	}
+}
+
+// clear cancels in-flight downloads and releases all decoded covers and visibility records.
+func (c *similarCovers) clear() {
+	c.trackCovers.clear()
+	clear(c.use)
+	c.use = nil
+	c.tick = 0
 }
 
 // trim drops the covers that were out of view the longest once the budget is exceeded.

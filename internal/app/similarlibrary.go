@@ -216,6 +216,7 @@ func (a *app) similarEntry(m *anilist.Media) *manga {
 // similarKeys are the normalized titles of a work, for comparison with library entries and source results.
 func (d *similarData) similarKeys(m *anilist.Media) []string {
 	if keys, ok := d.keys[m.ID]; ok {
+		d.keysLRU.touch(m.ID)
 		return keys
 	}
 	keys := []string{}
@@ -225,6 +226,8 @@ func (d *similarData) similarKeys(m *anilist.Media) []string {
 		}
 	}
 	d.keys[m.ID] = keys
+	d.keysLRU.touch(m.ID)
+	evictSimilarLRU(d.keys, &d.keysLRU, similarMaxKeys, nil)
 	return keys
 }
 
@@ -232,10 +235,12 @@ func (s similarSubject) titles() []string { return append([]string{s.name}, s.al
 
 // setMatch records the AniList entry of a manga.
 func (d *similarData) setMatch(manga int, m similarMatch) {
-	if d.matched[manga] != m {
+	d.matchedLRU.touch(manga)
+	if old, ok := d.matched[manga]; !ok || old != m {
 		d.matched[manga] = m
 		d.matches++
 	}
+	evictSimilarLRU(d.matched, &d.matchedLRU, similarMaxMatched, func(int) { d.matches++ })
 }
 
 // similarChoice is the AniList entry that the user chose for a manga or another source of its work, or 0.
@@ -282,6 +287,7 @@ func (a *app) recheckSimilarMatch(manga int, records []backend.Track, trackers [
 	id, malID := similarTracked(records, trackers)
 	if id > 0 && id != match.id || id == 0 && malID > 0 && malID != mal {
 		delete(d.matched, manga)
+		d.matchedLRU.remove(manga)
 		d.matches++
 	}
 }
@@ -292,7 +298,10 @@ func (d *similarData) setSubject(p *similarPage, id int64, s similarSubject) {
 		return
 	}
 	d.subjects[id] = s
+	d.subjectsLRU.touch(id)
+	evictSimilarLRU(d.subjects, &d.subjectsLRU, similarMaxSubjects, nil)
 	delete(d.keys, id)
+	d.keysLRU.remove(id)
 	if h := p.hunts[id]; h != nil {
 		for _, t := range s.titles() {
 			if key := titleKey(t); key != "" {

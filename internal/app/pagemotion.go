@@ -2,6 +2,7 @@ package app
 
 import (
 	"time"
+	"weak"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -92,9 +93,9 @@ func (f *pageFrom) next(p paneKey) (from string) {
 	return from
 }
 
-// similarEntered tells one opening of the Similar page from the next.
+// similarEntered tells one opening of the Similar page from the next without retaining closed pages.
 type similarEntered struct {
-	page *similarPage
+	page weak.Pointer[similarPage]
 	n    int
 }
 
@@ -107,7 +108,7 @@ func (a *app) similarDrill(f *pageFrom, from string, p paneKey) (x float32) {
 			return -sideSlideOffset
 		}
 	case p.section == sectionSimilar && a.similar != nil:
-		if now := (similarEntered{a.similar, a.similar.entries}); now != f.similar {
+		if now := (similarEntered{weak.Make(a.similar), a.similar.entries}); now != f.similar {
 			f.similar = now
 			return sideSlideOffset
 		}

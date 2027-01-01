@@ -516,7 +516,7 @@ func (a *app) similarCover(media *anilist.Media, w, h, radius float32) ui.Elemen
 	}
 	box.Children(func() {
 		ui.Show(live(func() bool {
-			if near.Get() && a.similarInfo == data {
+			if near.Get() && a.section == sectionSimilar && a.shownDetail() == nil && a.similar != nil && a.similarInfo == data {
 				a.wantSimilarCover(data, media.Cover)
 			}
 			return image() != nil

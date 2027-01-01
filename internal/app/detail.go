@@ -535,6 +535,9 @@ func (a *app) dropDetail() *detail {
 		}
 		d.cancelWorkDetail()
 		a.persistDetail(d)
+		if a.similar != nil && a.similar.origin == d && a.section != sectionSimilar {
+			a.clearSimilar()
+		}
 		a.sweepLater()
 	}
 	return d
@@ -543,6 +546,9 @@ func (a *app) dropDetail() *detail {
 // goTo opens the section itself rather than its detail; close any detail attached there.
 // Direct sidebar navigation changes section without closing its detail.
 func (a *app) goTo(section string) {
+	if a.section == sectionSimilar && section != sectionSimilar {
+		a.clearSimilar()
+	}
 	if d := a.detail; d != nil && d.host() == section {
 		a.dropDetail()
 	}

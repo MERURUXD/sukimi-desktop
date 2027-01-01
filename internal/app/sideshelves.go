@@ -127,6 +127,9 @@ func (a *app) openNav(c *ui.Context, id string) {
 	if a.section == sectionStats && id != sectionStats && a.stats != nil {
 		a.stats.cancelSlice()
 	}
+	if a.section == sectionSimilar && id != sectionSimilar {
+		a.clearSimilar()
+	}
 	for _, r := range a.sideShelfRows() {
 		if shelfNavID(r.key) == id {
 			a.goTo(sectionLib)

@@ -580,7 +580,7 @@ func (a *app) resetSession() {
 	a.bangumi = nil
 	a.similar.stop()
 	if a.similarInfo != nil {
-		a.similarInfo.covers.stop()
+		a.similarInfo.covers.clear()
 	}
 	a.similar, a.similarInfo = nil, nil
 	// Keep the offline store for possible reuse after sign-in. openAccount
