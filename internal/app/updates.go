@@ -67,13 +67,25 @@ type updates struct {
 	days feedDays
 }
 
-// feedDays holds one result of updateDays. Every row in view asks for it on each
-// touch, and finding out that nothing changed takes a walk over all grouped works.
+// Covers bind their own images. A cover can be the first update after midnight,
+// when the feeds also need fresh day labels.
+type feedRevision struct {
+	content int
+	day     time.Time
+}
+
+func (a *app) feedRevision() feedRevision {
+	return feedRevision{contentEpoch.Peek(), localDay(a.now)}
+}
+
+// Share updateDays across rows and cover arrivals. Checking group membership
+// and favorites otherwise takes a walk over all grouped works.
 type feedDays struct {
-	valid      bool
-	epoch, rev int
-	favs       map[int]bool
-	days       []updateDay
+	valid bool
+	at    feedRevision
+	rev   int
+	favs  map[int]bool
+	days  []updateDay
 }
 
 // updateListRow is one row in the Updates ui.List.
@@ -766,30 +778,48 @@ func (a *app) pruneStrays() {
 // updateDays returns the day-and-work groups with the favorites used to sort them.
 func (a *app) updateDays(u *updates) (map[int]bool, []updateDay) {
 	// What the groups depend on besides the rows reaches the view through touch.
-	if at := epoch.Peek(); !u.days.valid || u.days.epoch != at || u.days.rev != u.rev {
+	if at := a.feedRevision(); !u.days.valid || u.days.at != at || u.days.rev != u.rev {
 		favs := a.updateFavorites()
-		u.days = feedDays{valid: true, epoch: at, rev: u.rev, favs: favs, days: u.build(a.now, favs, a.updateWorks())}
+		u.days = feedDays{valid: true, at: at, rev: u.rev, favs: favs, days: u.build(a.now, favs, a.updateWorks(u.rows))}
 	}
 	return u.days.favs, u.days.days
 }
 
 // updateWorks maps library entries in a multi-source work to its representative manga ID, grouping that work's updates on each day.
 // Use the current group projection without fetching; if none is available, fall back to grouping by manga entry.
-func (a *app) updateWorks() map[int]int {
+func (a *app) updateWorks(rows []update) map[int]int {
 	if a.personalMarksActive() {
-		out := make(map[int]int, len(a.marks.personal.groups))
-		for id, g := range a.marks.personal.groups {
-			out[id] = g.PrimaryMangaID
-		}
-		return out
+		return feedWorkIDs(rows, a.marks.personal.groups, func(g *backend.WorkMarkGroup) (int, bool) {
+			return g.PrimaryMangaID, true
+		})
 	}
+	return feedWorkIDs(rows, a.shelfWorks, func(card *manga) (int, bool) {
+		return card.id, card.work.multi()
+	})
+}
+
+// Walk the smaller side. A first page needs few entries even in a large library,
+// while a long feed can contain many chapters from just a handful of works.
+func feedWorkIDs[T any](rows []update, byManga map[int]*T, primary func(*T) (int, bool)) map[int]int {
 	var out map[int]int
-	for id, card := range a.shelfWorks {
-		if card.work.multi() {
+	add := func(id int, item *T) {
+		if work, ok := primary(item); ok {
 			if out == nil {
-				out = map[int]int{}
+				out = make(map[int]int, min(len(rows), len(byManga)))
 			}
-			out[id] = card.id
+			out[id] = work // copiesOf also needs the primary's own entry.
+		}
+	}
+	if len(byManga) <= len(rows) {
+		for id, item := range byManga {
+			add(id, item)
+		}
+	} else {
+		for i := range rows {
+			id := rows[i].manga
+			if item := byManga[id]; item != nil {
+				add(id, item)
+			}
 		}
 	}
 	return out
@@ -934,8 +964,9 @@ func (a *app) updatesView() {
 	cells := glides[string]{}
 	u.sheets = newFeedSheets(&u.list, box, func() bool { return a.reduceMotion }, func() map[string]*feedSheet { return u.open })
 
+	revision := ui.NewMemo(live(a.feedRevision))
 	rowsMemo := ui.NewMemoFunc(func() []updateListRow {
-		epoch.Get()
+		revision.Get()
 		_, days := a.updateDays(u)
 		cols := colCount.Get()
 		keys := func(ln feedLine) (out []string) {
@@ -973,7 +1004,7 @@ func (a *app) updatesView() {
 
 	// The row and the lines below it of each cell that opens, by its slot.
 	sheetRows := ui.NewMemoFunc(func() map[string]int {
-		epoch.Get() // A group can gain its second chapter while the rows stay the same.
+		revision.Get() // A group can gain its second chapter while the rows stay the same.
 		at := map[string]int{}
 		_, days := a.updateDays(u)
 		for i, r := range rowsMemo.Get() {
@@ -1046,7 +1077,10 @@ func (a *app) updatesView() {
 				}), func(s footState) {
 					foot := ui.Column().Style(style.Padding(a.pagePad(feedFootT, shelfRight, feedFootH-feedFootT, feedPad)), style.Align(style.Start))
 					foot.Children(func() {
-						ui.Box().Style(style.Height(live(func() float32 { return u.sheetTail(rowsMemo.Get(), sheetRows.Get()) })))
+						ui.Box().Style(style.Height(func() float32 {
+							revision.Get()
+							return u.sheetTail(rowsMemo.Get(), sheetRows.Get())
+						}))
 						switch {
 						case s.loading:
 							spinner()
@@ -1057,14 +1091,15 @@ func (a *app) updatesView() {
 				})
 			case 2:
 				type dayHead struct{ label, count string }
-				ui.DynamicOn(live(func() dayHead {
+				ui.DynamicOn(func() dayHead {
+					revision.Get()
 					_, days := a.updateDays(u)
 					if ln := r.line; ln.day >= 0 && ln.day < len(days) {
 						d := days[ln.day]
 						return dayHead{feedDayLabel(m, d.date, a.now, false), m.UpdatesChapterCount(d.count)}
 					}
 					return dayHead{}
-				}), func(h dayHead) {
+				}, func(h dayHead) {
 					if h.label != "" {
 						head := sectionHead(h.label, h.count, nil).Style(style.Padding(a.pagePad(30, shelfRight, 10, feedPad)))
 						cells.addDealt(a, deal, r.key, head)
@@ -1086,7 +1121,10 @@ func (a *app) updatesView() {
 					return z
 				})))
 				a.feedRow(r.line, r.cols, rowW, func(j int) {
-					ui.DynamicOn(live(func() updateCellKey { return a.updateCellKey(m, u, r.line.day, j) }), func(k updateCellKey) {
+					ui.DynamicOn(func() updateCellKey {
+						revision.Get()
+						return a.updateCellKey(m, u, r.line.day, j)
+					}, func(k updateCellKey) {
 						if k.m == nil {
 							return
 						}

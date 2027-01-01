@@ -661,12 +661,14 @@ func (a *app) detailList(d *detail) {
 	compact := ui.NewMemo(func() bool { return winSize.Get().Width < chCompactAt })
 	scroll := d.list.state()
 	rowsMemo := ui.NewMemoFunc(func() []detailListRow {
-		epoch.Get()
-		out := []detailListRow{{kind: 0}}
+		contentEpoch.Get()
 		if mode, _ := d.listMode(); d.loading && mode == listSingle {
-			return out
+			return []detailListRow{{kind: 0}}
 		}
-		v := a.chapterView(d)
+		// chapterView also reads epoch for its other callers. Only content changes the row keys.
+		v := ui.Untrack(func() *chapterView { return a.chapterView(d) })
+		out := make([]detailListRow, 0, len(v.lines)+3)
+		out = append(out, detailListRow{kind: 0})
 		out = append(out, detailListRow{kind: 1})
 		for _, l := range v.lines {
 			out = append(out, detailListRow{kind: 2, line: l.key})
