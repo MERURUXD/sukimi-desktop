@@ -307,10 +307,21 @@ func TestUnsettledChapterIsNotListedAsSaved(t *testing.T) {
 	if got := s.Mangas(); len(got) != 0 {
 		t.Fatalf("Title without a readable chapter is listed: %+v", got)
 	}
+	if _, ok := s.SavedManga(7); ok || len(s.Shelf()) != 0 {
+		t.Fatal("an interrupted replacement alone made the title available")
+	}
 	saveChapterAt(t, s, 7, 72, 100, "other")
 	got := s.Mangas()
 	if len(got) != 1 || got[0].Chapters[0].Saved() || !got[0].Chapters[1].Saved() {
 		t.Fatalf("Mangas = %+v, want only chapter 72 saved", got)
+	}
+
+	if items := s.Shelf(); len(items) != 1 || items[0].ID != 7 || items[0].Saved != 1 {
+		t.Fatalf("shelf = %+v, want one copy", items)
+	}
+	m, ok := s.SavedManga(7)
+	if !ok || len(m.Chapters) != len(got[0].Chapters) || m.Chapters[0] != got[0].Chapters[0] || !m.Chapters[1].Saved() {
+		t.Fatalf("single title snapshot differs from Mangas: %+v", m)
 	}
 
 	if err := Discard(root, server, addr); err != nil {

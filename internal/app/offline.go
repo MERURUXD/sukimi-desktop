@@ -1273,16 +1273,7 @@ func (a *app) showOffline(st *offline.Store, why catalogError) {
 	// Entering the offline shelf ends the online session. While a reconnect probe runs, the main view and old connection can still be active.
 	// Invalidate polling started during that probe so it cannot run after the connection is cleared.
 	a.resetSession()
-	o := &offlineState{store: st, note: why}
-	for _, m := range st.Mangas() {
-		w := offlineWork{m: &manga{id: m.ID, title: m.Title, author: m.Author, offlineCover: st.HasCover(m.ID)}}
-		for _, c := range m.Chapters {
-			if c.Saved() {
-				w.saved++
-			}
-		}
-		o.shelf = append(o.shelf, w)
-	}
+	o := &offlineState{store: st, note: why, shelf: storedWorks(st)}
 	a.conn = nil
 	a.setOfflineState(o)
 	a.noteOfflineDamage(st)
@@ -1290,6 +1281,21 @@ func (a *app) showOffline(st *offline.Store, why catalogError) {
 	a.screen, a.authProblem = screenOffline, nil
 	a.offlineExpire()
 	a.startOfflineCoverWorkers(st)
+}
+
+func storedWorks(st *offline.Store) []offlineWork {
+	items := st.Shelf()
+	if len(items) == 0 {
+		return nil
+	}
+	works := make([]offlineWork, len(items))
+	for i, m := range items {
+		works[i] = offlineWork{
+			m:     &manga{id: m.ID, title: m.Title, author: m.Author, offlineCover: m.Cover},
+			saved: m.Saved,
+		}
+	}
+	return works
 }
 
 func (a *app) openOfflineWork(w offlineWork) {
@@ -1304,20 +1310,18 @@ func (a *app) storedDetail(ref *manga) *detail {
 	if st == nil {
 		return nil
 	}
-	for _, m := range st.Mangas() {
-		if m.ID != ref.id {
-			continue
-		}
-		d := &detail{m: ref, author: m.Author, lastRead: m.LastRead}
-		for _, c := range m.Chapters {
-			d.chapters = append(d.chapters, chapter{
-				id: c.ID, order: c.Order, name: c.Name, scanlator: c.Scanlator, number: -1, uploaded: c.Uploaded, pages: c.Pages,
-				lastPage: c.LastPage, read: c.Read, lastReadAt: c.LastReadAt,
-			})
-		}
-		return d
+	m, ok := st.SavedManga(ref.id)
+	if !ok {
+		return nil
 	}
-	return nil
+	d := &detail{m: ref, author: m.Author, lastRead: m.LastRead, chapters: make([]chapter, len(m.Chapters))}
+	for i, c := range m.Chapters {
+		d.chapters[i] = chapter{
+			id: c.ID, order: c.Order, name: c.Name, scanlator: c.Scanlator, number: -1, uploaded: c.Uploaded, pages: c.Pages,
+			lastPage: c.LastPage, read: c.Read, lastReadAt: c.LastReadAt,
+		}
+	}
+	return d
 }
 
 func (a *app) offlineNext(d *detail) (int, detailReadAction) {
