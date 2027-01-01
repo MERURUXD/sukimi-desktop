@@ -447,6 +447,22 @@ func TestLookBackReturnLoadFailureClearsReturning(t *testing.T) {
 	})
 }
 
+// Chapter 6 can still be loading from the original visit to chapter 5.
+// If it lands after chapter 5 is appended again, it is adjacent and stays.
+func (h *harness) waitRewindPrefetch() {
+	h.t.Helper()
+	h.until("chapter 4 last page with chapter 5 appended", func() bool {
+		r := h.a.reader
+		if !h.reading("第 4 话", 5) || !h.tt.HasText("5 / 5") || len(r.fetching) != 0 {
+			return false
+		}
+		if len(r.path) < 2 || r.path[0].id != apitest.ChapterID(2, 4) || r.path[1].id != apitest.ChapterID(2, 5) {
+			return false
+		}
+		return len(r.path) == 2 || len(r.path) == 3 && r.path[2].id == apitest.ChapterID(2, 6)
+	})
+}
+
 // Superseding an in-flight returnFromRewind must also clear r.returning so a
 // later forward turn into the original chapter does not end the look-back early.
 func TestLookBackReturnSupersededClearsReturning(t *testing.T) {
@@ -457,9 +473,7 @@ func TestLookBackReturnSupersededClearsReturning(t *testing.T) {
 	h.until("looking back at chapter 4", func() bool { return h.chapterNow() == "第 4 话" && h.a.reader.rewind != nil })
 	h.pageDown(4)
 	// The last page prefetches chapter 5. A return started before that lands joins its request instead of sending the one held below.
-	h.until("chapter 4 last page with chapter 5 appended", func() bool {
-		return h.chapterNow() == "第 4 话" && h.tt.HasText("5 / 5") && len(h.a.reader.path) == 2 && len(h.a.reader.fetching) == 0
-	})
+	h.waitRewindPrefetch()
 	h.settle()
 
 	release := h.fake.Hold("ChapterPages")
@@ -500,9 +514,7 @@ func TestLookBackReturnSupersededClearsReturningBeforeResponse(t *testing.T) {
 	act(func() { h.a.startRewind(step{h.a.reader.d, ch4}) })()
 	h.until("looking back at chapter 4", func() bool { return h.chapterNow() == "第 4 话" && h.a.reader.rewind != nil })
 	h.pageDown(4)
-	h.until("chapter 4 last page with chapter 5 appended", func() bool {
-		return h.chapterNow() == "第 4 话" && h.tt.HasText("5 / 5") && len(h.a.reader.path) == 2 && len(h.a.reader.fetching) == 0
-	})
+	h.waitRewindPrefetch()
 	h.settle()
 
 	release := h.fake.Hold("ChapterPages")
@@ -1821,9 +1833,7 @@ func TestLookBackReturnManualEntryDuringInFlightReturn(t *testing.T) {
 		})()
 		h.until("looking back at chapter 4", func() bool { return h.chapterNow() == "第 4 话" && h.a.reader.rewind != nil })
 		h.pageDown(4)
-		h.until("chapter 4 last page with chapter 5 appended", func() bool {
-			return h.chapterNow() == "第 4 话" && h.tt.HasText("5 / 5") && len(h.a.reader.path) == 2 && len(h.a.reader.fetching) == 0
-		})
+		h.waitRewindPrefetch()
 		h.settle()
 
 		release := h.fake.Hold("ChapterPages")
