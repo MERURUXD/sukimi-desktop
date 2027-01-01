@@ -95,37 +95,37 @@ func checkMenuFrames(t *testing.T, h *harness, key, label string, reverse bool) 
 	}
 	if reverse {
 		tt.Advance(80 * time.Millisecond)
-		tt.Image()
 		if m.motion.phase != popOpening {
 			t.Fatal("missed reversal during opening")
 		}
 	} else {
 		tt.Advance(time.Second)
-		tt.Image()
 		if m.motion.phase != popOpen {
 			t.Fatal("menu did not settle open")
 		}
 	}
 	tt.MoveTo(park)
-	tt.Image()
 	tt.Key(0, ui.KeyEscape)
-	prev := tt.Image()
 	for range 80 {
 		f := m.motion.lastFrame
+		dx := f.GlyphCenter.X - f.AnchorRect.X - f.AnchorRect.W/2
+		dy := f.GlyphCenter.Y - f.AnchorRect.Y - f.AnchorRect.H/2
+		offTarget := f.Phase != popClosing || f.GlyphOpacity < 0.95 || f.GlyphScaleX < 0.999 || f.GlyphScaleY < 0.999 ||
+			math.Abs(float64(dx)) >= 0.5 || math.Abs(float64(dy)) >= 0.5
+		// Only rasterize possible handoff frames. An earlier match cannot stand in for the very last frame.
+		var prev *image.RGBA
+		if !offTarget {
+			prev = tt.Image()
+		}
 		tt.Frame()
-		img := tt.Image()
 		if m.motion.closed() {
-			dx := f.GlyphCenter.X - f.AnchorRect.X - f.AnchorRect.W/2
-			dy := f.GlyphCenter.Y - f.AnchorRect.Y - f.AnchorRect.H/2
-			if f.Phase != popClosing || f.GlyphOpacity < 0.95 || f.GlyphScaleX < 0.999 || f.GlyphScaleY < 0.999 ||
-				math.Abs(float64(dx)) >= 0.5 || math.Abs(float64(dy)) >= 0.5 {
+			if prev == nil {
 				t.Fatal("missed the final proxy frame before handoff")
 			}
 			check("closing", prev)
-			check("restored", img)
+			check("restored", tt.Image())
 			return
 		}
-		prev = img
 	}
 	t.Fatal("menu did not close")
 }
@@ -133,9 +133,8 @@ func checkMenuFrames(t *testing.T, h *harness, key, label string, reverse bool) 
 func popOpeningImage(t *testing.T, tt *ui.Tester, motion *popMotion) *image.RGBA {
 	t.Helper()
 	for range 4 {
-		img := tt.Image()
 		if motion.shown.ready && motion.phase == popOpening {
-			return img
+			return tt.Image()
 		}
 		tt.Frame()
 	}

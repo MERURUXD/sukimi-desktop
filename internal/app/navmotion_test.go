@@ -48,8 +48,10 @@ func TestNavGlyphRestsLikeBuiltinIcon(t *testing.T) {
 					tt.SetScale(scale)
 					tt.SetWindowActive(active)
 					tt.Frame()
+					frame := tt.Image()
 					for i := range navMotionRefs {
-						a, b := crop(t, tt, 220, fmt.Sprint("ref", i)), crop(t, tt, 220, fmt.Sprint("glyph", i))
+						a := crop(t, tt, frame, 220, fmt.Sprint("ref", i))
+						b := crop(t, tt, frame, 220, fmt.Sprint("glyph", i))
 						if d := diffPixels(a, b); d > 0 {
 							t.Errorf("Idle icon %d differs from the built-in icon by %d pixels", i, d)
 						}
@@ -268,13 +270,13 @@ func TestLoopingAnimIconStopsWithoutHover(t *testing.T) {
 	}
 }
 
-func crop(t *testing.T, tt *ui.Tester, width float32, label string) *image.RGBA {
+func crop(t *testing.T, tt *ui.Tester, frame *image.RGBA, width float32, label string) *image.RGBA {
 	t.Helper()
 	r, ok := tt.Find(label)
 	if !ok {
 		t.Fatalf("Could not find %s", label)
 	}
-	return cropDIP(tt, width, r.X, r.Y, r.W, r.H)
+	return cropImageDIP(frame, width, r.X, r.Y, r.W, r.H)
 }
 
 // cropDIP crops a DIP rect from the tester; width is the window width in DIPs used to scale to pixels.
