@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -1465,4 +1466,397 @@ func TestSimilarOffscreenInlineFormsDoNotSwallowBack(t *testing.T) {
 			t.Error("off-screen h.renaming should not have been closed silently")
 		}
 	})
+}
+
+type gatedTracksConn struct {
+	backend.Conn
+	mu           sync.Mutex
+	gate         chan struct{}
+	fail         error
+	started      atomic.Int64
+	inFlight     atomic.Int64
+	peakInFlight atomic.Int64
+	canceled     atomic.Int64
+	entered      chan struct{}
+}
+
+func newGatedTracksConn(base backend.Conn) *gatedTracksConn {
+	return &gatedTracksConn{
+		Conn:    base,
+		gate:    make(chan struct{}),
+		entered: make(chan struct{}, 32),
+	}
+}
+
+func (c *gatedTracksConn) setGate(ch chan struct{}, err error) {
+	c.mu.Lock()
+	c.gate = ch
+	c.fail = err
+	c.mu.Unlock()
+}
+
+func (c *gatedTracksConn) TracksOf(ctx context.Context, mangaIDs []int) ([]backend.Track, error) {
+	c.started.Add(1)
+	cur := c.inFlight.Add(1)
+	for {
+		peak := c.peakInFlight.Load()
+		if cur <= peak || c.peakInFlight.CompareAndSwap(peak, cur) {
+			break
+		}
+	}
+	defer c.inFlight.Add(-1)
+
+	select {
+	case c.entered <- struct{}{}:
+	default:
+	}
+
+	c.mu.Lock()
+	gate, fail := c.gate, c.fail
+	c.mu.Unlock()
+
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-ctx.Done():
+			c.canceled.Add(1)
+			return nil, ctx.Err()
+		}
+	}
+	if fail != nil {
+		return nil, fail
+	}
+	return c.Conn.TracksOf(ctx, mangaIDs)
+}
+
+func TestSimilarLinksSingleflightAndSnapshotCancel(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	// Pin the seed so openSimilar does not spend time searching titles.
+	s.a.cfg.SimilarWorks = map[string]int64{s.a.similarKey(s.a.detail.m): 1}
+	gated := newGatedTracksConn(s.a.conn)
+	s.a.conn = gated
+	gate1 := gated.gate
+	released1 := false
+	release1 := func() {
+		if !released1 {
+			released1 = true
+			close(gate1)
+		}
+	}
+	t.Cleanup(release1)
+
+	// Let startup background tasks finish so libraryRev is stable during the 6x singleflight check.
+	s.until("marks loaded", func() bool { return !s.a.nsfwPending() })
+	s.settle()
+
+	// 1. Rapidly re-enter openSimilar 6 times on the same detail while TracksOf is in-flight.
+	revBefore := s.a.libraryRev
+	goroutinesBefore := runtime.NumGoroutine()
+	d := s.a.detail
+	act(func() { s.a.openSimilar(d) })()
+	s.until("first TracksOf entered", func() bool { return gated.started.Load() >= 1 })
+
+	for range 5 {
+		act(func() {
+			s.a.section = sectionLib
+			s.a.openSimilar(d)
+		})()
+	}
+	s.until("initial recommendations loaded", func() bool {
+		return s.a.similar != nil && s.a.similar.step().state.loaded
+	})
+	// Give any erroneously spawned goroutines a chance to enter TracksOf.
+	deadline := time.Now().Add(80 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		s.tt.Frame()
+		time.Sleep(5 * time.Millisecond)
+	}
+	goroutinesPeak := runtime.NumGoroutine()
+	started6 := gated.started.Load()
+	peak6 := gated.peakInFlight.Load()
+	canceled6 := gated.canceled.Load()
+	t.Logf("6x openSimilar metrics: started=%d peakInFlight=%d canceled=%d goroutines=%d->%d rev=%d->%d",
+		started6, peak6, canceled6, goroutinesBefore, goroutinesPeak, revBefore, s.a.libraryRev)
+
+	release1()
+	s.until("TracksOf drained", func() bool {
+		return gated.inFlight.Load() == 0 && s.a.similarStore().links.version > 0
+	})
+	if peak6 > 1 || started6 != 1 {
+		t.Errorf("6x rapid openSimilar triggered redundant full-library TracksOf: started=%d peakInFlight=%d, want started=1 peakInFlight<=1", started6, peak6)
+	}
+
+	// 2. When the library snapshot changes while TracksOf is in-flight, the old query must be canceled.
+	gate2 := make(chan struct{})
+	released2 := false
+	release2 := func() {
+		if !released2 {
+			released2 = true
+			close(gate2)
+		}
+	}
+	t.Cleanup(release2)
+	gated.setGate(gate2, nil)
+	beforeSnapCancel := gated.canceled.Load()
+	beforeSnapStart := gated.started.Load()
+
+	act(func() { s.a.loadSimilarLinks() })()
+	s.until("snapshot TracksOf #1 entered", func() bool { return gated.started.Load() == beforeSnapStart+1 })
+
+	gate3 := make(chan struct{})
+	released3 := false
+	release3 := func() {
+		if !released3 {
+			released3 = true
+			close(gate3)
+		}
+	}
+	t.Cleanup(release3)
+	gated.setGate(gate3, nil)
+	act(func() {
+		s.a.libraryRev++
+		s.a.loadSimilarLinks()
+	})()
+	s.until("snapshot TracksOf #2 entered", func() bool { return gated.started.Load() == beforeSnapStart+2 })
+	s.until("superseded snapshot TracksOf canceled", func() bool { return gated.canceled.Load() > beforeSnapCancel })
+
+	release2()
+	release3()
+	s.until("snapshot TracksOf drained", func() bool {
+		return gated.inFlight.Load() == 0 && s.a.similarStore().links.version == s.a.similarStore().links.asked
+	})
+
+	// 3. An error must reset inFlight state so subsequent loadSimilarLinks calls are not stuck.
+	gated.setGate(nil, errors.New("synthetic tracker failure"))
+	askedBeforeErr := s.a.similarStore().links.asked
+	versionBeforeErr := s.a.similarStore().links.version
+	act(func() { s.a.loadSimilarLinks() })()
+	s.until("error TracksOf callback drained", func() bool {
+		return gated.inFlight.Load() == 0 && s.a.similarStore().links.asked == askedBeforeErr+1 && !s.a.similarStore().links.inFlight
+	})
+	if s.a.similarStore().links.version != versionBeforeErr {
+		t.Fatalf("failed TracksOf unexpectedly bumped version from %d to %d", versionBeforeErr, s.a.similarStore().links.version)
+	}
+
+	gated.setGate(nil, nil)
+	act(func() { s.a.loadSimilarLinks() })()
+	s.until("recovery TracksOf succeeded", func() bool {
+		return gated.inFlight.Load() == 0 && s.a.similarStore().links.version == askedBeforeErr+2
+	})
+}
+
+type gatedRoundTripper struct {
+	base         http.RoundTripper
+	mu           sync.Mutex
+	gateSearch   bool
+	gateSimilar  bool
+	gate         chan struct{}
+	started      atomic.Int64
+	inFlight     atomic.Int64
+	peakInFlight atomic.Int64
+	canceled     atomic.Int64
+}
+
+func (g *gatedRoundTripper) setGate(search, similar bool, ch chan struct{}) {
+	g.mu.Lock()
+	g.gateSearch = search
+	g.gateSimilar = similar
+	g.gate = ch
+	g.mu.Unlock()
+}
+
+func (g *gatedRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	body, _ := io.ReadAll(req.Body)
+	req.Body = io.NopCloser(bytes.NewReader(body))
+	var payload struct {
+		Variables struct {
+			ID, MAL int64
+			Q       string
+		}
+	}
+	_ = json.Unmarshal(body, &payload)
+	isSearch := payload.Variables.Q != ""
+
+	g.mu.Lock()
+	shouldGate := (isSearch && g.gateSearch) || (!isSearch && g.gateSimilar)
+	gate := g.gate
+	g.mu.Unlock()
+
+	if shouldGate && gate != nil {
+		g.started.Add(1)
+		cur := g.inFlight.Add(1)
+		for {
+			peak := g.peakInFlight.Load()
+			if cur <= peak || g.peakInFlight.CompareAndSwap(peak, cur) {
+				break
+			}
+		}
+		defer g.inFlight.Add(-1)
+
+		select {
+		case <-gate:
+		case <-req.Context().Done():
+			g.canceled.Add(1)
+			return nil, req.Context().Err()
+		}
+	}
+	return g.base.RoundTrip(req)
+}
+
+func TestSimilarLoadAndFixCancelSuperseded(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	// Pin seed so initial loadSimilar uses id:1 directly.
+	s.a.cfg.SimilarWorks = map[string]int64{s.a.similarKey(s.a.detail.m): 1}
+
+	rt := &gatedRoundTripper{base: http.DefaultTransport}
+	aniURL := startMemServer(t, s.ani)
+	client, err := anilist.NewClient(aniURL, &http.Client{Transport: rt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.a.anilistClient = client
+	s.a.similarInfo = nil
+
+	// Initial loadSimilar.
+	s.open()
+
+	// 1. 5 rapid consecutive searchSimilarFix calls: prior 4 must be canceled, peak in-flight <= 1.
+	fixGate := make(chan struct{})
+	fixReleased := false
+	releaseFix := func() {
+		if !fixReleased {
+			fixReleased = true
+			close(fixGate)
+		}
+	}
+	t.Cleanup(releaseFix)
+	rt.setGate(true, false, fixGate)
+
+	goroutinesBefore := runtime.NumGoroutine()
+	p := s.a.similar
+	step := p.step()
+	act(func() { step.fix = &similarFix{q: "虚构作品 1"} })()
+
+	queries := []string{"虚构作品 1", "虚构作品 2", "灯塔守", "雨中车站", "玻璃森林"}
+	for i, q := range queries {
+		act(func() {
+			step.fix.q = q
+			s.a.searchSimilarFix(p, step.fix)
+		})()
+		wantStarted := int64(i + 1)
+		s.until(fmt.Sprintf("fix search #%d entered", i+1), func() bool { return rt.started.Load() >= wantStarted })
+		if i > 0 {
+			// Give cancellation a moment to unwind the previous request before asserting.
+			deadline := time.Now().Add(40 * time.Millisecond)
+			for rt.canceled.Load() < int64(i) && time.Now().Before(deadline) {
+				time.Sleep(2 * time.Millisecond)
+			}
+		}
+	}
+	goroutinesPeak := runtime.NumGoroutine()
+	fixCanceled := rt.canceled.Load()
+	fixPeak := rt.peakInFlight.Load()
+	fixInFlightNow := rt.inFlight.Load()
+	t.Logf("5x searchSimilarFix metrics: started=%d peakInFlight=%d curInFlight=%d canceled=%d goroutines=%d->%d",
+		rt.started.Load(), fixPeak, fixInFlightNow, fixCanceled, goroutinesBefore, goroutinesPeak)
+
+	// Empty query must return early without canceling the active 5th search.
+	act(func() {
+		step.fix.q = "   "
+		s.a.searchSimilarFix(p, step.fix)
+	})()
+	if rt.canceled.Load() != fixCanceled {
+		t.Errorf("empty searchSimilarFix canceled an active search: canceled %d -> %d", fixCanceled, rt.canceled.Load())
+	}
+
+	releaseFix()
+	s.until("5th searchSimilarFix finished", func() bool {
+		return rt.inFlight.Load() == 0 && step.fix != nil && step.fix.state.loaded
+	})
+	goroutinesAfter := runtime.NumGoroutine()
+	t.Logf("after 5x searchSimilarFix drain: inFlight=%d goroutines=%d", rt.inFlight.Load(), goroutinesAfter)
+
+	if fixCanceled < 4 {
+		t.Errorf("5 consecutive searchSimilarFix canceled only %d prior requests, want >= 4", fixCanceled)
+	}
+	if fixInFlightNow > 1 {
+		t.Errorf("5 consecutive searchSimilarFix left %d concurrent in-flight requests, want <= 1", fixInFlightNow)
+	}
+
+	// 2. Closing fix panel via Cancel button cancels in-flight searchSimilarFix.
+	closeGate := make(chan struct{})
+	closeReleased := false
+	releaseClose := func() {
+		if !closeReleased {
+			closeReleased = true
+			close(closeGate)
+		}
+	}
+	t.Cleanup(releaseClose)
+	rt.setGate(true, false, closeGate)
+	s.settle()
+	startedBeforeClose := rt.started.Load()
+	canceledBeforeClose := rt.canceled.Load()
+	act(func() {
+		step.fix.q = "灯塔守的信"
+		s.a.searchSimilarFix(p, step.fix)
+	})()
+	s.until("cancel-button search entered", func() bool { return rt.started.Load() == startedBeforeClose+1 })
+	s.click(zh.CommonCancel())
+	s.until("cancel-button canceled search", func() bool { return rt.canceled.Load() == canceledBeforeClose+1 && rt.inFlight.Load() == 0 })
+	releaseClose()
+
+	// 3. Hopping to another step then backing out cancels in-flight loadSimilar;
+	// retrying loadSimilar also cancels the previous in-flight loadSimilar.
+	loadGate := make(chan struct{})
+	loadReleased := false
+	releaseLoad := func() {
+		if !loadReleased {
+			loadReleased = true
+			close(loadGate)
+		}
+	}
+	t.Cleanup(releaseLoad)
+	rt.setGate(false, true, loadGate)
+	startedBeforeHop := rt.started.Load()
+	canceledBeforeHop := rt.canceled.Load()
+	hopMedia := s.a.similarStore().results[1].Recommendations[1] // ID 3, not cached yet.
+	act(func() { s.a.hopSimilar(p, hopMedia) })()
+	s.until("hop loadSimilar entered", func() bool { return rt.started.Load() == startedBeforeHop+1 })
+	// Retry loadSimilar while the first load is in-flight: prior load must be canceled.
+	act(func() { s.a.loadSimilar(p, p.step()) })()
+	s.until("retry loadSimilar canceled prior", func() bool {
+		return rt.started.Load() == startedBeforeHop+2 && rt.canceled.Load() == canceledBeforeHop+1
+	})
+	act(func() { s.a.similarBackTo(p, 0) })()
+	s.until("similarBackTo canceled hop loadSimilar", func() bool {
+		return rt.canceled.Load() == canceledBeforeHop+2 && rt.inFlight.Load() == 0
+	})
+	releaseLoad()
+
+	// 4. Dismissing visible fix panel via similarBack cancels in-flight searchSimilarFix.
+	backGate := make(chan struct{})
+	backReleased := false
+	releaseBack := func() {
+		if !backReleased {
+			backReleased = true
+			close(backGate)
+		}
+	}
+	t.Cleanup(releaseBack)
+	rt.setGate(true, false, backGate)
+	s.click(zh.SimilarWrongWork())
+	s.settle()
+	startedBeforeBack := rt.started.Load()
+	canceledBeforeBack := rt.canceled.Load()
+	act(func() {
+		p.step().fix.q = "雨中车站"
+		s.a.searchSimilarFix(p, p.step().fix)
+	})()
+	s.until("similarBack fix search entered", func() bool { return rt.started.Load() == startedBeforeBack+1 })
+	act(s.a.similarBack)()
+	s.until("similarBack canceled fix search", func() bool {
+		return p.step().fix == nil && rt.canceled.Load() == canceledBeforeBack+1 && rt.inFlight.Load() == 0
+	})
+	releaseBack()
 }

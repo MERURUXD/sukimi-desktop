@@ -304,7 +304,10 @@ func (a *app) similarFixView(p *similarPage, step *similarStep, cancelable bool)
 			input.OnSubmit(search)
 			quietButton(m.SimilarFixFind(), sizeMD).OnClick(search)
 			if cancelable {
-				cancel := act(func() { step.fix = nil })
+				cancel := act(func() {
+					p.cancelFix()
+					step.fix = nil
+				})
 				input.OnKey(func(e ui.KeyEvent) bool {
 					if e.Mods != 0 || e.Key != ui.KeyEscape {
 						return false

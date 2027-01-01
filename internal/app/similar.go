@@ -60,10 +60,14 @@ type similarPage struct {
 	bar     pageBar
 	hunts   map[int64]*similarHunt
 
-	ctx    context.Context
-	cancel context.CancelFunc
-	names  chan struct{} // Slots for Bangumi.
-	slots  chan struct{} // Slots for sources.
+	ctx        context.Context
+	cancel     context.CancelFunc
+	loadSeq    uint64
+	loadCancel context.CancelFunc
+	fixSeq     uint64
+	fixCancel  context.CancelFunc
+	names      chan struct{} // Slots for Bangumi.
+	slots      chan struct{} // Slots for sources.
 }
 
 // similarStep is one work that recommendations are based on: the manga the page was opened for, or a recommended work.
@@ -110,8 +114,32 @@ func (a *app) similarStore() *similarData {
 
 func (p *similarPage) step() *similarStep { return p.trail[len(p.trail)-1] }
 
+func (p *similarPage) cancelLoad() {
+	if p == nil {
+		return
+	}
+	p.loadSeq++
+	if p.loadCancel != nil {
+		p.loadCancel()
+		p.loadCancel = nil
+	}
+}
+
+func (p *similarPage) cancelFix() {
+	if p == nil {
+		return
+	}
+	p.fixSeq++
+	if p.fixCancel != nil {
+		p.fixCancel()
+		p.fixCancel = nil
+	}
+}
+
 func (p *similarPage) stop() {
 	if p != nil {
+		p.cancelLoad()
+		p.cancelFix()
 		p.cancel()
 	}
 }
@@ -127,8 +155,12 @@ func (a *app) openSimilar(d *detail) {
 	step := &similarStep{m: d.m}
 	switch {
 	case p != nil && d.from == sectionSimilar:
+		p.cancelFix()
 		if i := slices.IndexFunc(p.trail, func(s *similarStep) bool { return s.m != nil && s.m.id == d.m.id }); i >= 0 {
 			step, p.trail = p.trail[i], p.trail[:i]
+		}
+		if step.state.loaded {
+			p.cancelLoad()
 		}
 		a.dropDetail()
 		p.trail = append(p.trail, step)
@@ -161,6 +193,7 @@ func (a *app) hopSimilar(p *similarPage, media anilist.Media) {
 		a.similarBackTo(p, i)
 		return
 	}
+	p.cancelFix()
 	step := &similarStep{seed: media, sure: true}
 	p.trail = append(p.trail, step)
 	p.list.ScrollTo(0, style.Start)
@@ -168,10 +201,13 @@ func (a *app) hopSimilar(p *similarPage, media anilist.Media) {
 }
 
 func (a *app) similarBackTo(p *similarPage, i int) {
+	p.cancelFix()
 	p.trail = p.trail[:i+1]
 	p.list.ScrollTo(0, style.Start)
 	if s := p.step(); !s.state.loaded && !s.state.loading && !s.missing {
 		a.loadSimilar(p, s)
+	} else {
+		p.cancelLoad()
 	}
 }
 
@@ -193,6 +229,7 @@ func (a *app) similarBack() {
 			}
 		}
 		if step.fix != nil && step.state.loaded && !step.fix.form.Shown().Empty() {
+			p.cancelFix()
 			step.fix = nil
 			return
 		}
@@ -329,6 +366,7 @@ func (s similarSeek) search(ctx context.Context) (anilist.Media, bool, error) {
 func (a *app) similarKey(m *manga) string { return a.homeShelfScope() + ":" + strconv.Itoa(m.id) }
 
 func (a *app) loadSimilar(p *similarPage, step *similarStep) {
+	p.cancelLoad()
 	data := a.similarStore()
 	step.version++
 	step.missing = false
@@ -352,13 +390,18 @@ func (a *app) loadSimilar(p *similarPage, step *similarStep) {
 			run = a.bangumiLater
 		}
 	}
-	ctx, version := p.ctx, step.version
+	reqCtx, reqCancel := context.WithCancel(p.ctx)
+	p.loadCancel = reqCancel
+	seq, version := p.loadSeq, step.version
 	run(func() func() {
-		got, sure, err := seek.find(ctx)
+		defer reqCancel()
+		got, sure, err := seek.find(reqCtx)
+		canceled := reqCtx.Err() != nil
 		return func() {
-			if ctx.Err() != nil || step.version != version {
+			if canceled || p.ctx.Err() != nil || p.loadSeq != seq || step.version != version {
 				return
 			}
+			p.loadCancel = nil
 			switch {
 			case errors.Is(err, anilist.ErrMissing):
 				step.state, step.missing = loadState{}, true
@@ -389,6 +432,7 @@ func (a *app) acceptSimilar(p *similarPage, step *similarStep, got *anilist.Simi
 		old := data.matched[step.m.id]
 		data.setMatch(step.m.id, similarMatch{id, sure, old.chosen && old.id == id || a.cfg.SimilarWorks[a.similarKey(step.m)] == id})
 	}
+	p.cancelFix()
 	step.seed, step.sure, step.state, step.missing, step.fix = got.Media, sure, loadState{loaded: true}, false, nil
 	a.nameSimilar(p, got)
 }
@@ -638,15 +682,21 @@ func (a *app) searchSimilarFix(p *similarPage, fix *similarFix) {
 	if q == "" {
 		return
 	}
+	p.cancelFix()
 	fix.version++
 	fix.state, fix.hits = loadState{loading: true}, nil
-	client, ctx, version := a.similarStore().client, p.ctx, fix.version
+	reqCtx, reqCancel := context.WithCancel(p.ctx)
+	p.fixCancel = reqCancel
+	client, seq, version := a.similarStore().client, p.fixSeq, fix.version
 	a.later(func() func() {
-		hits, err := client.Search(ctx, q)
+		defer reqCancel()
+		hits, err := client.Search(reqCtx, q)
+		canceled := reqCtx.Err() != nil
 		return func() {
-			if ctx.Err() != nil || fix.version != version {
+			if canceled || p.ctx.Err() != nil || p.fixSeq != seq || fix.version != version {
 				return
 			}
+			p.fixCancel = nil
 			if err != nil && !errors.Is(err, anilist.ErrMissing) {
 				fix.state = loadState{err: similarProblem(err)}
 				return
@@ -669,6 +719,7 @@ func (a *app) fixSimilar(p *similarPage, step *similarStep, media anilist.Media)
 		a.cfg.SimilarWorks = old
 	}
 	a.similarStore().setMatch(step.m.id, similarMatch{media.ID, true, true})
+	p.cancelFix()
 	step.seed, step.sure, step.sel, step.tags, step.shelf, step.fix = media, true, 0, nil, similarAll, nil
 	a.loadSimilar(p, step)
 }

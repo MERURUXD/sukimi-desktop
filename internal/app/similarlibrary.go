@@ -38,6 +38,13 @@ type similarLinks struct {
 	asked, version int // The latest request, and the one that the bindings are from.
 	of             map[int][]similarLink
 	bangumi        bool // Some entry is bound to Bangumi.
+
+	inFlight     bool
+	inFlightRev  int
+	inFlightLen  int
+	inFlightConn backend.Conn
+	inFlightPage *similarPage
+	cancel       context.CancelFunc
 }
 
 type similarLink struct{ key, title string }
@@ -86,24 +93,52 @@ func (a *app) loadSimilarLinks() {
 		return
 	}
 	data := a.similarStore()
+	if data.links.inFlight &&
+		data.links.inFlightRev == a.libraryRev &&
+		data.links.inFlightLen == len(a.mangas) &&
+		data.links.inFlightConn == a.conn &&
+		data.links.inFlightPage == p &&
+		p.ctx.Err() == nil {
+		return
+	}
+	if data.links.cancel != nil {
+		data.links.cancel()
+		data.links.cancel = nil
+	}
 	data.links.asked++
-	version, s, ctx := data.links.asked, a.conn, p.ctx
+	ctx, cancel := context.WithCancel(p.ctx)
+	version, s := data.links.asked, a.conn
+	data.links.inFlight = true
+	data.links.inFlightRev = a.libraryRev
+	data.links.inFlightLen = len(a.mangas)
+	data.links.inFlightConn = s
+	data.links.inFlightPage = p
+	data.links.cancel = cancel
 	ids := make([]int, len(a.mangas))
 	for i, m := range a.mangas {
 		ids[i] = m.id
 	}
 	a.later(func() func() {
+		defer cancel()
 		trackers, err := s.Trackers(ctx)
 		var tracks []backend.Track
 		if err == nil {
 			tracks, err = s.TracksOf(ctx, ids)
 		}
+		canceled := ctx.Err() != nil
 		return func() {
-			if err != nil || ctx.Err() != nil || data.links.asked != version {
+			if data.links.asked != version {
 				return
 			}
-			data.links = similarLinksOf(trackers, tracks)
-			data.links.asked, data.links.version = version, version
+			data.links.inFlight = false
+			data.links.cancel = nil
+			if err != nil || canceled || p.ctx.Err() != nil {
+				return
+			}
+			got := similarLinksOf(trackers, tracks)
+			data.links.of = got.of
+			data.links.bangumi = got.bangumi
+			data.links.version = version
 			for _, step := range p.trail { // Bindings to Bangumi call for its entries of the works.
 				if got := data.results[step.seed.ID]; got != nil && step.state.loaded {
 					a.nameSimilar(p, got)
