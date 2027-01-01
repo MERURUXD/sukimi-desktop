@@ -161,13 +161,18 @@ func (a *app) homeAddPanel(p *homePage) {
 				)
 			},
 			body: func() {
-				ui.Show(live(func() bool { return len(a.homeAdds()) == 0 }), func() {
+				// The empty state and the rows share one list. Cover arrivals
+				// don't change a shelf's name, membership or unread count.
+				adds := ui.NewMemoFunc(func() []homeAdd {
+					contentEpoch.Get()
+					return a.homeAdds()
+				}, slices.Equal[[]homeAdd])
+				ui.Show(func() bool { return len(adds.Get()) == 0 }, func() {
 					ui.Text(m.HomeAllWidgetsAdded()).Style(style.FontSize(fontBody), style.TextColor(panelMuted()), style.Padding(8))
 				})
-				ui.Show(live(func() bool { return len(a.homeAdds()) > 0 }), func() {
+				ui.Show(func() bool { return len(adds.Get()) > 0 }, func() {
 					ui.ScrollView().Key("homeAddList").Style(style.Shrink(1), style.MinHeight(0), barLane(0, 12)).Children(func() {
-						ui.DynamicOn(live(func() string { return fmt.Sprint(a.homeAdds()) }), func(string) {
-							list := a.homeAdds()
+						ui.DynamicOnFunc(adds.Get, func(list []homeAdd) {
 							for i, x := range list {
 								if x.shelf && i > 0 && !list[i-1].shelf {
 									ui.Text(m.ShelfTabs()).Key("shelves").Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(kitTokens().InkSecondary), style.Padding(12, 8, 4, 8), style.SingleLine(true))
@@ -188,7 +193,7 @@ func (a *app) homeAddPanel(p *homePage) {
 										OnClick(act(func() { a.setHomeLayout(home.Restore(a.cfg.Home, a.homeDefaults(), x.id)) }))
 								})
 							}
-						})
+						}, slices.Equal[[]homeAdd])
 					})
 				})
 			},
