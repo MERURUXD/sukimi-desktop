@@ -289,20 +289,28 @@ func (a *app) loadDetail(d *detail, fromSource bool) {
 // mergeFreshChapters updates bookmark and download state by chapter ID without changing the active reader's list.
 // Merge trustworthy page bookmark data, then reapply newer edits. Leave progress alone because the response may be older than the reader's writes.
 func (a *app) mergeFreshChapters(d *detail, r backend.MangaDetail, bookmarkRevision, downloadRevision uint64) {
-	fresh := &detail{}
-	fresh.fill(r)
+	// Index just this response. Work backwards so the first entry for an ID wins, as in indexOf.
+	fresh := make(map[int]*backend.Chapter, len(r.Chapters))
+	for i := len(r.Chapters) - 1; i >= 0; i-- {
+		fresh[r.Chapters[i].ID] = &r.Chapters[i]
+	}
 	for i := range d.chapters {
 		c := &d.chapters[i]
-		if k := fresh.indexOf(c.id); k >= 0 {
-			f := fresh.chapters[k]
-			c.bookmarked, c.downloaded = f.bookmarked, f.downloaded
-			if !fresh.pageMarksUnknown {
-				c.pageMarks = f.pageMarks
+		if f := fresh[c.id]; f != nil {
+			c.bookmarked, c.downloaded = f.Bookmarked, f.Downloaded
+			if !r.PageBookmarksUnknown {
+				c.pageMarks = slices.Clone(f.PageBookmarks)
 			}
 		}
 	}
-	d.fresh, d.refetch, d.pageMarksUnknown, d.pageMarksStale = true, true, fresh.pageMarksUnknown, false
-	d.newer = d.newer || slices.ContainsFunc(fresh.chapters, func(c chapter) bool { return d.indexOf(c.id) < 0 })
+	// Remove matches only after every retained row, including duplicate IDs, has been updated.
+	if !d.newer {
+		for i := range d.chapters {
+			delete(fresh, d.chapters[i].id)
+		}
+		d.newer = len(fresh) > 0
+	}
+	d.fresh, d.refetch, d.pageMarksUnknown, d.pageMarksStale = true, true, r.PageBookmarksUnknown, false
 	d.listed++
 	a.restoreBookmarks(d, bookmarkRevision)
 	a.restoreDetailDownloads(d, downloadRevision)

@@ -210,8 +210,11 @@ func naturalCompare(a, b string) int {
 		}
 		ra, wa := utf8.DecodeRuneInString(a[i:])
 		rb, wb := utf8.DecodeRuneInString(b[j:])
-		if la, lb := unicode.ToLower(ra), unicode.ToLower(rb); la != lb {
-			return cmp.Compare(la, lb)
+		// Volumes in a series often share a long prefix. Only fold differing runes.
+		if ra != rb {
+			if la, lb := unicode.ToLower(ra), unicode.ToLower(rb); la != lb {
+				return cmp.Compare(la, lb)
+			}
 		}
 		i += wa
 		j += wb
@@ -658,7 +661,7 @@ func (a *app) libraryView() {
 		rowW := a.rowRoom(room, tileCols)
 
 		rowsMemo := ui.NewMemoFunc(func() []shelfListRow {
-			epoch.Get()
+			contentEpoch.Get()
 			a.refreshShelf()
 			w := room()
 			if w > 0 {

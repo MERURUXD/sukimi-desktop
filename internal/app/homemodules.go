@@ -1,7 +1,6 @@
 package app
 
 import (
-	"cmp"
 	"fmt"
 	"math"
 	"slices"
@@ -448,20 +447,21 @@ func homeTileMarks(x homeTile) {
 	}
 }
 
-func (a *app) homeWorks(p *homePage, pick func(*manga, home.Work) bool) []*manga {
+func (a *app) homeGroups(p *homePage) workGroups {
 	if a.homeHidePending() {
-		return nil
+		return workGroups{}
 	}
 	if p.library != nil {
-		return p.library().pick(pick)
+		return p.library()
 	}
-	return a.libraryWorks(a.homeHidden, pick)
+	return a.groupLibrary(a.homeHidden)
 }
 
 // workGroups holds one eligible entry per work and the progress of that work, in library order.
 type workGroups struct {
-	mangas []*manga
-	works  []home.Work
+	mangas     []*manga
+	works      []home.Work
+	notStarted func() []*manga
 }
 
 type workGroupsKey struct {
@@ -485,6 +485,10 @@ func (a *app) homeWorkGroups(p *homePage) workGroups {
 	}
 	p.groupBuilds++
 	g := a.groupLibrary(a.homeHidden)
+	// Only the random card needs this list. Reuse it for the lifetime of
+	// the grouped snapshot, even when the batch or card width changes.
+	grouped := g
+	g.notStarted = sync.OnceValue(func() []*manga { return grouped.pick(homeNotStarted) })
 	if key.libraryRev != 0 {
 		p.groupCacheKey, p.groupCacheValid, p.groupCache = key, true, g
 	}
@@ -553,7 +557,7 @@ func (a *app) groupLibrary(hide func(*manga) bool) workGroups {
 		works[i].EverRead = works[i].EverRead || p.ever
 		works[i].LastReadAt = max(works[i].LastReadAt, p.last)
 	}
-	return workGroups{out, works}
+	return workGroups{mangas: out, works: works}
 }
 
 // homeWorkRef prefers a personal group, falling back to the library work card when personal groups are unavailable.
@@ -608,51 +612,73 @@ func (a *app) staleTiles(p *homePage, n int) []homeTile {
 		shown[a.homeWorkRef(r.Manga)] = true
 	}
 	// The latest reading may have been on a shelved source. Still open the eligible representative.
-	last := make(map[*manga]int64)
-	works := a.homeWorks(p, func(m *manga, w home.Work) bool {
-		if shown[a.homeWorkRef(m.id)] || !home.Stale(w, now) {
-			return false
-		}
-		last[m] = w.LastReadAt
-		return true
+	g := a.homeGroups(p)
+	picks := home.FirstByScore(len(g.works), n, func(i int) (int64, bool) {
+		w := g.works[i]
+		return -w.LastReadAt, home.Stale(w, now) && !shown[a.homeWorkRef(g.mangas[i].id)]
 	})
-	slices.SortStableFunc(works, func(x, y *manga) int { return cmp.Compare(last[y], last[x]) })
-	var tiles []homeTile
-	for _, m := range works[:min(n, len(works))] {
-		tiles = append(tiles, homeTile{m: m, sub: joinDot(m.readName, msgs.HomeNotOpenedFor(homeElapsed(msgs, now-last[m])))})
+	tiles := make([]homeTile, 0, len(picks))
+	for _, i := range picks {
+		m, last := g.mangas[i], g.works[i].LastReadAt
+		tiles = append(tiles, homeTile{m: m, sub: joinDot(m.readName, msgs.HomeNotOpenedFor(homeElapsed(msgs, now-last)))})
 	}
 	return tiles
 }
 
-func (a *app) laterBlock(p *homePage, w float32) (homeBlock, bool) {
-	msgs := a.messages()
-	items := slices.DeleteFunc(slices.Clone(a.laterItems()), a.homeHidden)
+func (a *app) laterTiles(n int) ([]homeTile, int) {
+	if a.homeHidePending() {
+		return nil, 0
+	}
+	// laterItems builds its own slice. Count all visible works, but rank only the ones that fit.
+	items := slices.DeleteFunc(a.laterItems(), a.homeHidden)
 	if len(items) == 0 {
-		return homeBlock{}, false
+		return nil, 0
 	}
 	times := a.markTimes(marks.Later)
-	slices.SortStableFunc(items, func(x, y *manga) int { return cmp.Compare(times[y.id], times[x.id]) })
-	n := homeTileCount(w)
-	now := a.now.Unix()
-	tiles := make([]homeTile, 0, n)
-	for _, m := range items[:min(n, len(items))] {
+	picks := home.FirstByScore(len(items), n, func(i int) (int64, bool) {
+		return ^times[items[i].id], true // Descending, including ties at the cutoff.
+	})
+	msgs, now := a.messages(), a.now.Unix()
+	tiles := make([]homeTile, 0, len(picks))
+	for _, i := range picks {
+		m := items[i]
 		tiles = append(tiles, homeTile{m: m, sub: msgs.HomeAddedAt(homeAgo(msgs, times[m.id], now))})
 	}
+	return tiles, len(items)
+}
+
+func (a *app) laterBlock(p *homePage, w float32) (homeBlock, bool) {
+	n := homeTileCount(w)
+	tiles, count := a.laterTiles(n)
+	if count == 0 {
+		return homeBlock{}, false
+	}
+	msgs := a.messages()
 	key, label := shelfKey{kind: shelfLater}, msgs.HomeLaterAll()
 	if b, ok := a.bookshelf(key); ok && b.name != "" {
 		label = msgs.HomeShelfAll(b.name)
 	}
 	return homeBlock{
-		meta:   msgs.HomeWorks(len(items)),
+		meta:   msgs.HomeWorks(count),
 		action: func() { homeAllButton("laterAll", label, func() { a.openShelf(key) }) },
 		body:   func() { a.homeTileRow(p, "later", tiles, n, w, 0) },
 		sig:    homeTilesSig(tiles, n, label),
 	}, true
 }
 
+func homeNotStarted(_ *manga, w home.Work) bool { return home.NotStarted(w) }
+
+func (a *app) randomWorks(p *homePage) []*manga {
+	g := a.homeGroups(p)
+	if g.notStarted != nil {
+		return g.notStarted()
+	}
+	return g.pick(homeNotStarted)
+}
+
 func (a *app) randomBlock(p *homePage, w float32) (homeBlock, bool) {
 	msgs := a.messages()
-	works := a.homeWorks(p, func(_ *manga, w home.Work) bool { return home.NotStarted(w) })
+	works := a.randomWorks(p)
 	if len(works) == 0 {
 		return homeBlock{}, false
 	}

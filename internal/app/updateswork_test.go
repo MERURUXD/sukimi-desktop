@@ -56,7 +56,7 @@ func workUpdates(t *testing.T) (*unifiedHarness, []update) {
 // Keep single-source works as separate rows.
 func TestUpdatesMergeWorkSources(t *testing.T) {
 	u, _ := workUpdates(t)
-	days := u.a.updates.build(testerNow(u.tt), u.a.updateFavorites(), u.a.updateWorks())
+	days := u.a.updates.build(testerNow(u.tt), u.a.updateFavorites(), u.a.updateWorks(u.a.updates.rows))
 	if len(days) != 1 || len(days[0].groups) != 2 {
 		t.Fatalf("Expected two groups, one for the work and one for the single source: %+v", days)
 	}
@@ -201,11 +201,11 @@ func TestUpdatesWorkFavoriteFollowsWork(t *testing.T) {
 	single.fetched = rows[0].fetched + 1
 	feed := &updates{rows: []update{single, rows[0], rows[1], rows[3]}}
 	first := func() int {
-		days := feed.build(testerNow(u.tt), u.a.updateFavorites(), u.a.updateWorks())
+		days := feed.build(testerNow(u.tt), u.a.updateFavorites(), u.a.updateWorks(feed.rows))
 		return feed.rows[days[0].groups[0][0]].manga
 	}
 	u.until("default order after work status loads", func() bool {
-		return u.a.marksReady(marks.Favorite) && u.a.updateWorks()[b] == a && first() == single.manga
+		return u.a.marksReady(marks.Favorite) && u.a.updateWorks(feed.rows)[b] == a && first() == single.manga
 	})
 	u.setShelf(onFavorite, true, b)
 	u.until("work pinned after favoriting it from a secondary source", func() bool {
@@ -222,7 +222,7 @@ func TestUpdatesWorkFavoriteFollowsWork(t *testing.T) {
 	}
 	act(u.a.loadLibrary)()
 	u.until("work still pinned after changing the preferred source", func() bool {
-		return u.a.marksReady(marks.Favorite) && u.a.updateWorks()[a] == b && first() == b
+		return u.a.marksReady(marks.Favorite) && u.a.updateWorks(feed.rows)[a] == b && first() == b
 	})
 	u.setShelf(onFavorite, false, a)
 	u.until("default order after removing the favorite from the original source", func() bool {

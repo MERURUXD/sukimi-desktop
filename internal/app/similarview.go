@@ -130,10 +130,12 @@ func (a *app) similarView() {
 	size := c.Size()
 	room, rowW, colCount := a.similarGrid(size)
 	cells, deal := glides[int64]{}, a.newSimilarDeal(c)
+	// Rows and selection use the same filtered works. A selection can
+	// change without the rows changing, including on return to a step.
 	snap := ui.NewMemoFunc(func() similarListSnap {
 		return a.similarSnap(p)
 	}, equalSimilarListSnap)
-	selectedID := ui.NewMemo(func() int64 {
+	selection := ui.NewMemo(func() int64 {
 		contentEpoch.Get()
 		if a.similar != p {
 			return 0
@@ -147,6 +149,7 @@ func (a *app) similarView() {
 		}
 		return 0
 	})
+	selected := ui.NewSelector[int64](selection)
 	var last []similarRow
 	rows := ui.NewMemoFunc(func() []similarRow {
 		s := snap.Get()
@@ -180,7 +183,7 @@ func (a *app) similarView() {
 						if it.media == nil {
 							ui.Box().Style(style.Grow(1), style.Basis(0))
 						} else {
-							cells.glide(deal.moving(), a.dealMotion(), it.media.ID, a.similarTile(p, it, selectedID.Get))
+							cells.glide(deal.moving(), a.dealMotion(), it.media.ID, a.similarTile(p, it, selected))
 						}
 					}
 				})
@@ -632,7 +635,7 @@ func (a *app) similarBlur(media *anilist.Media) *ui.Animated {
 	return k
 }
 
-func (a *app) similarTile(p *similarPage, it similarItem, selectedID func() int64) ui.Element {
+func (a *app) similarTile(p *similarPage, it similarItem, selection *ui.Selector[int64]) ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	title := ui.NewMemo(func() string {
@@ -642,7 +645,7 @@ func (a *app) similarTile(p *similarPage, it similarItem, selectedID func() int6
 		}
 		return a.similarTitle(c.Locale(), it.media)
 	}).Get
-	selected := ui.NewMemo(func() bool { return selectedID() == it.media.ID }).Get
+	selected := func() bool { return selection.Is(it.media.ID) }
 	lib := a.similarLib(it.media)
 	hov := ui.NewSignal(false)
 	card := accessibleWorkCard(func() string {

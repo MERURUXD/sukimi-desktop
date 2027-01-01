@@ -246,7 +246,7 @@ func (a *app) sourceView(p *sourcePage) {
 	cells, deal := glides[int]{}, a.newGridDeal(c)
 
 	rowsMemo := ui.NewMemoFunc(func() []sourceListRow {
-		epoch.Get()
+		contentEpoch.Get()
 		if w := room(); w > 0 {
 			p.cols = tileCols(w)
 		}
@@ -295,7 +295,7 @@ func (a *app) sourceView(p *sourcePage) {
 			case 2:
 				ui.Column().Style(style.Padding(a.pagePad(16, shelfRight, 64, 0)), style.Align(style.Center), style.Gap(12)).Children(func() {
 					ui.Dynamic(func() {
-						epoch.Get()
+						contentEpoch.Get()
 						switch {
 						case p.src.managed && len(p.items) == 0 && p.err == nil && !p.loading && p.tab != 2:
 							a.localEmpty(p, m)
@@ -503,7 +503,7 @@ func (a *app) sourceIsland(p *sourcePage) {
 	name := ui.Text(srcName).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MaxWidth(180), style.Margin(0, 2, 0, 4))
 	a.zoomingName(p.src.id, zoomIsland, name, fontBody, 600)
 	ui.Dynamic(func() {
-		epoch.Get()
+		contentEpoch.Get()
 		tabs := p.tabs(m)
 		var items []menuChoice
 		var curLabel string
