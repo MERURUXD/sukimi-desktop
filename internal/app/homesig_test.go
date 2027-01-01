@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/shelves"
@@ -241,7 +242,8 @@ func TestHomeCardsFollowTheirData(t *testing.T) {
 	}
 }
 
-func TestHomeShelfCardFollowsShelf(t *testing.T) {
+func homeWithShelfCard(t *testing.T) (*workShelf, shelfKey) {
+	t.Helper()
 	setForTest(t, &downloadsPoll, time.Hour)
 	setForTest(t, &downloadsIdlePoll, time.Hour)
 	w := manageShelves(t)
@@ -258,6 +260,11 @@ func TestHomeShelfCardFollowsShelf(t *testing.T) {
 		return w.tt.HasText(zh.HomeShelfAll("快追平")) && w.a.homePage.week.loaded && w.a.inflight.Load() == 0 && w.coversLanded()
 	})
 	w.settle()
+	return w, key
+}
+
+func TestHomeShelfCardFollowsShelf(t *testing.T) {
+	w, key := homeWithShelfCard(t)
 	if n := w.cardRemakes(touch); n > 0 {
 		t.Errorf("touching Home rebuilt %d cards", n)
 	}
@@ -289,5 +296,64 @@ func TestHomeShelfCardFollowsShelf(t *testing.T) {
 		if k.block.sig == nil {
 			t.Errorf("card %s has no signature", k.mod.id)
 		}
+	}
+}
+
+func TestHomeShelfRenameKeepsFocus(t *testing.T) {
+	w, key := homeWithShelfCard(t)
+	stored, ok := w.a.storedSmartShelf(key.id)
+	if !ok {
+		t.Fatalf("missing saved shelf %d", key.id)
+	}
+	rename := func(name string) {
+		t.Helper()
+		stored.Name = name
+		stored.Revision++
+		act(func() { w.a.applyUpdatedSmartShelves(w.a.smartShelves, []backend.SmartShelf{stored.SmartShelf}) })()
+		w.tt.Frame()
+		if !w.tt.HasExactText(zh.CommonSectionGroup(name)) || !w.tt.HasExactText(zh.HomeShelfAll(name)) {
+			t.Fatalf("the shelf card did not show %q", name)
+		}
+	}
+	node := func(role ui.AccessRole, name string) ui.AccessInfo {
+		t.Helper()
+		n, ok := w.tt.AccessByRole(role, name)
+		if !ok || n.Offscreen {
+			t.Fatalf("missing on-screen %v named %q", role, name)
+		}
+		return n
+	}
+	if err := w.tt.Focus(zh.CommonSectionGroup(stored.Name)); err != nil {
+		t.Fatal(err)
+	}
+	card := node(ui.RoleGroup, stored.Name)
+	rename("快看完")
+	if n := node(ui.RoleGroup, stored.Name); n.ID != card.ID || !n.Focused {
+		t.Fatal("renaming the shelf replaced the card or lost focus")
+	}
+	w.tt.Key(ui.Shift, ui.KeyF10)
+	w.settle()
+	node(ui.RoleMenu, zh.HomeModuleActionsQuoted(stored.Name))
+	w.tt.Key(0, ui.KeyEscape)
+	w.settle()
+	if n := node(ui.RoleGroup, stored.Name); n.ID != card.ID || !n.Focused {
+		t.Fatal("closing the menu did not return focus to the shelf card")
+	}
+
+	w.click(zh.HomeEdit())
+	w.settle()
+	buttons := func() (ui.AccessInfo, ui.AccessInfo) {
+		t.Helper()
+		return node(ui.RoleButton, zh.HomeRemoveModule(stored.Name)),
+			node(ui.RoleButton, zh.HomeResizeModule(stored.Name, zh.HomeWidthFull()))
+	}
+	remove, resize := buttons()
+	if err := w.tt.Focus(resize.Name); err != nil {
+		t.Fatal(err)
+	}
+	rename("剩下几话")
+	rm, handle := buttons()
+	if node(ui.RoleGroup, stored.Name).ID != card.ID || rm.ID != remove.ID || handle.ID != resize.ID || !handle.Focused {
+		t.Error("renaming while editing replaced the card or its controls, or lost resize focus")
 	}
 }
