@@ -58,6 +58,9 @@ func (a *app) startLibraryWrite() bool {
 	if !a.startLibraryAction() {
 		return false
 	}
+	if a.busy && a.similarInfo != nil && a.similarInfo.recheckWork {
+		a.libraryPending = true // A regrouping is waiting for the snapshot this write supersedes.
+	}
 	a.libraryQuery++
 	a.cancelReaderRequest()
 	a.readerRequest++
@@ -232,6 +235,7 @@ func (a *app) droppedWorks(ids []int, targets []backend.WorkLibraryTarget) {
 		}
 	}
 	a.droppedFromLibrary(removed)
+	a.loadSimilarLinks()
 }
 
 // droppedFromLibrary records server-confirmed removals, keeping temporary entry objects so the UI need not wait for reload.
@@ -254,5 +258,7 @@ func (a *app) droppedFromLibrary(ids []int) {
 	}
 	a.mangas = slices.DeleteFunc(a.mangas, func(m *manga) bool { return removed[m.id] })
 	a.indexTags()
-	a.homeStale() // Updates includes only library titles. Mark its feed stale after removal so it can refetch.
+	a.trimSimilarMatches()
+	a.pruneSimilarLinks() // Undoing a link reloads the new work assignments before reading bindings.
+	a.homeStale()         // Updates includes only library titles. Mark its feed stale after removal so it can refetch.
 }

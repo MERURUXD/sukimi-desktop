@@ -1087,6 +1087,8 @@ func TestSimilarHuntUsesChineseTitlesInEnglish(t *testing.T) {
 func TestSimilarLibraryMarksFollowRefresh(t *testing.T) {
 	s := newSimilarHarness(t, 1280, 800)
 	s.open()
+	// Until protection marks arrive, the page intentionally hides library entries.
+	s.until("library marks", func() bool { return !s.a.nsfwPending() })
 	marked := func(id int64) bool {
 		for _, it := range s.a.similarItems(s.a.similar.step()) {
 			if it.media.ID == id {
@@ -2500,5 +2502,2159 @@ func TestSimilarReopenRetriesCanceledSubject(t *testing.T) {
 	s.drain("reopened subject", func() bool { return true })
 	if name := a.similarTitle("zh-Hans", &got.Media); name != "港口之花" {
 		t.Fatalf("reopen kept the canceled lookup: %q", name)
+	}
+}
+
+// Hold completed requests at the UI boundary so cancellation cannot mask a stale result.
+func newQueuedSimilarApp(t *testing.T, conn backend.Conn) (*app, func() func()) {
+	t.Helper()
+	posted := make(chan func(), 8)
+	a := newApp(&config{}, nil, func(fn func()) { posted <- fn })
+	t.Cleanup(a.stop)
+	a.conn = conn
+	a.shell.locale = func() string { return "en" }
+	ctx, cancel := context.WithCancel(a.sessionCtx)
+	a.similar = &similarPage{ctx: ctx, cancel: cancel}
+	t.Cleanup(a.similar.stop)
+	next := func() func() {
+		t.Helper()
+		select {
+		case fn := <-posted:
+			return fn
+		case <-time.After(5 * time.Second):
+			t.Fatal("missing similar page callback")
+			return nil
+		}
+	}
+	return a, next
+}
+
+func newQueuedSimilarLoads(t *testing.T, conn backend.Conn) (*app, func() func()) {
+	t.Helper()
+	a, next := newQueuedSimilarApp(t, conn)
+	ani := &fakeAniList{works: fakeSimilarWorks}
+	client, err := anilist.NewClient(startMemServer(t, ani), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.anilistClient = client
+	a.bangumiClient = offlineBangumi(t)
+	return a, next
+}
+
+func TestSimilarRevisitCanceledStepAndFix(t *testing.T) {
+	a, next := newQueuedSimilarLoads(t, &similarBindingConn{})
+	p := a.similar
+	root := &similarStep{m: &manga{id: 11, title: "虚构作品 1"}, seed: anilist.Media{ID: 1}, sure: true}
+	p.trail = []*similarStep{root}
+	a.loadSimilar(p, root)
+	next()()
+	if !root.state.loaded {
+		t.Fatal("initial recommendations did not load")
+	}
+	fix := &similarFix{q: "灯塔守"}
+	root.fix = fix
+	a.searchSimilarFix(p, fix)
+	oldFix := next()
+	a.hopSimilar(p, anilist.Media{ID: 3})
+	first := p.step()
+	oldLoad := next()
+	if fix.state.loading || fix.q != "灯塔守" {
+		t.Fatalf("leaving the fix form left it busy or lost its query: %+v", fix)
+	}
+	a.hopSimilar(p, anilist.Media{ID: 4})
+	second := p.step()
+	otherLoad := next()
+	if first.state.loading || !second.state.loading {
+		t.Fatal("hopping did not transfer loading to the new step")
+	}
+	a.similarBackTo(p, 1)
+	if p.step() != first || !first.state.loading || second.state.loading {
+		t.Fatal("back did not restart the interrupted step")
+	}
+	retry := next()
+	otherLoad()
+	oldLoad()
+	if !first.state.loading || second.state.loaded || a.similarInfo.results[3] != nil || a.similarInfo.results[4] != nil {
+		t.Fatal("a canceled callback completed a step or filled the cache")
+	}
+	retry()
+	if !first.state.loaded || first.seed.ID != 3 {
+		t.Fatal("the revisited step failed to load")
+	}
+	a.similarBackTo(p, 0)
+	if p.step().fix != fix || fix.state.loading {
+		t.Fatal("the original fix form is not ready to retry")
+	}
+	fix.q = "雨中车站"
+	a.searchSimilarFix(p, fix)
+	next()()
+	oldFix()
+	if !fix.state.loaded || len(fix.hits) != 1 || fix.hits[0].ID != 4 {
+		t.Fatalf("late fix search replaced the retry: %+v", fix.hits)
+	}
+}
+
+func TestSimilarMissingThenBound(t *testing.T) {
+	for _, edit := range []string{"untouched", "typed", "cleared", "searched"} {
+		t.Run(edit, func(t *testing.T) {
+			s := newSimilarHarness(t, 1280, 800)
+			s.ani.works = slices.Clone(fakeSimilarWorks)
+			s.ani.works[0].chinese, s.ani.works[0].native = "别名", "別名"
+			s.ani.works[10].chinese, s.ani.works[10].native = "别名外传", "別名外伝"
+			s.click(zh.SimilarEntryAria())
+			s.until("automatic correction", func() bool { return s.a.similar.step().missing })
+			s.settle()
+			step := s.a.similar.step()
+			fix := step.fix
+			if fix == nil {
+				t.Fatal("missing automatic form")
+			}
+			switch edit {
+			case "typed":
+				s.fillInto(zh.SimilarFixSearch(), "灯塔守")
+				s.settle()
+			case "cleared":
+				s.click(zh.CommonClearSearch())
+				s.settle()
+			case "searched":
+				s.tt.Focus(zh.SimilarFixSearch())
+				s.tt.Key(0, ui.KeyEnter)
+				s.until("submitted correction", func() bool { return fix.state.loaded })
+			}
+			query := fix.q
+			if edit == "typed" && !strings.Contains(query, "灯塔守") || edit == "cleared" && query != "" {
+				t.Fatalf("unexpected draft before binding: %q", query)
+			}
+			// A pending bind can finish after the initial title lookup failed.
+			act(func() {
+				r := backend.Track{TrackerID: 1, MangaID: step.m.id, RemoteID: "1"}
+				s.a.similarTracksChanged(step.m.id, trackCommand{kind: trackBind, trackTarget: targetOfTrack(r)},
+					trackCommandResult{changed: 1, loaded: true, records: []backend.Track{r}}, []backend.Tracker{{ID: 1, Name: "AniList"}})
+			})()
+			s.until("matched by binding", func() bool { return step.state.loaded && step.seed.ID == 1 })
+			s.settle()
+			if edit != "untouched" {
+				if step.fix != fix || fix.q != query || edit == "searched" && !fix.state.loaded {
+					t.Fatal("the binding discarded a user correction")
+				}
+				return
+			}
+			if step.fix != nil {
+				t.Error("the automatic prompt stayed open after a successful match")
+			}
+			s.tt.Key(0, ui.KeyBack)
+			s.settle()
+			if s.a.similar != nil || s.a.shownDetail() == nil {
+				t.Fatal("the automatic prompt consumed Back instead of returning to the detail")
+			}
+		})
+	}
+}
+
+func TestSimilarReloadKeepsNewFixSearch(t *testing.T) {
+	for _, searchFirst := range []bool{false, true} {
+		t.Run(fmt.Sprintf("searchFirst=%t", searchFirst), func(t *testing.T) {
+			a, next := newQueuedSimilarLoads(t, &similarBindingConn{})
+			p := a.similar
+			root := &similarStep{m: &manga{id: 11}, seed: anilist.Media{ID: 1}, sure: true}
+			p.trail = []*similarStep{root}
+			a.loadSimilar(p, root)
+			next()()
+			fix := &similarFix{q: "灯塔守"}
+			root.fix = fix
+			a.hopSimilar(p, anilist.Media{ID: 3})
+			next()()
+			for i := range similarMaxResults {
+				id := int64(100 + i)
+				a.similarInfo.setResult(id, &anilist.Similar{Media: anilist.Media{ID: id}})
+			}
+			a.similarBackTo(p, 0)
+			reload := next()
+			if !root.state.loading || root.fix != fix {
+				t.Fatal("the evicted step should reload with its form still open")
+			}
+			fix.q = "雨中车站"
+			a.searchSimilarFix(p, fix)
+			search := next()
+			if searchFirst {
+				search()
+				reload()
+			} else {
+				reload()
+				search()
+			}
+			if !root.state.loaded || root.fix != fix || !fix.state.loaded || len(fix.hits) != 1 || fix.hits[0].ID != 4 {
+				t.Fatal("reloading recommendations discarded the new correction search")
+			}
+		})
+	}
+}
+
+type similarBindingConn struct {
+	backend.Conn
+	track backend.Track
+	other []backend.Track
+	fail  error
+}
+
+func (c *similarBindingConn) Kind() backend.Kind { return "" }
+
+func (c *similarBindingConn) Trackers(context.Context) ([]backend.Tracker, error) {
+	return []backend.Tracker{{ID: 1, Name: "AniList", LoggedIn: true}, {ID: 2, Name: "Bangumi", LoggedIn: true}}, nil
+}
+
+func (c *similarBindingConn) Tracks(ctx context.Context, id int) ([]backend.Track, error) {
+	return c.TracksOf(ctx, []int{id})
+}
+
+func (c *similarBindingConn) TracksOf(_ context.Context, ids []int) ([]backend.Track, error) {
+	if c.fail != nil {
+		return nil, c.fail
+	}
+	var out []backend.Track
+	if slices.Contains(ids, c.track.MangaID) {
+		out = append(out, c.track)
+	}
+	for _, r := range c.other {
+		if slices.Contains(ids, r.MangaID) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+func (c *similarBindingConn) SearchTracker(context.Context, int, string) ([]backend.TrackSearchResult, error) {
+	return []backend.TrackSearchResult{{RemoteID: "3"}}, nil
+}
+
+func (c *similarBindingConn) BindTrack(_ context.Context, manga, tracker int, remote string, _ *bool) (backend.Track, error) {
+	c.track = backend.Track{ID: 7, MangaID: manga, TrackerID: tracker, RemoteID: remote}
+	return c.track, nil
+}
+
+func (c *similarBindingConn) UnbindTrack(context.Context, int, bool) error {
+	c.track = backend.Track{}
+	return nil
+}
+
+func TestSimilarLinksRefreshKeepsConfirmedBindings(t *testing.T) {
+	conn := &similarBindingConn{track: backend.Track{ID: 7, TrackerID: 1, MangaID: 11, RemoteID: "3"}}
+	a, next := newQueuedSimilarApp(t, conn)
+	book := &manga{id: 11, title: "Local edition", source: "source"}
+	work := &anilist.Media{ID: 3, Native: "Original"}
+	a.cfg.NSFWHide = "on"
+	a.marks.noUser = true
+	refresh := func() {
+		a.acceptLibrarySnapshot([]*manga{{id: book.id, title: book.title, source: book.source}}, nil, map[string]bool{"source": true}, 0, 0)
+	}
+	check := func() {
+		t.Helper()
+		if lib := a.similarEntry(work); lib != book || !a.isNSFW(lib) || !a.similarConcealed(work, lib) {
+			t.Fatal("refresh exposed a work hidden solely through a confirmed binding")
+		}
+	}
+	a.mangas = []*manga{book}
+	refresh()
+	next()()
+	check()
+	conn.fail = errors.New("temporary read failure")
+	refresh()
+	pending := next()
+	check()
+	pending()
+	check()
+	a.similar.stop()
+	a.similar = nil
+	refresh()
+	check()
+	if a.inflight.Load() != 0 {
+		t.Fatal("closed page started a binding query")
+	}
+}
+
+func TestSimilarRebindChoiceFollowsOnlySelectedID(t *testing.T) {
+	for _, tc := range []struct {
+		name                            string
+		selected, returned, saved, want int64
+	}{
+		{"session choice", 1, 1, 0, 1},
+		{"different result", 1, 3, 1, 0},
+		{"saved choice", 1, 3, 3, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &similarBindingConn{}
+			a, next := newQueuedSimilarLoads(t, c)
+			step := &similarStep{m: &manga{id: 11}}
+			a.similar.trail = []*similarStep{step}
+			a.cfg.SimilarWorks = map[string]int64{a.similarKey(step.m): tc.saved}
+			a.acceptSimilar(a.similar, step, &anilist.Similar{Media: anilist.Media{ID: tc.returned}}, similarMatch{id: tc.selected, sure: true, chosen: true})
+			if got := a.similarChoice(step.m); got != tc.want {
+				t.Fatalf("manual choice = %d, want %d", got, tc.want)
+			}
+			trackers, _ := c.Trackers(t.Context())
+			a.recheckSimilarMatch(11, []backend.Track{{TrackerID: 1, MangaID: 11, RemoteID: "4"}}, trackers)
+			if tc.want == 0 {
+				next()()
+				if step.seed.ID != 4 || a.similarChoice(step.m) != 0 {
+					t.Fatal("a superseded choice was retried instead of following the new binding")
+				}
+			} else if step.seed.ID != tc.want || a.inflight.Load() != 0 {
+				t.Fatal("a binding replaced the user's choice")
+			}
+		})
+	}
+}
+
+func TestSimilarRebindAfterMissingChoice(t *testing.T) {
+	c := &similarBindingConn{}
+	a, next := newQueuedSimilarLoads(t, c)
+	step := &similarStep{m: &manga{id: 11, title: "虚构作品 1"}}
+	a.similar.trail = []*similarStep{step}
+	a.cfg.SimilarWorks = map[string]int64{a.similarKey(step.m): 9999}
+	a.loadSimilar(a.similar, step)
+	next()()
+	if step.seed.ID != 1 || a.similarChoice(step.m) != 0 {
+		t.Fatal("the missing manual choice carried over to the title fallback")
+	}
+	trackers, _ := c.Trackers(t.Context())
+	a.recheckSimilarMatch(11, []backend.Track{{TrackerID: 1, MangaID: 11, RemoteID: "3"}}, trackers)
+	next()()
+	if step.seed.ID != 3 || a.similarChoice(step.m) != 0 {
+		t.Fatal("the title fallback blocked a later binding")
+	}
+}
+
+func TestSimilarRebindRetiresOldFilters(t *testing.T) {
+	c := &similarBindingConn{track: backend.Track{TrackerID: 1, MangaID: 11, RemoteID: "1"}}
+	a, next := newQueuedSimilarLoads(t, c)
+	p := a.similar
+	step := &similarStep{m: &manga{id: 11, title: "Local edition"}}
+	p.trail = []*similarStep{step}
+	a.loadSimilar(p, step)
+	next()()
+	trackers, _ := c.Trackers(t.Context())
+	fix := &similarFix{q: "雨中车站"}
+	step.fix, step.tags, step.sel, step.shelf = fix, map[string]bool{"Slice of Life": true}, 4, similarInLibrary
+	a.recheckSimilarMatch(11, []backend.Track{c.track}, trackers)
+	if step.seed.ID != 1 || !step.tags["Slice of Life"] || step.sel != 4 || step.shelf != similarInLibrary || a.inflight.Load() != 0 {
+		t.Fatal("reconfirming the same binding disturbed its filters")
+	}
+	c.track.RemoteID = "3"
+	a.recheckSimilarMatch(11, []backend.Track{c.track}, trackers)
+	next()()
+	if step.seed.ID != 3 || step.filtered() || step.sel != 0 || step.fix != fix || step.fix.q != "雨中车站" {
+		t.Fatal("the new work inherited old filters or discarded an in-progress correction")
+	}
+}
+
+func TestSimilarRebindBangumiUpdatesIndex(t *testing.T) {
+	c := &similarBindingConn{}
+	a, _ := newQueuedSimilarApp(t, c)
+	a.mangas = []*manga{{id: 11}, {id: 12}}
+	d := a.similarStore()
+	trackers, _ := c.Trackers(t.Context())
+	d.subjects[1] = similarSubject{ids: []int64{79}}
+	media := &anilist.Media{ID: 1}
+	if a.similarEntry(media) != nil {
+		t.Fatal("unexpected initial match")
+	}
+	for _, tc := range []struct {
+		id   int
+		bind bool
+		want *manga
+	}{{11, true, a.mangas[0]}, {12, true, a.mangas[0]}, {11, false, a.mangas[1]}, {12, false, nil}} {
+		cmd := trackCommand{kind: trackUnbind, trackTarget: trackTarget{trackerID: 2}}
+		r := trackCommandResult{loaded: true, changed: 1}
+		if tc.bind {
+			cmd.kind = trackBind
+			r.records = []backend.Track{{TrackerID: 2, MangaID: tc.id, RemoteID: "79"}}
+		}
+		a.similarTracksChanged(tc.id, cmd, r, trackers)
+		if d.links.bangumi != (tc.want != nil) || a.similarEntry(media) != tc.want || a.inflight.Load() != 0 {
+			t.Fatalf("Bangumi change for %d was not applied locally (bind %v)", tc.id, tc.bind)
+		}
+	}
+}
+
+func TestSimilarRebindRejectsQueuedMatch(t *testing.T) {
+	conn := &similarBindingConn{track: backend.Track{ID: 7, TrackerID: 1, MangaID: 11, RemoteID: "1"}}
+	a, next := newQueuedSimilarLoads(t, conn)
+	step := &similarStep{m: &manga{id: 11, title: "Local edition"}}
+	a.mangas = []*manga{step.m}
+	a.similar.trail = []*similarStep{step}
+	a.loadSimilar(a.similar, step)
+	old := next()
+	a.enqueueTrack(11, trackCommand{kind: trackBind, trackTarget: trackTarget{trackerID: 1, remoteID: "3"}, keywords: []string{"Lighthouse"}})
+	next()()
+	old()
+	if step.state.loaded || a.similarInfo.matched[11].id == 1 || a.similarInfo.results[1] != nil {
+		t.Fatal("the old identification committed after a successful rebind")
+	}
+	next()()
+	if a.inflight.Load() != 0 {
+		t.Fatal("the single-manga binding also started a library read")
+	}
+	if !step.state.loaded || step.seed.ID != 3 || a.similarInfo.matched[11].id != 3 || a.similarEntry(&anilist.Media{ID: 1}) != nil {
+		t.Fatal("the active step did not follow the new binding")
+	}
+}
+
+func TestSimilarUnbindInvalidatesOnlyTrackerMatch(t *testing.T) {
+	record := backend.Track{ID: 7, TrackerID: 1, MangaID: 11, RemoteID: "1"}
+	conn := &similarBindingConn{track: record, other: []backend.Track{{ID: 8, TrackerID: 1, MangaID: 12, RemoteID: "4"}}}
+	a, next := newQueuedSimilarLoads(t, conn)
+	root := &similarStep{m: &manga{id: 11, title: "Local edition"}}
+	p := a.similar
+	p.trail = []*similarStep{root}
+	a.mangas = []*manga{root.m, {id: 12, title: "Other edition"}}
+	a.loadSimilarLinks()
+	next()()
+	a.loadSimilar(p, root)
+	next()()
+	if !root.state.loaded || a.similarInfo.matched[11].id != 1 {
+		t.Fatal("failed to identify the original work by its binding")
+	}
+	root.tags, root.sel, root.shelf = map[string]bool{"Adventure": true}, 2, similarInLibrary
+	a.hopSimilar(p, anilist.Media{ID: 3})
+	next()()
+	a.enqueueTrack(11, trackCommand{kind: trackUnbind, trackTarget: targetOfTrack(record)})
+	next()()
+	if a.similarEntry(&anilist.Media{ID: 1}) != nil || a.similarEntry(&anilist.Media{ID: 4}) != a.mangas[1] {
+		t.Fatal("unbind left the old match or dropped an unrelated binding before refresh")
+	}
+	if a.inflight.Load() != 0 {
+		t.Fatal("the single-manga unbind restarted the whole library")
+	}
+	a.similarBackTo(p, 0)
+	if !root.state.loading || root.filtered() || root.sel != 0 {
+		t.Fatal("the trail reused the unbound seed or its filters")
+	}
+	next()()
+	if !root.missing || a.similarEntry(&anilist.Media{ID: 1}) != nil {
+		t.Fatal("revisiting restored the old binding instead of looking up the title")
+	}
+}
+
+// WorkTracks describes a whole work. TracksOf returns the server's per-member view after the write.
+type similarWorkConn struct {
+	*workTrackFake
+	members        []int
+	detach         int
+	current, after []backend.Track
+	reads          [][]int
+	fail           error
+}
+
+func (c *similarWorkConn) Kind() backend.Kind { return "" }
+
+func (c *similarWorkConn) Trackers(context.Context) ([]backend.Tracker, error) {
+	return []backend.Tracker{{ID: 5, Name: "AniList", LoggedIn: true}, {ID: 2, Name: "Bangumi", LoggedIn: true}}, nil
+}
+
+func (c *similarWorkConn) WorkForManga(context.Context, int) (backend.Work, error) {
+	return backend.Work{ID: 7, PrimaryMangaID: 11, MangaIDs: slices.Clone(c.members)}, nil
+}
+
+func (c *similarWorkConn) UnbindWorkTrack(ctx context.Context, work int64, tracker int, remote string, erase bool) error {
+	if err := c.workTrackFake.UnbindWorkTrack(ctx, work, tracker, remote, erase); err != nil {
+		return err
+	}
+	c.members = slices.DeleteFunc(c.members, func(id int) bool { return id == c.detach })
+	c.current = c.after
+	return nil
+}
+
+func (c *similarWorkConn) TracksOf(_ context.Context, ids []int) ([]backend.Track, error) {
+	c.reads = append(c.reads, slices.Clone(ids))
+	if c.fail != nil {
+		return nil, c.fail
+	}
+	return slices.DeleteFunc(slices.Clone(c.current), func(r backend.Track) bool { return !slices.Contains(ids, r.MangaID) }), nil
+}
+
+func TestSimilarWorkUnbindAfterMemberLeaves(t *testing.T) {
+	c := &similarWorkConn{workTrackFake: newWorkTrackFake(nil, nil), members: []int{11, 12}, detach: 12}
+	c.bind("101", 0, 11, 12)
+	c.current = []backend.Track{
+		{MangaID: 11, TrackerID: 5, RemoteID: "101"},
+		{MangaID: 12, TrackerID: 5, RemoteID: "101"},
+		{MangaID: 12, TrackerID: 2, RemoteID: "90"},
+	}
+	c.after = c.current[1:]
+	a, next := newQueuedSimilarApp(t, c)
+	a.mangas = []*manga{{id: 11}, {id: 12, source: "protected"}, {id: 13}, {id: 14}}
+	a.cfg.NSFWHide, a.marks.noUser = "on", true
+	a.marks.adult = map[string]bool{"protected": true}
+	a.loadSimilarLinks()
+	next()()
+	d := a.similarInfo
+	a.setSimilarMatch(11, similarMatch{id: 101, sure: true, bound: true})
+	a.setSimilarMatch(12, similarMatch{id: 101, sure: true, bound: true})
+	a.setSimilarMatch(13, similarMatch{id: 4, sure: true})
+	a.setSimilarMatch(14, similarMatch{id: 5, sure: true, chosen: true})
+	a.loadSimilarLinks()
+	old := next()
+	a.enqueueTrack(11, trackCommand{kind: trackUnbind, trackTarget: targetOfTrack(c.tracks[0].Track)})
+	next()()
+	if a.mangaTracking(11).result.changed != 1 || len(d.links.of[11]) != 1 || len(d.links.of[12]) != 2 || d.matched[12].id != 101 {
+		t.Fatal("the write response prematurely removed confirmed bindings")
+	}
+	confirm := next()
+	a.loadSimilarLinks()
+	if a.inflight.Load() != 2 || len(c.reads) != 3 {
+		t.Fatal("a repeat open duplicated the work confirmation")
+	}
+	a.similar.stop()
+	a.similar = nil
+	confirm()
+	old()
+	work := &anilist.Media{ID: 101}
+	if lib := a.similarEntry(work); lib != a.mangas[1] || !a.similarConcealed(work, lib) {
+		t.Fatal("the detached member lost its binding or protection")
+	}
+	if len(d.links.of[11]) != 0 || len(d.links.of[12]) != 2 || !d.links.bangumi || d.matched[11].id != 0 ||
+		d.matched[12].id != 101 || d.matched[13].id != 4 || !d.matched[14].chosen {
+		t.Fatalf("wrong matches after the late pre-write response: %+v, %+v", d.links, d.matched)
+	}
+}
+
+func TestSimilarWorkConflictRefreshesDetailByMember(t *testing.T) {
+	c := &similarWorkConn{workTrackFake: newWorkTrackFake(nil, nil), members: []int{11, 12, 13}}
+	for i, id := range c.members {
+		remote := strconv.Itoa(101 + i)
+		c.bind(remote, 0, id)
+		c.current = append(c.current, backend.Track{MangaID: id, TrackerID: 5, RemoteID: remote})
+	}
+	c.after = slices.Clone(c.current)
+	c.after[2].RemoteID = "101"
+	a, next := newQueuedSimilarApp(t, c)
+	a.mangas = []*manga{{id: 11}, {id: 12}, {id: 13}}
+	a.detail = &detail{m: a.mangas[2]}
+	a.loadSimilarLinks()
+	next()()
+	a.similar.stop()
+	a.similar = nil
+	d := a.similarInfo
+	for i, id := range c.members {
+		a.setSimilarMatch(id, similarMatch{id: int64(101 + i), sure: true, bound: true})
+	}
+	d.setResult(103, &anilist.Similar{Media: anilist.Media{ID: 103}, Recommendations: []anilist.Media{{ID: 104}}})
+	a.enqueueTrack(13, trackCommand{kind: trackUnbind, trackTarget: targetOfTrack(c.tracks[2].Track)})
+	next()()
+	if a.mangaTracking(13).result.changed != 1 || len(a.mangaTracking(13).records) != 2 || a.buildSimilarCell(a.detail).count != 1 {
+		t.Fatal("expected two projected records and the previous detail until confirmation")
+	}
+	next()()
+	if len(c.reads) != 2 || !slices.Equal(c.reads[1], c.members) {
+		t.Fatalf("expected one confirmation for the whole library, got %v", c.reads)
+	}
+	for i, id := range c.members {
+		if links := d.links.of[id]; len(links) != 1 || links[0].key != "anilist:"+c.after[i].RemoteID {
+			t.Fatalf("member %d received another member's projected records: %+v", id, links)
+		}
+	}
+	if d.matched[11].id != 101 || d.matched[12].id != 102 || a.buildSimilarCell(a.detail).count != 0 {
+		t.Fatalf("detail retained a stale match or lost an unaffected one: %+v", d.matched)
+	}
+}
+
+func TestSimilarWorkConfirmationRejectsQueuedMatch(t *testing.T) {
+	c := &similarWorkConn{workTrackFake: newWorkTrackFake(nil, nil), members: []int{11, 12}}
+	c.bind("1", 0, 11)
+	c.bind("3", 0, 12)
+	c.current = []backend.Track{{MangaID: 11, TrackerID: 5, RemoteID: "1"}, {MangaID: 12, TrackerID: 5, RemoteID: "3"}}
+	c.after = slices.Clone(c.current)
+	c.after[0].RemoteID = "3"
+	a, next := newQueuedSimilarLoads(t, c)
+	a.mangas = []*manga{{id: 11, title: "Local edition"}, {id: 12}}
+	step := &similarStep{m: a.mangas[0]}
+	a.similar.trail = []*similarStep{step}
+	a.loadSimilar(a.similar, step)
+	old := next()
+	a.enqueueTrack(11, trackCommand{kind: trackUnbind, trackTarget: targetOfTrack(c.tracks[0].Track)})
+	next()()
+	next()()
+	old()
+	if step.state.loaded || a.similarInfo.results[1] != nil || a.similarInfo.matched[11].id == 1 {
+		t.Fatal("the queued identification published the removed binding")
+	}
+	next()()
+	if !step.state.loaded || step.seed.ID != 3 || a.similarInfo.matched[11].id != 3 ||
+		len(c.reads) != 2 || !slices.Equal(c.reads[1], c.members) {
+		t.Fatalf("the active step did not reuse the confirmed binding: seed %d, reads %v", step.seed.ID, c.reads)
+	}
+}
+
+func TestSimilarWorkConfirmationRetry(t *testing.T) {
+	c := &similarWorkConn{workTrackFake: newWorkTrackFake(nil, nil), members: []int{11, 12}}
+	c.bind("101", 0, 11, 12)
+	c.current = []backend.Track{{MangaID: 11, TrackerID: 5, RemoteID: "101"}, {MangaID: 12, TrackerID: 5, RemoteID: "101"}}
+	a, next := newQueuedSimilarApp(t, c)
+	a.mangas = []*manga{{id: 11}, {id: 12}}
+	a.loadSimilarLinks()
+	next()()
+	a.setSimilarMatch(11, similarMatch{id: 101, sure: true, bound: true})
+	c.fail = errors.New("temporary read failure")
+	a.enqueueTrack(11, trackCommand{kind: trackUnbind, trackTarget: targetOfTrack(c.tracks[0].Track)})
+	next()()
+	next()()
+	d := a.similarInfo
+	if len(d.links.of[11]) != 1 || d.matched[11].id != 101 {
+		t.Fatal("a failed confirmation discarded a known binding")
+	}
+	c.fail = nil
+	a.loadSimilarLinks()
+	current := next()
+	a.libraryRev++ // A progress update does not change the library's IDs.
+	current()
+	if len(d.links.of) != 0 || d.matched[11].id != 0 || len(c.reads) != 3 {
+		t.Fatalf("retry left the removed binding in the detail or library: %+v, %+v", d.links, d.matched)
+	}
+}
+
+func TestSimilarWorkRefreshChecksCachedMatch(t *testing.T) {
+	c := &similarWorkConn{workTrackFake: newWorkTrackFake(nil, nil), members: []int{11, 12}}
+	c.bind("102", 0, 11, 12)
+	c.current = []backend.Track{{MangaID: 11, TrackerID: 5, RemoteID: "102"}}
+	a, next := newQueuedSimilarApp(t, c)
+	a.similar.stop()
+	a.similar = nil
+	a.mangas = []*manga{{id: 11}, {id: 12}}
+	a.setSimilarMatch(11, similarMatch{id: 101, sure: true})
+	refresh := trackCommand{kind: trackFetch, trackTarget: targetOfTrack(c.tracks[0].Track)}
+	a.enqueueTrack(11, refresh)
+	next()()
+	if a.inflight.Load() == 0 {
+		t.Fatal("the refreshed work disagreed with the cached match without checking the member")
+	}
+	next()()
+	if a.similarInfo.matched[11].id != 0 || len(c.reads) != 1 {
+		t.Fatal("a confirmed binding did not retire the old title match")
+	}
+	a.setSimilarMatch(11, similarMatch{id: 102, bound: true, sure: true})
+	a.enqueueTrack(11, refresh)
+	next()()
+	if a.inflight.Load() != 0 || a.similarInfo.matched[11].id != 102 {
+		t.Fatal("a refresh that agreed with the match started an unnecessary read")
+	}
+}
+
+func TestSimilarWorkConfirmationOnDetailRefresh(t *testing.T) {
+	c := &similarWorkConn{workTrackFake: newWorkTrackFake(nil, nil), members: []int{11, 12}}
+	c.bind("101", 0, 11)
+	c.bind("102", 0, 12)
+	c.after = []backend.Track{{MangaID: 11, TrackerID: 5, RemoteID: "102"}, {MangaID: 12, TrackerID: 5, RemoteID: "102"}}
+	a, next := newQueuedSimilarApp(t, c)
+	a.mangas = []*manga{{id: 11}, {id: 12}}
+	a.similar.stop()
+	a.similar = nil
+	a.detail = &detail{m: a.mangas[1]}
+	a.setSimilarMatch(11, similarMatch{id: 101, sure: true, bound: true})
+	c.fail = errors.New("temporary read failure")
+	a.enqueueTrack(11, trackCommand{kind: trackUnbind, trackTarget: targetOfTrack(c.tracks[0].Track)})
+	next()()
+	next()()
+	d := a.similarInfo
+	if d.matched[11].id != 101 || len(c.reads) != 1 {
+		t.Fatal("expected to retain the last confirmed match after a failed read")
+	}
+	c.fail = nil
+	a.enqueueTrack(12, trackCommand{kind: trackFetch, trackTarget: targetOfTrack(c.tracks[0].Track)})
+	next()()
+	if a.mangaTracking(12).result.changed != 1 || a.inflight.Load() == 0 {
+		t.Fatal("refreshing the remaining track did not retry the failed confirmation")
+	}
+	next()()
+	if d.matched[11].id != 0 || len(c.reads) != 2 || len(d.links.of[11]) != 1 || d.links.of[11][0].key != "anilist:102" {
+		t.Fatalf("the detail kept an old binding after refresh: %+v, %+v", d.matched, d.links)
+	}
+}
+
+func TestSimilarWorkConfirmationAfterEmptyLibrary(t *testing.T) {
+	c := &similarWorkConn{workTrackFake: newWorkTrackFake(nil, nil), members: []int{11, 12}, detach: 12}
+	c.bind("101", 0, 11, 12)
+	c.after = []backend.Track{{MangaID: 12, TrackerID: 5, RemoteID: "101"}}
+	a, next := newQueuedSimilarLoads(t, c)
+	a.mangas = []*manga{{id: 11}, {id: 12}}
+	a.setSimilarMatch(11, similarMatch{id: 101, sure: true, bound: true})
+	a.similarIndex()
+	a.enqueueTrack(11, trackCommand{kind: trackUnbind, trackTarget: targetOfTrack(c.tracks[0].Track)})
+	next()()
+	late := next()
+	a.acceptLibrarySnapshot(nil, nil, nil, 0, 0)
+	late()
+	d := a.similarInfo
+	if d.links.of != nil || d.library.first != nil || d.matched[11].id != 101 || a.inflight.Load() != 0 {
+		t.Fatal("an obsolete confirmation changed the empty library or its temporary match")
+	}
+	a.similar.stop()
+	a.similar = nil
+	d.setResult(101, &anilist.Similar{Media: anilist.Media{ID: 101}})
+	a.openSimilar(&detail{m: &manga{id: 11, title: "虚构作品 1"}})
+	if a.inflight.Load() == 0 {
+		t.Fatal("reopening the non-library detail reused an unconfirmed match")
+	}
+	next()()
+	next()()
+	if d.matched[11].id != 1 || d.matched[11].bound || a.similar.step().seed.ID != 1 || len(d.links.of) != 0 {
+		t.Fatalf("expected a fresh title match and no library bindings: %+v, %+v", d.matched, d.links)
+	}
+}
+
+func TestSimilarWorkConfirmationSurvivesAnotherEmptySnapshot(t *testing.T) {
+	conn := &similarBindingConn{track: backend.Track{TrackerID: 1, MangaID: 11, RemoteID: "3"}}
+	a, next := newQueuedSimilarApp(t, conn)
+	a.setSimilarMatch(11, similarMatch{id: 3, bound: true, sure: true})
+	a.setSimilarMatch(12, similarMatch{id: 3, bound: true, sure: true})
+	a.clearSimilar()
+	// These details are both outside the library. After the work dissolves,
+	// the second one no longer inherits the first one's binding.
+	a.reloadPersonalMembership()
+	a.acceptLibrarySnapshot(a.mangas, nil, nil, 0, 0)
+	confirmed := next()
+	a.acceptLibrarySnapshot(nil, nil, nil, 0, 0)
+	confirmed()
+	d := a.similarInfo
+	if d.matched[11].id != 3 || d.matched[12].id != 0 || d.recheckWork || len(d.links.of) != 0 || a.inflight.Load() != 0 {
+		t.Fatalf("empty snapshot interrupted the outside-library confirmation: %+v", d.matched)
+	}
+}
+
+func TestSimilarLinksMigrationOutsideLibrary(t *testing.T) {
+	conn := &similarBindingConn{track: backend.Track{TrackerID: 1, MangaID: 12, RemoteID: "3"}}
+	a, next := newQueuedSimilarApp(t, conn)
+	a.setSimilarMatch(12, similarMatch{id: 1})
+	a.clearSimilar()
+	a.applyMigrationResult(&migrationState{pair: migrationPair{from: 11, to: 12}}, migrationResult{tracksAttempted: true}, 0, 0)
+	next()()
+	if d := a.similarInfo; d.matched[12].id != 0 || d.recheckWork || len(d.links.of) != 0 {
+		t.Fatal("outside-library migration either kept the old match or filled the empty library")
+	}
+}
+
+func TestSimilarWorkUnbindSkipsUncachedDetail(t *testing.T) {
+	c := &similarWorkConn{workTrackFake: newWorkTrackFake(nil, nil), members: []int{11, 12}}
+	c.bind("101", 0, 11, 12)
+	a, next := newQueuedSimilarApp(t, c)
+	a.similar.stop()
+	a.similar = nil
+	a.mangas = []*manga{{id: 11}, {id: 12}}
+	a.detail = &detail{m: a.mangas[0]}
+	a.similarStore() // The store can exist without any cached recommendations.
+	a.enqueueTrack(11, trackCommand{kind: trackUnbind, trackTarget: targetOfTrack(c.tracks[0].Track)})
+	next()()
+	if a.mangaTracking(11).result.changed != 1 || a.inflight.Load() != 0 || len(c.reads) != 0 {
+		t.Fatal("uncached detail started an unnecessary similar request")
+	}
+}
+
+func TestSimilarRebindDuringTrackerRefresh(t *testing.T) {
+	conn := &similarBindingConn{track: backend.Track{ID: 7, TrackerID: 1, MangaID: 11, RemoteID: "1"}}
+	a, next := newQueuedSimilarLoads(t, conn)
+	a.mangas = []*manga{{id: 11}}
+	a.setSimilarMatch(11, similarMatch{id: 1, sure: true, bound: true})
+	a.enqueueTrack(11, trackCommand{kind: trackBind, trackTarget: trackTarget{trackerID: 1, remoteID: "3"}, keywords: []string{"Lighthouse"}})
+	bound := next()
+	trackers := a.trackingData()
+	trackers.version++ // Another tracker refresh started while the command read its own list.
+	bound()
+	if trackers.loaded || len(trackers.trackers) != 0 {
+		t.Fatal("the command overwrote a newer tracker refresh")
+	}
+	if a.similarInfo.matched[11].id != 0 || a.similarEntry(&anilist.Media{ID: 3}) != a.mangas[0] {
+		t.Fatal("the new binding did not retire the old match before the library refresh")
+	}
+	if a.inflight.Load() != 0 {
+		t.Fatal("the successful rebind started an unrelated library read")
+	}
+}
+
+func TestSimilarMissingBindingFallback(t *testing.T) {
+	trackers := []backend.Tracker{{ID: 1, Name: "AniList"}, {ID: 2, Name: "MyAnimeList"}}
+	for _, tc := range []struct {
+		name, title string
+		binding     similarBinding
+		want        int64
+	}{
+		{"title", "虚构作品 1", similarBinding{id: 99}, 1},
+		{"second site", "虚构作品 2", similarBinding{id: 99, mal: 101}, 1},
+		{"missing on both sites", "虚构作品 1", similarBinding{id: 99, mal: 999}, 1},
+		{"missing on second site", "虚构作品 1", similarBinding{mal: 999}, 1},
+		{"no title match", "未知书名", similarBinding{id: 99}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, next := newQueuedSimilarLoads(t, &similarBindingConn{})
+			step := &similarStep{m: &manga{id: 11, title: tc.title}}
+			a.similar.trail = []*similarStep{step}
+			a.loadSimilarWithBinding(a.similar, step, &tc.binding)
+			next()()
+			if step.seed.ID != tc.want || step.missing != (tc.want == 0) {
+				t.Fatalf("wrong fallback: seed=%d, missing=%t", step.seed.ID, step.missing)
+			}
+			step.tags = map[string]bool{"Travel": true}
+			var records []backend.Track
+			for i, id := range []int64{tc.binding.id, tc.binding.mal} {
+				if id > 0 {
+					records = append(records, backend.Track{MangaID: 11, TrackerID: i + 1, RemoteID: strconv.FormatInt(id, 10)})
+				}
+			}
+			a.confirmSimilarBindings([]int{11}, records, trackers, nil)
+			if a.inflight.Load() != 0 || !step.tags["Travel"] || step.seed.ID != tc.want {
+				t.Fatal("confirming the same unavailable binding restarted identification or dropped filters")
+			}
+			a.confirmSimilarBindings([]int{11}, []backend.Track{{MangaID: 11, TrackerID: 1, RemoteID: "3"}}, trackers, nil)
+			next()()
+			if !step.state.loaded || step.seed.ID != 3 || len(step.tags) != 0 {
+				t.Fatal("a replacement binding did not load the new work")
+			}
+		})
+	}
+}
+
+func TestSimilarWorkMissAndRepeatedConfirmation(t *testing.T) {
+	c := &similarBindingConn{}
+	a, next := newQueuedSimilarLoads(t, c)
+	p := a.similar
+	step := &similarStep{m: &manga{id: 11, title: "Local edition"}}
+	p.trail = []*similarStep{step}
+	a.loadSimilar(p, step)
+	next()()
+	if !step.missing || step.fix == nil {
+		t.Fatal("expected an automatic prompt for an unknown title")
+	}
+	fix := step.fix
+	fix.automatic, fix.q = false, "typed"
+	c.track = backend.Track{TrackerID: 1, MangaID: 11, RemoteID: "3"}
+	confirm := func() {
+		t.Helper()
+		a.similarTracksChanged(11, trackCommand{kind: trackBind}, trackCommandResult{byWork: true, changed: 1}, nil)
+		next()()
+	}
+	confirm()
+	if !step.state.loading {
+		t.Fatal("a confirmed work binding did not replace the title miss")
+	}
+	first := next()
+	confirm()
+	first()
+	if !step.state.loaded || step.seed.ID != 3 || step.fix != fix || a.inflight.Load() != 0 {
+		t.Fatal("an identical confirmation restarted the lookup or lost the edited form")
+	}
+}
+
+func TestSimilarWorkNewerConfirmationWins(t *testing.T) {
+	c := &similarBindingConn{track: backend.Track{TrackerID: 1, MangaID: 11, RemoteID: "3"}}
+	a, next := newQueuedSimilarLoads(t, c)
+	a.mangas = []*manga{{id: 11}}
+	p := a.similar
+	step := &similarStep{m: a.mangas[0]}
+	p.trail = []*similarStep{step}
+	a.loadSimilarWithBinding(p, step, &similarBinding{id: 3})
+	old := next()
+	trackers, _ := c.Trackers(t.Context())
+	confirm := func() {
+		a.similarStore().links.asked++
+		a.confirmSimilarBindings([]int{11}, []backend.Track{c.track}, trackers, nil)
+	}
+	confirm()
+	if step.version != 1 {
+		t.Fatal("the same confirmed binding restarted the in-flight lookup")
+	}
+	c.track.RemoteID = "4"
+	confirm()
+	old()
+	if !step.state.loading || step.state.loaded || a.similarInfo.results[3] != nil {
+		t.Fatal("a late load for the previous binding was accepted")
+	}
+	next()()
+	if step.seed.ID != 4 || !step.state.loaded {
+		t.Fatal("the new binding did not replace the in-flight lookup")
+	}
+}
+
+func TestSimilarWorkLateUnbindAfterRegroup(t *testing.T) {
+	for _, first := range []bool{false, true} {
+		t.Run(fmt.Sprintf("confirmed=%v", first), func(t *testing.T) {
+			old := backend.Track{ID: 7, MangaID: 11, TrackerID: 1, RemoteID: "1"}
+			c := &similarBindingConn{track: old}
+			a, next := newQueuedSimilarApp(t, c)
+			a.mangas = []*manga{{id: 11}}
+			a.loadSimilarLinks()
+			next()()
+			a.enqueueTrack(11, trackCommand{kind: trackUnbind, trackTarget: targetOfTrack(old)})
+			late := next()
+			// The manga joined a work and now inherits its other member's binding.
+			c.other = []backend.Track{{ID: 8, MangaID: 11, TrackerID: 1, RemoteID: "3"}}
+			a.reloadPersonalMembership()
+			a.acceptLibrarySnapshot(a.mangas, nil, nil, 0, 0)
+			regroup := next()
+			work := &anilist.Media{ID: 3}
+			if first {
+				regroup()
+				if a.similarEntry(work) != a.mangas[0] {
+					t.Fatal("missing inherited binding after regroup")
+				}
+			}
+			late()
+			if first && a.similarEntry(work) != a.mangas[0] {
+				t.Fatal("a late single-manga unbind erased the confirmed inherited binding")
+			}
+			if !first {
+				regroup()
+			}
+			if a.inflight.Load() > 0 {
+				next()()
+			}
+			if a.similarEntry(work) != a.mangas[0] || a.inflight.Load() != 0 {
+				t.Fatal("the final association does not match current work membership")
+			}
+		})
+	}
+}
+
+// The server can regroup works without a link action on this device.
+func TestSimilarWorkRegroupFromLibrary(t *testing.T) {
+	for _, marks := range []string{"ready", "kept", "unavailable"} {
+		t.Run(marks, func(t *testing.T) {
+			c := &similarBindingConn{track: backend.Track{ID: 7, MangaID: 11, TrackerID: 1, RemoteID: "1"}}
+			a, next := newQueuedSimilarApp(t, c)
+			a.clearSimilar()
+			project := func(member int) {
+				work := backend.Work{ID: 7, Revision: 1, PrimaryMangaID: 11, MangaIDs: []int{11, member}}
+				a.acceptShelfWorks(backend.WorkLibrary{Entries: []backend.WorkLibraryEntry{{Work: work, Manga: backend.Manga{ID: 11}}}})
+			}
+			install := func() {
+				a.acceptLibrarySnapshot([]*manga{{id: 11}}, nil, nil, 0, 0)
+			}
+			project(12)
+			install()
+			a.setSimilarMatch(11, similarMatch{id: 1, bound: true, sure: true})
+			p := &a.marks.personal
+			p.ready, p.kept = marks == "ready", marks == "kept"
+			if p.ready || p.kept {
+				p.groups = map[int]*backend.WorkMarkGroup{11: {Work: backend.Work{ID: 7, Revision: 1, PrimaryMangaID: 11, MangaIDs: []int{11, 12}}}}
+			}
+			project(12)
+			install()
+			if a.inflight.Load() != 0 {
+				t.Fatal("an unchanged group started a confirmation on a closed page")
+			}
+			c.track.RemoteID = "3"
+			project(13)
+			if a.inflight.Load() != 0 {
+				t.Fatal("confirmation ran before installing the new library")
+			}
+			install()
+			if a.inflight.Load() != 1 {
+				t.Fatal("the new library did not recheck a regrouped work")
+			}
+			confirm := next()
+			project(13)
+			install()
+			confirm()
+			if a.inflight.Load() != 0 || a.similarInfo.matched[11].id != 0 || a.similarEntry(&anilist.Media{ID: 3}) != a.mangas[0] {
+				t.Fatal("group confirmation was restarted or left the previous inherited match")
+			}
+		})
+	}
+}
+
+func TestSimilarWorkRemoteSplitAndShelfEdit(t *testing.T) {
+	c := &similarBindingConn{}
+	a, next := newQueuedSimilarApp(t, c)
+	a.clearSimilar()
+	w := backend.Work{ID: 7, Revision: 1, PrimaryMangaID: 11, MangaIDs: []int{11, 12}}
+	refresh := func(work backend.Work) {
+		a.acceptShelfWorks(backend.WorkLibrary{Entries: []backend.WorkLibraryEntry{{Work: work, Manga: backend.Manga{ID: 11}}}})
+		a.acceptLibrarySnapshot([]*manga{{id: 11}}, nil, nil, 0, 0)
+	}
+	refresh(w)
+	a.setSimilarMatch(11, similarMatch{id: 1, bound: true, sure: true})
+	a.marks.personal = personalMarkState{ready: true, groups: map[int]*backend.WorkMarkGroup{11: {Work: w}}}
+	w.Revision++
+	refresh(w)
+	if a.inflight.Load() != 0 || a.similarInfo.matched[11].id != 1 {
+		t.Fatal("shelf edit invalidated an unchanged binding")
+	}
+	refresh(backend.Work{PrimaryMangaID: 11})
+	if a.inflight.Load() != 1 {
+		t.Fatal("a split did not recheck the old match")
+	}
+	next()()
+	if a.similarInfo.matched[11].id != 0 {
+		t.Fatal("a split kept the inherited identity")
+	}
+}
+
+func TestSimilarLinksPushResolvesPendingTitle(t *testing.T) {
+	for _, phase := range []string{"missing", "loading", "editing", "missing choice"} {
+		t.Run(phase, func(t *testing.T) {
+			c := &similarSyncConn{&similarBindingConn{}}
+			a, next := newQueuedSimilarLoads(t, c)
+			step := &similarStep{m: &manga{id: 11, title: "Local edition"}}
+			a.mangas = []*manga{step.m}
+			a.similar.trail = []*similarStep{step}
+			if phase == "missing choice" {
+				a.cfg.SimilarWorks = map[string]int64{a.similarKey(step.m): 9999}
+			}
+			a.loadSimilar(a.similar, step)
+			title := next()
+			if phase != "loading" {
+				title()
+				if !step.missing || step.fix == nil {
+					t.Fatal("expected a title miss")
+				}
+				if phase == "editing" {
+					step.fix.automatic, step.fix.q = false, "typed"
+				}
+			}
+			c.track = backend.Track{ID: 7, MangaID: 11, TrackerID: 1, RemoteID: "3", LastChapterRead: 6}
+			a.enqueueTrack(11, trackCommand{kind: trackPush})
+			next()()
+			if phase == "loading" {
+				title()
+			}
+			if !step.state.loading || step.missing {
+				t.Fatal("fresh binding left the title unresolved")
+			}
+			next()()
+			if step.seed.ID != 3 || !step.state.loaded || a.inflight.Load() != 0 || a.similarInfo.links.asked != 0 {
+				t.Fatal("new binding did not resolve locally")
+			}
+			if phase == "editing" {
+				if step.fix == nil || step.fix.q != "typed" {
+					t.Fatal("binding lost the user's correction")
+				}
+			} else if step.fix != nil {
+				t.Fatal("untouched missing prompt remained after matching")
+			}
+		})
+	}
+}
+
+func TestSimilarLinksPageReadResolvesRemoteBinding(t *testing.T) {
+	c := &similarBindingConn{}
+	a, next := newQueuedSimilarLoads(t, c)
+	step := &similarStep{m: &manga{id: 11, title: "Local edition"}}
+	a.mangas = []*manga{step.m}
+	a.similar.trail = []*similarStep{step}
+	a.loadSimilar(a.similar, step)
+	next()()
+	if !step.missing {
+		t.Fatal("expected a title miss")
+	}
+	for _, id := range []int64{3, 4} {
+		c.track = backend.Track{ID: 7, MangaID: 11, TrackerID: 1, RemoteID: strconv.FormatInt(id, 10)}
+		a.loadSimilarLinks()
+		next()()
+		if !step.state.loading {
+			t.Fatal("the server binding changed but the page did not follow it")
+		}
+		next()()
+		if step.seed.ID != id || step.fix != nil || a.inflight.Load() != 0 {
+			t.Fatal("the page kept a stale result")
+		}
+	}
+}
+
+func TestSimilarWorkRegroupWhileCacheEmpty(t *testing.T) {
+	old := backend.Track{ID: 7, MangaID: 11, TrackerID: 1, RemoteID: "1"}
+	c := &similarBindingConn{track: old}
+	a, next := newQueuedSimilarApp(t, c)
+	a.mangas = []*manga{{id: 11}}
+	a.similarStore()
+	a.clearSimilar()
+	a.enqueueTrack(11, trackCommand{kind: trackUnbind, trackTarget: targetOfTrack(old)})
+	late := next()
+	c.other = []backend.Track{{ID: 8, MangaID: 11, TrackerID: 1, RemoteID: "3"}}
+	a.reloadPersonalMembership()
+	if a.inflight.Load() != 1 {
+		t.Fatal("regrouping loaded a closed empty cache")
+	}
+	ctx, cancel := context.WithCancel(a.sessionCtx)
+	defer cancel()
+	a.similar = &similarPage{ctx: ctx, cancel: cancel}
+	a.loadSimilarLinks()
+	next()()
+	late()
+	if a.similarEntry(&anilist.Media{ID: 3}) != a.mangas[0] {
+		t.Fatal("a pre-regroup command erased the reopened page's binding")
+	}
+	if a.inflight.Load() > 0 {
+		next()()
+	}
+	if a.similarEntry(&anilist.Media{ID: 3}) != a.mangas[0] || a.inflight.Load() != 0 {
+		t.Fatal("reopened page failed to settle")
+	}
+}
+
+type similarSyncConn struct{ *similarBindingConn }
+
+func (c *similarSyncConn) ChaptersOf(context.Context, []int) ([]backend.ChapterOf, error) {
+	return nil, nil // No local progress to push.
+}
+
+func (c *similarSyncConn) RefreshTrack(_ context.Context, id int) (backend.Track, error) {
+	for i := range c.other {
+		if c.other[i].ID == id {
+			c.other[i].Title = "New title"
+			return c.other[i], nil
+		}
+	}
+	return backend.Track{}, backend.ErrNotFound
+}
+
+func TestSimilarLinksPushWithoutProgress(t *testing.T) {
+	c := &similarSyncConn{&similarBindingConn{track: backend.Track{ID: 7, MangaID: 11, TrackerID: 1, RemoteID: "1", LastChapterRead: 6}}}
+	a, next := newQueuedSimilarApp(t, c)
+	a.mangas = []*manga{{id: 11}}
+	a.loadSimilarLinks()
+	next()()
+	a.setSimilarMatch(11, similarMatch{id: 1, bound: true, sure: true})
+	c.track.RemoteID = "3"
+	a.enqueueTrack(11, trackCommand{kind: trackPush})
+	next()()
+	if m := a.mangaTracking(11); m.result.changed != 0 || m.result.message != nil || len(m.records) != 1 || m.records[0].RemoteID != "3" {
+		t.Fatal("expected a fresh binding without a progress write")
+	}
+	if a.similarEntry(&anilist.Media{ID: 1}) != nil || a.similarEntry(&anilist.Media{ID: 3}) != a.mangas[0] || a.inflight.Load() != 0 {
+		t.Fatal("a no-op progress push kept an obsolete binding")
+	}
+}
+
+func TestSimilarLinksRefreshBeforePageRead(t *testing.T) {
+	for _, first := range []bool{false, true} {
+		t.Run(fmt.Sprintf("pageFirst=%v", first), func(t *testing.T) {
+			bgm := backend.Track{ID: 8, MangaID: 11, TrackerID: 2, RemoteID: "79", Title: "Old title"}
+			c := &similarSyncConn{&similarBindingConn{track: backend.Track{ID: 7, MangaID: 11, TrackerID: 1, RemoteID: "1"}, other: []backend.Track{bgm}}}
+			a, next := newQueuedSimilarApp(t, c)
+			a.mangas = []*manga{{id: 11}}
+			a.loadSimilarLinks()
+			next()()
+			a.enqueueTrack(11, trackCommand{kind: trackFetch, trackTarget: targetOfTrack(bgm)})
+			refresh := next()
+			c.track.RemoteID = "3" // Another client changed another site before the next page read.
+			a.loadSimilarLinks()
+			read := next()
+			if first {
+				read()
+			}
+			refresh()
+			if !first {
+				read()
+			}
+			if a.inflight.Load() > 0 {
+				next()()
+			}
+			if a.inflight.Load() != 0 || a.similarEntry(&anilist.Media{ID: 1}) != nil || a.similarEntry(&anilist.Media{ID: 3}) != a.mangas[0] ||
+				a.similarEntry(&anilist.Media{ID: 92, Native: "New title"}) != a.mangas[0] {
+				t.Fatal("the refresh of one site lost the newer binding on another")
+			}
+		})
+	}
+}
+
+func TestSimilarLinksNewerSingleRecord(t *testing.T) {
+	for _, kind := range []trackCommandKind{trackPush, trackPull, trackFetch} {
+		for _, source := range []string{"settled", "page", "work"} {
+			t.Run(fmt.Sprintf("%d/%s", kind, source), func(t *testing.T) {
+				c := &similarBindingConn{track: backend.Track{ID: 7, MangaID: 11, TrackerID: 1, RemoteID: "1", Title: "Former title"}}
+				a, next := newQueuedSimilarApp(t, c)
+				a.mangas = []*manga{{id: 11}, {id: 12}}
+				a.loadSimilarLinks()
+				next()()
+				before := &anilist.Media{ID: 91, Native: "Former title"}
+				after := &anilist.Media{ID: 92, Native: "Current title"}
+				if a.similarEntry(before) != a.mangas[0] {
+					t.Fatal("initial title not linked")
+				}
+				var pending func()
+				if source != "settled" {
+					c.other = []backend.Track{{ID: 8, MangaID: 12, TrackerID: 1, RemoteID: "4"}}
+					if source == "work" {
+						a.reloadPersonalMembership()
+						a.acceptLibrarySnapshot(a.mangas, nil, nil, 0, 0)
+					} else {
+						a.loadSimilarLinks()
+					}
+					pending = next()
+				}
+				asked := a.similarInfo.links.asked
+				current := c.track
+				current.Title = "Current title"
+				if kind != trackFetch {
+					current.RemoteID = "3"
+				} // A progress command reads the server's latest bindings.
+				trackers, _ := c.Trackers(t.Context())
+				a.similarTracksChanged(11, trackCommand{kind: kind, trackTarget: targetOfTrack(current)},
+					trackCommandResult{loaded: true, changed: 1, records: []backend.Track{current}}, trackers)
+				if pending != nil {
+					pending()
+					if a.similarEntry(&anilist.Media{ID: 4}) != a.mangas[1] {
+						t.Fatal("lost an unrelated member from the pending read")
+					}
+				}
+				if a.similarEntry(before) != nil || a.similarEntry(after) != a.mangas[0] || a.inflight.Load() != 0 || a.similarInfo.links.asked != asked {
+					t.Fatal("a single-manga update was lost or restarted the library read")
+				}
+				if kind != trackFetch && (a.similarEntry(&anilist.Media{ID: 1}) != nil || a.similarEntry(&anilist.Media{ID: 3}) != a.mangas[0]) {
+					t.Fatal("progress kept the old binding identity")
+				}
+			})
+		}
+	}
+}
+
+func TestSimilarLinksProgressSharesPageRead(t *testing.T) {
+	c := &similarBindingConn{track: backend.Track{TrackerID: 1, MangaID: 11, RemoteID: "3"}}
+	a, next := newQueuedSimilarApp(t, c)
+	a.mangas = []*manga{{id: 11}}
+	a.loadSimilarLinks()
+	first := next()
+	trackers, _ := c.Trackers(t.Context())
+	result := trackCommandResult{loaded: true, changed: 1, records: []backend.Track{c.track}}
+	for range 12 {
+		a.similarTracksChanged(11, trackCommand{kind: trackPush}, result, trackers)
+		a.similarTracksChanged(11, trackCommand{kind: trackPull}, result, trackers)
+	}
+	first()
+	if a.similarInfo.links.asked != 1 || a.inflight.Load() != 0 || a.similarEntry(&anilist.Media{ID: 3}) != a.mangas[0] {
+		t.Fatal("progress updates superseded the page's binding read")
+	}
+}
+
+func TestSimilarWorkProgressSharesConfirmation(t *testing.T) {
+	c := &similarBindingConn{track: backend.Track{TrackerID: 1, MangaID: 11, RemoteID: "3"}}
+	a, next := newQueuedSimilarApp(t, c)
+	a.mangas = []*manga{{id: 11}}
+	a.setSimilarMatch(11, similarMatch{id: 1, bound: true})
+	trackers, _ := c.Trackers(t.Context())
+	result := trackCommandResult{byWork: true, changed: 1, records: []backend.Track{c.track}}
+	a.similarTracksChanged(11, trackCommand{kind: trackBind}, result, trackers)
+	confirm := next()
+	a.similarTracksChanged(11, trackCommand{kind: trackPush}, result, trackers)
+	a.similarTracksChanged(11, trackCommand{kind: trackPull}, result, trackers)
+	single := trackCommandResult{loaded: true, changed: 1}
+	a.similarTracksChanged(12, trackCommand{kind: trackPush}, single, trackers)
+	a.similarTracksChanged(12, trackCommand{kind: trackPull}, single, trackers)
+	confirm()
+	if a.similarInfo.matched[11].id != 0 || a.inflight.Load() != 0 {
+		t.Fatal("progress restarted the pending member confirmation")
+	}
+	a.setSimilarMatch(11, similarMatch{id: 3, bound: true})
+	a.similarTracksChanged(11, trackCommand{kind: trackPush}, result, trackers)
+	a.similarTracksChanged(12, trackCommand{kind: trackPush}, single, trackers)
+	if a.inflight.Load() != 0 {
+		t.Fatal("a progress-only update started another library read")
+	}
+}
+
+func TestSimilarWorkWriteAfterPageClosed(t *testing.T) {
+	c := &similarBindingConn{track: backend.Track{TrackerID: 1, MangaID: 11, RemoteID: "1"}}
+	a, next := newQueuedSimilarApp(t, c)
+	a.mangas = []*manga{{id: 11}}
+	d := a.similarStore()
+	write := func() {
+		a.similarTracksChanged(11, trackCommand{kind: trackBind}, trackCommandResult{byWork: true, changed: 1}, nil)
+	}
+	write()
+	old := next()
+	a.clearSimilar()
+	c.track.RemoteID = "3"
+	write()
+	old()
+	if len(d.links.of) != 0 || a.inflight.Load() == 0 {
+		t.Fatal("the second write let an obsolete confirmation fill the empty cache")
+	}
+	next()()
+	if a.similarEntry(&anilist.Media{ID: 3}) != a.mangas[0] {
+		t.Fatal("the last write was lost after page close")
+	}
+}
+
+func TestSimilarWorkMembershipOrMigrationRefreshesMatches(t *testing.T) {
+	for _, change := range []string{"migration", "recovered", "regroup"} {
+		t.Run(change, func(t *testing.T) {
+			c := &similarBindingConn{track: backend.Track{TrackerID: 1, MangaID: 12, RemoteID: "3"}}
+			a, next := newQueuedSimilarApp(t, c)
+			a.mangas = []*manga{{id: 12}, {id: 13}}
+			a.setSimilarMatch(11, similarMatch{id: 3, bound: true, sure: true})
+			a.setSimilarMatch(12, similarMatch{id: 1})
+			a.setSimilarMatch(13, similarMatch{id: 4, chosen: true, sure: true})
+			a.clearSimilar()
+			if change == "regroup" {
+				a.reloadPersonalMembership()
+				a.acceptLibrarySnapshot(a.mangas, nil, nil, 0, 0)
+			} else {
+				r := migrationResult{tracksAttempted: change == "migration", removeAttempted: change == "recovered", removed: change == "recovered"}
+				a.applyMigrationResult(&migrationState{pair: migrationPair{from: 11, to: 12}}, r, 0, 0)
+			}
+			if a.inflight.Load() == 0 {
+				t.Fatal("cached details were left unconfirmed after a binding change")
+			}
+			next()()
+			d := a.similarInfo
+			if d.matched[11].id != 0 || d.matched[12].id != 0 || !d.matched[13].chosen ||
+				a.similarEntry(&anilist.Media{ID: 3}) != a.mangas[0] {
+				t.Fatalf("member assignments after the change: %+v / %+v", d.matched, d.links.of)
+			}
+		})
+	}
+}
+
+// The server committed the bind, but the first read of the resulting work failed.
+type similarReadbackConn struct {
+	*similarWorkConn
+	calls int
+}
+
+func (c *similarReadbackConn) SearchTracker(context.Context, int, string) ([]backend.TrackSearchResult, error) {
+	return []backend.TrackSearchResult{{RemoteID: "3"}}, nil
+}
+
+func (c *similarReadbackConn) WorkTracks(ctx context.Context, work int64) ([]backend.WorkTrack, error) {
+	c.calls++
+	if c.calls == 2 {
+		return nil, errors.New("temporary failure")
+	}
+	return c.workTrackFake.WorkTracks(ctx, work)
+}
+
+func TestSimilarWorkRecheckAfterFailedReadback(t *testing.T) {
+	c := &similarReadbackConn{similarWorkConn: &similarWorkConn{workTrackFake: newWorkTrackFake(nil, nil), members: []int{1, 2},
+		current: []backend.Track{{TrackerID: 5, MangaID: 2, RemoteID: "3"}}}}
+	a, next := newQueuedSimilarApp(t, c)
+	a.mangas = []*manga{{id: 1}, {id: 2}}
+	a.setSimilarMatch(2, similarMatch{id: 1})
+	a.enqueueTrack(1, trackCommand{kind: trackBind, trackTarget: trackTarget{trackerID: 5, remoteID: "3"}, keywords: []string{"Lighthouse"}})
+	next()()
+	m := a.mangaTracking(1)
+	if m.result.message == nil || !m.loaded || len(m.records) != 1 || c.calls != 3 {
+		t.Fatal("expected a failed confirmation and successful tracking recovery")
+	}
+	if a.inflight.Load() == 0 {
+		t.Fatal("the recovered work was not checked by member")
+	}
+	next()()
+	if a.similarInfo.matched[2].id != 0 || a.similarEntry(&anilist.Media{ID: 3}) != a.mangas[1] {
+		t.Fatal("the recovered binding was not applied to the second member")
+	}
+}
+
+// The queued-callback tests cover late results. Exercise the remounted input and retry button here.
+func TestSimilarFixRetryAfterHopAndBack(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 900)
+	s.open()
+	rt := &gatedRoundTripper{base: http.DefaultTransport}
+	client, err := anilist.NewClient(startMemServer(t, s.ani), &http.Client{Transport: rt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.a.similarInfo.client = client
+	gate := make(chan struct{})
+	defer close(gate)
+	rt.setGate(true, false, gate)
+
+	const query = "雨中车站"
+	s.click("灯塔守的信")
+	s.settle()
+	s.click(zh.SimilarWrongWork())
+	s.settle()
+	s.click(zh.CommonClearSearch())
+	s.fillInto(zh.SimilarFixSearch(), query)
+	s.tt.Key(0, ui.KeyEnter)
+	s.until("correction search blocked", func() bool { return rt.inFlight.Load() == 1 })
+
+	s.click(zh.SimilarHop())
+	s.until("second step loaded and first search canceled", func() bool {
+		p := s.a.similar
+		return p != nil && len(p.trail) == 2 && p.step().seed.ID == 3 && p.step().state.loaded &&
+			rt.canceled.Load() == 1 && rt.inFlight.Load() == 0
+	})
+	s.settle()
+	s.tt.Key(0, ui.KeyEscape)
+	s.settle()
+	if !s.tt.HasText(zh.SimilarBasisMatched("虚构作品 1")) || !s.hasNamed(zh.SimilarFixFind()) {
+		t.Fatalf("the original step or its search action disappeared: %q", s.tt.Texts())
+	}
+	if field, ok := s.tt.AccessByRole(ui.RoleTextField, zh.SimilarFixSearch()); !ok || field.Value != query {
+		t.Fatalf("restored query = %q, found = %v", field.Value, ok)
+	}
+	p := s.a.similar
+	if p == nil || len(p.trail) != 1 || p.step().fix == nil {
+		t.Fatal("the original correction form did not survive Back")
+	}
+	if rt.started.Load() != 1 || p.step().fix.state.loading || s.tt.HasText(zh.SimilarFixEmpty()) {
+		t.Fatal("returning retried the search, left it busy or showed a false empty result")
+	}
+
+	// Retry without typing again. Only the explicit retry should reach the fixture.
+	rt.setGate(false, false, nil)
+	s.click(zh.SimilarFixFind())
+	s.until("retry offered the requested correction", func() bool {
+		return s.hasNamed(zh.SimilarFixUse(query))
+	})
+	got := s.ani.requests()
+	count := 0
+	for _, request := range got {
+		if request == "search:"+query {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("expected one completed search for %q, requests: %q", query, got)
+	}
+}
+
+func TestSimilarLinksUnbindSupersedesPendingRead(t *testing.T) {
+	record := backend.Track{ID: 7, TrackerID: 1, MangaID: 11, RemoteID: "31"}
+	c := &similarBindingConn{track: record}
+	a, next := newQueuedSimilarApp(t, c)
+	a.mangas = []*manga{{id: 11, title: "虚构藏书"}, {id: 12}}
+	work := &anilist.Media{ID: 31}
+	a.loadSimilarLinks()
+	next()()
+	if a.similarEntry(work) != a.mangas[0] {
+		t.Fatal("initial binding was not indexed")
+	}
+	c.other = []backend.Track{{MangaID: 12, TrackerID: 1, RemoteID: "4"}}
+	a.loadSimilarLinks()
+	before := next()
+	rev, matches := a.libraryRev, a.similarInfo.matches
+	asked := a.similarInfo.links.asked
+	a.enqueueTrack(11, trackCommand{kind: trackUnbind, trackTarget: targetOfTrack(record)})
+	next()()
+	if a.mangaTracking(11).result.changed != 1 || a.libraryRev != rev || a.similarInfo.matches != matches {
+		t.Fatal("expected a successful unbind without a library or match revision")
+	}
+	if a.similarInfo.links.asked != asked || a.similarEntry(work) != nil {
+		t.Fatal("unbind restarted the whole read or kept showing the removed binding")
+	}
+	before()
+	if a.similarEntry(work) != nil || a.similarEntry(&anilist.Media{ID: 4}) != a.mangas[1] || a.inflight.Load() != 0 {
+		t.Fatal("a late read restored the removed binding or dropped an unrelated one")
+	}
+}
+
+func TestSimilarLinksPartialRemoval(t *testing.T) {
+	for _, migrate := range []bool{false, true} {
+		t.Run(fmt.Sprintf("migration=%v", migrate), func(t *testing.T) {
+			conn := &similarBindingConn{
+				track: backend.Track{TrackerID: 2, MangaID: 11, RemoteID: "31"},
+				other: []backend.Track{{TrackerID: 1, MangaID: 12, RemoteID: "32"}},
+			}
+			a, next := newQueuedSimilarApp(t, conn)
+			a.mangas = []*manga{{id: 11}, {id: 12}}
+			a.loadSimilarLinks()
+			next()()
+			if !a.similarInfo.links.bangumi || a.similarIndex().first == nil {
+				t.Fatal("missing initial bindings")
+			}
+			a.similar.stop()
+			a.similar = nil
+			if migrate {
+				m := &migrationState{pair: migrationPair{from: 11, to: 13}}
+				a.applyMigrationResult(m, migrationResult{added: &manga{id: 13}, removed: true}, 0, 0)
+			} else {
+				a.droppedFromLibrary([]int{11})
+			}
+			d := a.similarInfo
+			if d.links.bangumi || len(d.links.of[11]) != 0 || len(d.links.of[12]) != 1 || d.library.at != nil {
+				t.Fatalf("partial removal left stale library data: %+v, %+v", d.links, d.library)
+			}
+			if a.inflight.Load() != 0 {
+				t.Fatal("closed page started a binding query")
+			}
+		})
+	}
+}
+
+func TestSimilarLinksMigrationReplacesPendingRead(t *testing.T) {
+	conn := &similarBindingConn{track: backend.Track{TrackerID: 1, MangaID: 11, RemoteID: "31"}}
+	a, next := newQueuedSimilarApp(t, conn)
+	a.mangas = []*manga{{id: 11}, {id: 12}}
+	m := &migrationState{pair: migrationPair{from: 11, to: 12}}
+	a.loadSimilarLinks()
+	old := next()
+	conn.track.MangaID = 12
+	a.applyMigrationResult(m, migrationResult{tracksAttempted: true}, 0, 0)
+	if a.similarInfo.links.asked != 2 {
+		t.Fatal("migration copied tracks but kept the old binding query")
+	}
+	next()()
+	old()
+	if a.similarEntry(&anilist.Media{ID: 31}) != a.mangas[1] {
+		t.Fatal("migration did not take precedence over the earlier read")
+	}
+}
+
+func TestSimilarLinksReplaceAndEmptyLibrary(t *testing.T) {
+	conn := &similarBindingConn{track: backend.Track{TrackerID: 1, MangaID: 12, RemoteID: "31"}}
+	a, next := newQueuedSimilarApp(t, conn)
+	first := &manga{id: 11, title: "虚构系列"}
+	a.acceptLibrarySnapshot([]*manga{first, {id: 12, title: "旧书"}}, nil, nil, 0, 0)
+	next()()
+	if a.similarEntry(&anilist.Media{ID: 31}) != a.mangas[1] {
+		t.Fatal("initial library entry was not indexed")
+	}
+	a.loadSimilarLinks()
+	previous := next()
+	conn.track = backend.Track{TrackerID: 1, MangaID: 13, RemoteID: "32"}
+	replacement := &manga{id: 13, title: "新书"}
+	a.acceptLibrarySnapshot([]*manga{{id: 11, title: first.title}, replacement}, nil, nil, 0, 0)
+	current := next()
+	previous()
+	asked := a.similarInfo.links.asked
+	a.loadSimilarLinks()
+	if a.similarInfo.links.asked != asked || a.mangas[0] != first || a.similarEntry(&anilist.Media{ID: 31}) != nil {
+		t.Fatal("a stale callback displaced the pending replacement")
+	}
+	current()
+	if a.similarEntry(&anilist.Media{ID: 32}) != replacement {
+		t.Fatal("same-size replacement did not update bindings")
+	}
+
+	conn.track = backend.Track{TrackerID: 2, MangaID: 13, RemoteID: "33"}
+	a.loadSimilarLinks()
+	next()()
+	if !a.similarInfo.links.bangumi || a.similarIndex().first != first {
+		t.Fatal("expected a cached Bangumi binding and library index")
+	}
+	a.loadSimilarLinks()
+	late := next()
+	a.acceptLibrarySnapshot(nil, nil, nil, 0, 0)
+	late()
+	d := a.similarInfo
+	if d.links.of != nil || d.links.bangumi || d.library.first != nil || d.library.at != nil || d.library.bound != nil {
+		t.Fatal("empty library retained old bindings or index")
+	}
+}
+
+func TestSimilarLinksSnapshotReusesMatchingRead(t *testing.T) {
+	t.Run("page read", func(t *testing.T) {
+		conn := &similarBindingConn{track: backend.Track{TrackerID: 1, MangaID: 12, RemoteID: "31"}}
+		a, next := newQueuedSimilarApp(t, conn)
+		a.mangas = []*manga{{id: 11, title: "虚构系列"}, {id: 12, title: "旧书"}}
+		a.loadSimilarLinks()
+		req := a.similar.linkRequest
+		asked := a.similarInfo.links.asked
+		first := next()
+
+		// A library reload with the same IDs must reuse the in-flight read while refreshing the title index.
+		a.acceptLibrarySnapshot([]*manga{{id: 11, title: "虚构系列"}, {id: 12, title: "改名书"}}, nil, nil, 0, 0)
+		if a.similarInfo.links.asked != asked || a.similar.linkRequest != req {
+			t.Fatalf("same-ID snapshot canceled and restarted TracksOf: asked=%d want %d", a.similarInfo.links.asked, asked)
+		}
+		if a.similarEntry(&anilist.Media{ID: 99, Native: "改名书"}) != a.mangas[1] {
+			t.Fatal("same-ID snapshot did not refresh the in-memory title index")
+		}
+
+		// Reordering the same membership does not alter a binding keyed by ID.
+		a.acceptLibrarySnapshot([]*manga{{id: 12, title: "改名书"}, {id: 11, title: "虚构系列"}}, nil, nil, 0, 0)
+		// Callers such as showLibrarySnap and migration bump libraryRev after acceptLibrarySnapshot.
+		a.libraryRev++
+		a.loadSimilarLinks()
+		if a.similarInfo.links.asked != asked || a.similar.linkRequest != req {
+			t.Fatalf("post-snapshot libraryRev increment canceled and restarted TracksOf: asked=%d want %d", a.similarInfo.links.asked, asked)
+		}
+
+		first()
+		if a.similar.linkRequest != nil || a.similarEntry(&anilist.Media{ID: 31}) != a.mangas[0] {
+			t.Fatal("reused read did not apply bindings on completion")
+		}
+	})
+
+	t.Run("work confirmation", func(t *testing.T) {
+		c := &similarWorkConn{workTrackFake: newWorkTrackFake(nil, nil), members: []int{11, 12}}
+		c.bind("101", 0, 11, 12)
+		c.after = []backend.Track{{MangaID: 12, TrackerID: 5, RemoteID: "101"}}
+		a, next := newQueuedSimilarApp(t, c)
+		a.similar.stop()
+		a.similar = nil
+		a.mangas = []*manga{{id: 11, title: "甲"}, {id: 12, title: "乙"}}
+		a.setSimilarMatch(11, similarMatch{id: 101, sure: true, bound: true})
+		a.enqueueTrack(11, trackCommand{kind: trackUnbind, trackTarget: targetOfTrack(c.tracks[0].Track)})
+		next()()
+		req := a.similarInfo.workRequest
+		asked := a.similarInfo.links.asked
+		confirm := next()
+
+		a.acceptLibrarySnapshot([]*manga{{id: 11, title: "甲"}, {id: 12, title: "乙"}}, nil, nil, 0, 0)
+		a.libraryRev++
+		a.loadSimilarLinks()
+		if a.similarInfo.links.asked != asked || a.similarInfo.workRequest != req {
+			t.Fatalf("same-ID snapshot canceled and restarted work confirmation: asked=%d want %d", a.similarInfo.links.asked, asked)
+		}
+		confirm()
+		if a.similarInfo.workRequest != nil || a.similarInfo.recheckWork || a.similarInfo.matched[11].id != 0 {
+			t.Fatalf("reused work confirmation did not finish cleanly: %+v", a.similarInfo.matched)
+		}
+	})
+}
+
+func TestSimilarLinksCheckIDsAtDispatchAndApply(t *testing.T) {
+	conn := &similarBindingConn{track: backend.Track{TrackerID: 1, MangaID: 12, RemoteID: "31"}}
+	a, next := newQueuedSimilarApp(t, conn)
+	a.mangas = []*manga{{id: 11}, {id: 12}}
+	a.loadSimilarLinks()
+	old := next()
+	// Keep the revision, length and first entry unchanged to isolate the ID check.
+	a.mangas[1] = &manga{id: 13}
+	conn.track.MangaID = 13
+	a.loadSimilarLinks()
+	if a.similarInfo.links.asked != 2 {
+		t.Fatal("different manga IDs shared a read")
+	}
+	current := next()
+	a.mangas[1] = &manga{id: 14}
+	current()
+	old()
+	if len(a.similarInfo.links.of) != 0 || a.similarInfo.links.version != 0 {
+		t.Fatal("a read for different manga IDs updated the current library")
+	}
+}
+
+func TestSimilarLinksStopBeforeApply(t *testing.T) {
+	conn := &similarBindingConn{track: backend.Track{TrackerID: 1, MangaID: 11, RemoteID: "31"}}
+	a, next := newQueuedSimilarApp(t, conn)
+	a.mangas = []*manga{{id: 11, title: "虚构藏书"}}
+	a.loadSimilarLinks()
+	previous := next()
+	old := a.similar
+	old.stop()
+	if old.linkRequest != nil {
+		t.Fatal("closed page retained its request")
+	}
+	ctx, cancel := context.WithCancel(a.sessionCtx)
+	a.similar = &similarPage{ctx: ctx, cancel: cancel}
+	t.Cleanup(a.similar.stop)
+	conn.track.RemoteID = "32"
+	a.loadSimilarLinks()
+	current := next()
+	previous()
+	if a.similar.linkRequest == nil || a.similarEntry(&anilist.Media{ID: 31}) != nil {
+		t.Fatal("closed page updated the new page")
+	}
+	current()
+	if a.similar.linkRequest != nil || a.similarEntry(&anilist.Media{ID: 32}) != a.mangas[0] {
+		t.Fatal("new page did not complete its own request")
+	}
+	a.similar.stop()
+	a.similar = nil
+	a.droppedFromLibrary([]int{11})
+	if a.similarInfo.links.of != nil || a.similarInfo.library.first != nil {
+		t.Fatal("removing the last book with the page closed retained the library")
+	}
+}
+
+type gatedTracksConn struct {
+	backend.Conn
+	mu           sync.Mutex
+	gate         chan struct{}
+	fail         error
+	started      atomic.Int64
+	inFlight     atomic.Int64
+	peakInFlight atomic.Int64
+	canceled     atomic.Int64
+}
+
+func newGatedTracksConn(base backend.Conn) *gatedTracksConn {
+	return &gatedTracksConn{
+		Conn: base,
+		gate: make(chan struct{}),
+	}
+}
+
+func (c *gatedTracksConn) setGate(ch chan struct{}, err error) {
+	c.mu.Lock()
+	c.gate = ch
+	c.fail = err
+	c.mu.Unlock()
+}
+
+func (c *gatedTracksConn) TracksOf(ctx context.Context, mangaIDs []int) ([]backend.Track, error) {
+	c.mu.Lock()
+	gate, fail := c.gate, c.fail
+	c.mu.Unlock()
+	c.started.Add(1)
+	cur := c.inFlight.Add(1)
+	for {
+		peak := c.peakInFlight.Load()
+		if cur <= peak || c.peakInFlight.CompareAndSwap(peak, cur) {
+			break
+		}
+	}
+	defer c.inFlight.Add(-1)
+
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-ctx.Done():
+			c.canceled.Add(1)
+			return nil, ctx.Err()
+		}
+	}
+	if fail != nil {
+		return nil, fail
+	}
+	return c.Conn.TracksOf(ctx, mangaIDs)
+}
+
+func TestSimilarLinksSingleflightAndSnapshotCancel(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	// Let startup finish before counting requests from the six opens.
+	s.until("marks loaded", func() bool { return !s.a.nsfwPending() })
+	s.settle()
+	s.drain("initial library updates", func() bool { return s.a.inflight.Load() == 0 })
+	// Pin the seed so openSimilar does not spend time searching titles.
+	s.a.cfg.SimilarWorks = map[string]int64{s.a.similarKey(s.a.detail.m): 1}
+	gated := newGatedTracksConn(s.a.conn)
+	s.a.conn = gated
+	gate1 := gated.gate
+	released1 := false
+	release1 := func() {
+		if !released1 {
+			released1 = true
+			close(gate1)
+		}
+	}
+	t.Cleanup(release1)
+
+	// 1. Rapidly re-enter openSimilar 6 times on the same detail while TracksOf is in-flight.
+	revBefore := s.a.libraryRev
+	askedBefore := s.a.similarStore().links.asked
+	goroutinesBefore := runtime.NumGoroutine()
+	d := s.a.detail
+	act(func() { s.a.openSimilar(d) })()
+	s.until("first TracksOf entered", func() bool { return gated.started.Load() >= 1 })
+
+	for range 5 {
+		act(func() {
+			s.a.section = sectionLib
+			s.a.openSimilar(d)
+		})()
+	}
+	s.until("initial recommendations loaded", func() bool {
+		return s.a.similar != nil && s.a.similar.step().state.loaded
+	})
+	if got := s.a.similarStore().links.asked - askedBefore; got != 1 {
+		t.Fatalf("six opens dispatched %d binding reads, want 1 (library revision %d to %d)", got, revBefore, s.a.libraryRev)
+	}
+	goroutinesPeak := runtime.NumGoroutine()
+	started6 := gated.started.Load()
+	peak6 := gated.peakInFlight.Load()
+	canceled6 := gated.canceled.Load()
+	t.Logf("6x openSimilar metrics: started=%d peakInFlight=%d canceled=%d goroutines=%d->%d rev=%d->%d",
+		started6, peak6, canceled6, goroutinesBefore, goroutinesPeak, revBefore, s.a.libraryRev)
+
+	release1()
+	s.until("TracksOf drained", func() bool {
+		return gated.inFlight.Load() == 0 && s.a.similarStore().links.version > 0
+	})
+	if peak6 > 1 || started6 != 1 {
+		t.Errorf("6x rapid openSimilar triggered redundant full-library TracksOf: started=%d peakInFlight=%d, want started=1 peakInFlight<=1", started6, peak6)
+	}
+
+	// 2. When the library snapshot changes while TracksOf is in-flight, the old query must be canceled.
+	gate2 := make(chan struct{})
+	released2 := false
+	release2 := func() {
+		if !released2 {
+			released2 = true
+			close(gate2)
+		}
+	}
+	t.Cleanup(release2)
+	gated.setGate(gate2, nil)
+	beforeSnapCancel := gated.canceled.Load()
+	beforeSnapStart := gated.started.Load()
+
+	act(func() { s.a.loadSimilarLinks() })()
+	s.until("snapshot TracksOf #1 entered", func() bool { return gated.started.Load() == beforeSnapStart+1 })
+
+	gate3 := make(chan struct{})
+	released3 := false
+	release3 := func() {
+		if !released3 {
+			released3 = true
+			close(gate3)
+		}
+	}
+	t.Cleanup(release3)
+	gated.setGate(gate3, nil)
+	act(func() {
+		fresh := append(slices.Clone(s.a.mangas), &manga{id: 9999, title: "新入库作品"})
+		s.a.acceptLibrarySnapshot(fresh, s.a.categories, nil, 0, 0)
+	})()
+	s.until("snapshot TracksOf #2 entered", func() bool { return gated.started.Load() == beforeSnapStart+2 })
+	s.until("superseded snapshot TracksOf canceled", func() bool { return gated.canceled.Load() > beforeSnapCancel })
+
+	release2()
+	release3()
+	s.until("snapshot TracksOf drained", func() bool {
+		return gated.inFlight.Load() == 0 && s.a.similarStore().links.version == s.a.similarStore().links.asked
+	})
+
+	// 3. An error must reset inFlight state so subsequent loadSimilarLinks calls are not stuck.
+	gated.setGate(nil, errors.New("synthetic tracker failure"))
+	askedBeforeErr := s.a.similarStore().links.asked
+	versionBeforeErr := s.a.similarStore().links.version
+	act(func() { s.a.loadSimilarLinks() })()
+	s.until("error TracksOf callback drained", func() bool {
+		return gated.inFlight.Load() == 0 && s.a.similarStore().links.asked == askedBeforeErr+1 && s.a.similar.linkRequest == nil
+	})
+	if s.a.similarStore().links.version != versionBeforeErr {
+		t.Fatalf("failed TracksOf unexpectedly bumped version from %d to %d", versionBeforeErr, s.a.similarStore().links.version)
+	}
+
+	gated.setGate(nil, nil)
+	act(func() { s.a.loadSimilarLinks() })()
+	s.until("recovery TracksOf succeeded", func() bool {
+		return gated.inFlight.Load() == 0 && s.a.similarStore().links.version == askedBeforeErr+2
+	})
+}
+
+type gatedRoundTripper struct {
+	base         http.RoundTripper
+	mu           sync.Mutex
+	gateSearch   bool
+	gateSimilar  bool
+	gate         chan struct{}
+	started      atomic.Int64
+	inFlight     atomic.Int64
+	peakInFlight atomic.Int64
+	canceled     atomic.Int64
+}
+
+func (g *gatedRoundTripper) setGate(search, similar bool, ch chan struct{}) {
+	g.mu.Lock()
+	g.gateSearch = search
+	g.gateSimilar = similar
+	g.gate = ch
+	g.mu.Unlock()
+}
+
+func (g *gatedRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	body, _ := io.ReadAll(req.Body)
+	req.Body = io.NopCloser(bytes.NewReader(body))
+	var payload struct {
+		Variables struct {
+			ID, MAL int64
+			Q       string
+		}
+	}
+	_ = json.Unmarshal(body, &payload)
+	isSearch := payload.Variables.Q != ""
+
+	g.mu.Lock()
+	shouldGate := (isSearch && g.gateSearch) || (!isSearch && g.gateSimilar)
+	gate := g.gate
+	g.mu.Unlock()
+
+	if shouldGate && gate != nil {
+		g.started.Add(1)
+		cur := g.inFlight.Add(1)
+		for {
+			peak := g.peakInFlight.Load()
+			if cur <= peak || g.peakInFlight.CompareAndSwap(peak, cur) {
+				break
+			}
+		}
+		defer g.inFlight.Add(-1)
+
+		select {
+		case <-gate:
+		case <-req.Context().Done():
+			g.canceled.Add(1)
+			return nil, req.Context().Err()
+		}
+	}
+	return g.base.RoundTrip(req)
+}
+
+func TestSimilarLoadAndFixCancelSuperseded(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	// Pin seed so initial loadSimilar uses id:1 directly.
+	s.a.cfg.SimilarWorks = map[string]int64{s.a.similarKey(s.a.detail.m): 1}
+
+	rt := &gatedRoundTripper{base: http.DefaultTransport}
+	aniURL := startMemServer(t, s.ani)
+	client, err := anilist.NewClient(aniURL, &http.Client{Transport: rt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.a.anilistClient = client
+	s.a.similarInfo = nil
+
+	// Initial loadSimilar.
+	s.open()
+
+	// 1. Only the latest search stays active after cancellation settles.
+	fixGate := make(chan struct{})
+	fixReleased := false
+	releaseFix := func() {
+		if !fixReleased {
+			fixReleased = true
+			close(fixGate)
+		}
+	}
+	t.Cleanup(releaseFix)
+	rt.setGate(true, false, fixGate)
+
+	goroutinesBefore := runtime.NumGoroutine()
+	p := s.a.similar
+	step := p.step()
+	act(func() { step.fix = &similarFix{q: "虚构作品 1"} })()
+
+	queries := []string{"虚构作品 1", "虚构作品 2", "灯塔守", "雨中车站", "玻璃森林"}
+	for i, q := range queries {
+		act(func() {
+			step.fix.q = q
+			s.a.searchSimilarFix(p, step.fix)
+		})()
+		wantStarted := int64(i + 1)
+		s.until(fmt.Sprintf("fix search #%d entered", i+1), func() bool { return rt.started.Load() >= wantStarted })
+		if i > 0 {
+			s.until("prior fix search canceled", func() bool {
+				return rt.canceled.Load() == int64(i) && rt.inFlight.Load() == 1
+			})
+		}
+	}
+	goroutinesPeak := runtime.NumGoroutine()
+	fixCanceled := rt.canceled.Load()
+	fixPeak := rt.peakInFlight.Load()
+	fixInFlightNow := rt.inFlight.Load()
+	t.Logf("5x searchSimilarFix metrics: started=%d peakInFlight=%d curInFlight=%d canceled=%d goroutines=%d->%d",
+		rt.started.Load(), fixPeak, fixInFlightNow, fixCanceled, goroutinesBefore, goroutinesPeak)
+
+	// Empty query must return early without canceling the active 5th search.
+	act(func() {
+		step.fix.q = "   "
+		s.a.searchSimilarFix(p, step.fix)
+	})()
+	if rt.canceled.Load() != fixCanceled {
+		t.Errorf("empty searchSimilarFix canceled an active search: canceled %d -> %d", fixCanceled, rt.canceled.Load())
+	}
+
+	releaseFix()
+	s.until("5th searchSimilarFix finished", func() bool {
+		return rt.inFlight.Load() == 0 && step.fix != nil && step.fix.state.loaded
+	})
+	goroutinesAfter := runtime.NumGoroutine()
+	t.Logf("after 5x searchSimilarFix drain: inFlight=%d goroutines=%d", rt.inFlight.Load(), goroutinesAfter)
+
+	if fixCanceled < 4 {
+		t.Errorf("5 consecutive searchSimilarFix canceled only %d prior requests, want >= 4", fixCanceled)
+	}
+	if fixInFlightNow > 1 {
+		t.Errorf("5 consecutive searchSimilarFix left %d concurrent in-flight requests, want <= 1", fixInFlightNow)
+	}
+
+	// 2. Closing fix panel via Cancel button cancels in-flight searchSimilarFix.
+	closeGate := make(chan struct{})
+	closeReleased := false
+	releaseClose := func() {
+		if !closeReleased {
+			closeReleased = true
+			close(closeGate)
+		}
+	}
+	t.Cleanup(releaseClose)
+	rt.setGate(true, false, closeGate)
+	s.settle()
+	startedBeforeClose := rt.started.Load()
+	canceledBeforeClose := rt.canceled.Load()
+	act(func() {
+		step.fix.q = "灯塔守的信"
+		s.a.searchSimilarFix(p, step.fix)
+	})()
+	s.until("cancel-button search entered", func() bool { return rt.started.Load() == startedBeforeClose+1 })
+	s.click(zh.CommonCancel())
+	s.until("cancel-button canceled search", func() bool { return rt.canceled.Load() == canceledBeforeClose+1 && rt.inFlight.Load() == 0 })
+	releaseClose()
+
+	// 3. Hopping to another step then backing out cancels in-flight loadSimilar;
+	// retrying loadSimilar also cancels the previous in-flight loadSimilar.
+	loadGate := make(chan struct{})
+	loadReleased := false
+	releaseLoad := func() {
+		if !loadReleased {
+			loadReleased = true
+			close(loadGate)
+		}
+	}
+	t.Cleanup(releaseLoad)
+	rt.setGate(false, true, loadGate)
+	startedBeforeHop := rt.started.Load()
+	canceledBeforeHop := rt.canceled.Load()
+	hopMedia := s.a.similarStore().results[1].Recommendations[1] // ID 3, not cached yet.
+	act(func() { s.a.hopSimilar(p, hopMedia) })()
+	s.until("hop loadSimilar entered", func() bool { return rt.started.Load() == startedBeforeHop+1 })
+	// Retry loadSimilar while the first load is in-flight: prior load must be canceled.
+	act(func() { s.a.loadSimilar(p, p.step()) })()
+	s.until("retry loadSimilar canceled prior", func() bool {
+		return rt.started.Load() == startedBeforeHop+2 && rt.canceled.Load() == canceledBeforeHop+1
+	})
+	act(func() { s.a.similarBackTo(p, 0) })()
+	s.until("similarBackTo canceled hop loadSimilar", func() bool {
+		return rt.canceled.Load() == canceledBeforeHop+2 && rt.inFlight.Load() == 0
+	})
+	releaseLoad()
+
+	// 4. Dismissing visible fix panel via similarBack cancels in-flight searchSimilarFix.
+	backGate := make(chan struct{})
+	backReleased := false
+	releaseBack := func() {
+		if !backReleased {
+			backReleased = true
+			close(backGate)
+		}
+	}
+	t.Cleanup(releaseBack)
+	rt.setGate(true, false, backGate)
+	s.click(zh.SimilarWrongWork())
+	s.settle()
+	startedBeforeBack := rt.started.Load()
+	canceledBeforeBack := rt.canceled.Load()
+	act(func() {
+		p.step().fix.q = "雨中车站"
+		s.a.searchSimilarFix(p, p.step().fix)
+	})()
+	s.until("similarBack fix search entered", func() bool { return rt.started.Load() == startedBeforeBack+1 })
+	act(s.a.similarBack)()
+	s.until("similarBack canceled fix search", func() bool {
+		return p.step().fix == nil && rt.canceled.Load() == canceledBeforeBack+1 && rt.inFlight.Load() == 0
+	})
+	releaseBack()
+}
+
+type similarMigrationConn struct {
+	*benchMigrationConn
+	reads atomic.Int32
+}
+
+func (c *similarMigrationConn) Migrate(ctx context.Context, from, to int, opts backend.MigrateOptions, step func(backend.MigrateStep)) (backend.MigrateResult, error) {
+	r, err := c.benchMigrationConn.Migrate(ctx, from, to, opts, step)
+	r.TracksAttempted = err == nil && !opts.KeepOld // Also exercise a plain copy with no tracking writes.
+	return r, err
+}
+
+func (c *similarMigrationConn) Trackers(context.Context) ([]backend.Tracker, error) {
+	c.reads.Add(1)
+	return []backend.Tracker{{ID: 1, Name: "AniList"}}, nil
+}
+
+func (c *similarMigrationConn) TracksOf(_ context.Context, ids []int) ([]backend.Track, error) {
+	if !slices.Contains(ids, 100001) {
+		return nil, errors.New("expected the migrated library")
+	}
+	return []backend.Track{{TrackerID: 1, MangaID: 100001, RemoteID: "3"}}, nil
+}
+
+func TestSimilarLinksBatchMigration(t *testing.T) {
+	t.Run("open while migrating in background", func(t *testing.T) {
+		c := &similarBindingConn{track: backend.Track{TrackerID: 1, MangaID: 11, RemoteID: "31"}}
+		a, next := newQueuedSimilarApp(t, c)
+		a.mangas = []*manga{{id: 11, source: "protected", title: "虚构馆藏"}}
+		a.cfg.NSFWHide, a.marks.noUser = "on", true
+		a.marks.adult = map[string]bool{"protected": true}
+		a.batchMig = &batchMigration{phase: batchRunning, open: true, cancel: func() {}}
+		a.closeBatchMigration()
+		a.section = sectionSimilar
+		a.loadSimilarLinks()
+		if a.inflight.Load() != 1 {
+			t.Fatal("opening recommendations waited for the whole batch")
+		}
+		next()()
+		media := &anilist.Media{ID: 31, Native: "另一个标题"}
+		if lib := a.similarEntry(media); lib != a.mangas[0] || !a.similarConcealed(media, lib) {
+			t.Fatal("recommendation identified only by its binding was not concealed")
+		}
+	})
+	for _, mode := range []string{"success", "reload failed", "stopped", "partial", "plain copy"} {
+		t.Run(mode, func(t *testing.T) {
+			e := newBatchPerfEnv(20, 200, 0)
+			defer e.close()
+			c := &similarMigrationConn{benchMigrationConn: e.conn}
+			e.a.conn = c
+			e.a.setSimilarMatch(100001, similarMatch{id: 1})
+			switch mode {
+			case "reload failed":
+				c.failLibrary = errors.New("offline")
+			case "stopped":
+				c.onMigrate = func(from, to int) { e.b.stop.Store(true) }
+			case "plain copy":
+				e.b.removeOld = false
+				ctx, cancel := context.WithCancel(e.a.sessionCtx)
+				defer cancel()
+				e.a.similar = &similarPage{ctx: ctx, cancel: cancel}
+			case "partial":
+				c.failMigrate[5] = errors.New("write failed")
+			}
+			e.a.startBatch()
+			if !e.runUntil(func() bool { return e.b.phase == batchDone && e.a.inflight.Load() == 0 }, 10*time.Second) {
+				t.Fatal("batch did not finish")
+			}
+			want := int64(20)
+			if mode == "stopped" {
+				want = 1
+			}
+			if c.migrateRPCs.Load() != want || (e.a.mangaByID(1) != nil) != (mode == "plain copy") {
+				t.Fatal("unexpected migration outcome")
+			}
+			d := e.a.similarInfo
+			if c.reads.Load() != 1 || d.links.asked != 1 || d.recheckWork || d.matched[100001].id != 0 ||
+				e.a.similarEntry(&anilist.Media{ID: 3}) != e.a.mangaByID(100001) || e.a.mangaByID(100001) == nil {
+				t.Fatalf("batch made %d reads (%d started), pending=%t, match=%d", c.reads.Load(), d.links.asked, d.recheckWork, d.matched[100001].id)
+			}
+		})
+	}
+}
+
+type similarFailingLibrary struct{ *similarBindingConn }
+
+func (*similarFailingLibrary) Library(context.Context) (backend.Library, error) {
+	return backend.Library{}, errors.New("library unavailable")
+}
+
+func TestSimilarWorkLocalRegroup(t *testing.T) {
+	for _, mode := range []string{"join", "undo", "reload failed", "reload superseded"} {
+		t.Run(mode, func(t *testing.T) {
+			c := &similarFailingLibrary{&similarBindingConn{track: backend.Track{TrackerID: 1, MangaID: 11, RemoteID: "3"}}}
+			a, next := newQueuedSimilarApp(t, c)
+			a.mangas = []*manga{{id: 11}, {id: 12}}
+			a.setSimilarMatch(11, similarMatch{id: 1})
+			w := backend.Work{ID: 1, PrimaryMangaID: 11, MangaIDs: []int{11, 12}}
+			joined := backend.WorkLibrary{Entries: []backend.WorkLibraryEntry{{Work: w, Manga: backend.Manga{ID: 11}}}}
+			if mode == "undo" {
+				a.acceptShelfWorks(joined)
+				a.droppedFromLibrary([]int{12})
+				joined = backend.WorkLibrary{}
+			}
+			a.reloadPersonalMembership()
+			if got := a.similarInfo.links.asked; got != 0 {
+				t.Errorf("issued %d reads before the library reload", got)
+			}
+			if mode == "reload failed" || mode == "reload superseded" {
+				a.loadLibrary()
+				if mode == "reload superseded" {
+					if !a.startLibraryWrite() {
+						t.Fatal("could not interrupt the library refresh")
+					}
+					next()()
+					a.endLibraryWrite()
+				}
+			} else {
+				a.acceptShelfWorks(joined)
+				a.acceptLibrarySnapshot(a.mangas, nil, nil, 0, 0)
+			}
+			for a.inflight.Load() > 0 {
+				next()()
+			}
+			if d := a.similarInfo; d.links.asked != 1 || d.recheckWork || d.matched[11].id != 0 || a.similarEntry(&anilist.Media{ID: 3}) != a.mangas[0] {
+				t.Fatalf("regrouping made %d reads, pending=%t, match=%d", d.links.asked, d.recheckWork, d.matched[11].id)
+			}
+		})
 	}
 }

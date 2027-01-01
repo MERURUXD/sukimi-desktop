@@ -45,31 +45,67 @@ func (a *app) coverLoading(m *manga) bool {
 	return m.image == nil && !m.offlineCover && m.path != "" && !m.coverFailed && a.coverJobs != nil
 }
 
-// coverShimmer draws the loading sweep inside an already clipped box; omit it in reduced motion.
+// Keep the sweep aligned across a strip as loading cards scroll in and
+// out. Only mounted shimmers need the timer, one per strip.
+type coverSweep struct {
+	phase *ui.Signal[float32]
+	users int
+	next  time.Time
+	stop  func()
+}
+
+func (s *coverSweep) join() func() float32 {
+	if s.users == 0 {
+		c := ui.Current()
+		at := func(now time.Time) float32 {
+			return ui.EaseInOut(float32(now.UnixNano()%int64(shimmerPeriod)) / float32(shimmerPeriod))
+		}
+		// A jump can remove the old cards before any new ones mount.
+		// Resume the same step when it has not yet expired.
+		now := c.Now()
+		if !s.next.After(now) {
+			s.phase = ui.NewSignal(at(now))
+			s.next = now.Add(shimmerStep)
+		}
+		var tick func()
+		tick = func() {
+			now := c.Now()
+			s.phase.Set(at(now))
+			s.next = now.Add(shimmerStep)
+			s.stop = c.After(shimmerStep, tick)
+		}
+		s.stop = c.After(s.next.Sub(now), tick)
+	}
+	s.users++
+	ui.OnCleanup(func() {
+		s.users--
+		if s.users == 0 {
+			s.stop()
+			s.stop = nil
+		}
+	})
+	return s.phase.Get
+}
+
+// coverShimmer draws the loading sweep inside an already clipped box.
 func (a *app) coverShimmer(box ui.Element) {
+	a.coverShimmerWith(box, nil)
+}
+
+func (a *app) coverShimmerWith(box ui.Element, sweep *coverSweep) {
 	if a.reduceMotion {
 		return
 	}
-	c := ui.Current()
+	if sweep == nil {
+		sweep = &coverSweep{}
+	}
+	phase := sweep.join()
 	size := box.Size()
-	// Advance this slow shimmer on shimmerStep instead of requesting every display frame.
-	at := func() float32 {
-		return ui.EaseInOut(float32(c.Now().UnixNano()%int64(shimmerPeriod)) / float32(shimmerPeriod))
-	}
-	phase := ui.NewSignal(at())
-	var stop func()
-	var tick func()
-	tick = func() {
-		phase.Set(at())
-		stop = c.After(shimmerStep, tick)
-	}
-	stop = c.After(shimmerStep, tick)
-	ui.OnCleanup(func() { stop() })
 	glow := style.Palette.Text
 	ui.Box().Style(
 		style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Left(0),
 		style.Width(func() style.Length { return style.Px(2.2 * size.Get().Width) }),
-		style.X(func() float32 { return lerp(-1.92, 0.72, phase.Get()) * size.Get().Width }),
+		style.X(func() float32 { return lerp(-1.92, 0.72, phase()) * size.Get().Width }),
 		ui.GradientFill(ui.LinearGradient{Angle: 105, Stops: []ui.GradientStop{
 			{Color: glow.Alpha(0), At: 0.3}, {Color: glow.Alpha(0.07), At: 0.5}, {Color: glow.Alpha(0), At: 0.7},
 		}}),
@@ -83,19 +119,26 @@ func (a *app) coverArt(box ui.Element, m *manga, show bool) ui.Element {
 }
 
 func (a *app) coverArtLive(box ui.Element, m *manga, show func() bool, label string) ui.Element {
-	return a.coverArtIn(box, m, show, label, nil)
+	return a.coverArtIn(box, m, show, label, nil, coverViewport{})
 }
 
 // coverArtGrid is coverArtLive for a grid's tiles. While plain reports true, a settled cover rounds itself, which spares the GPU a clip on every tile.
 // plain must be false while something else reaches the corners of box, or while box is lifted: a moved image smooths its corners differently than a clip.
 func (a *app) coverArtGrid(box ui.Element, m *manga, show func() bool, label string, plain func() bool) ui.Element {
-	return a.coverArtIn(box, m, show, label, plain)
+	return a.coverArtIn(box, m, show, label, plain, coverViewport{})
 }
 
-func (a *app) coverArtIn(box ui.Element, m *manga, show func() bool, label string, plain func() bool) ui.Element {
+// Long shelves and strips keep offscreen cards mounted. The offline
+// shelf requests by row. A strip watches individual cards instead.
+type coverViewport struct {
+	byRow bool
+	strip *coverSweep
+}
+
+func (a *app) coverArtIn(box ui.Element, m *manga, show func() bool, label string, plain func() bool, viewport coverViewport) ui.Element {
 	c := ui.Current()
 	progress := func() float32 {
-		if a.cover(m) == nil {
+		if m.image == nil {
 			m.coverWaited = true
 			return 0
 		}
@@ -119,9 +162,7 @@ func (a *app) coverArtIn(box ui.Element, m *manga, show func() bool, label strin
 			fade.Set(1)
 		}
 	}
-	ui.Untrack(func() bool { resume(); return true })
-	hasImg := live(func() bool { return a.cover(m) != nil })
-	ui.Watch(hasImg, func(bool, bool) { resume() })
+	ui.Watch(live(func() bool { return m.image != nil }), func(bool, bool) { resume() })
 	blur, opaque := a.nsfwBlurLevel(m, show), a.coverOpaque(m)
 	// Blur and fading let the placeholder show through, and blur also spreads past the box.
 	settled := func() bool { return opaque() && fade.Get() >= 1 && blur.Get() <= 0 }
@@ -135,8 +176,17 @@ func (a *app) coverArtIn(box ui.Element, m *manga, show func() bool, label strin
 		}
 		return style.Of()
 	}))
+	var near ui.Reader[bool]
+	if viewport.strip != nil {
+		near = box.InView(ui.InViewOptions{Margin: style.Pad(miniCoverNear)})
+	}
 	var out ui.Element
-	ui.Show(hasImg, func() {
+	ui.Show(live(func() bool {
+		if !viewport.byRow && (near == nil || near.Get()) {
+			a.wantCover(m)
+		}
+		return m.image != nil
+	}), func() {
 		img := ui.Image(live(func() ui.ImageSource { return m.image })).Fit(ui.Cover)
 		if label != "" {
 			img.Label(label)
@@ -146,9 +196,16 @@ func (a *app) coverArtIn(box ui.Element, m *manga, show func() bool, label strin
 			out.Style(style.When(bare, style.Radius(coverR)))
 		}
 	})
-	ui.Show(live(func() bool { return a.cover(m) == nil && a.coverLoading(m) }), func() {
-		a.coverShimmer(box)
-	})
+	// Local shelf covers have no online loading indicator.
+	if !viewport.byRow {
+		ui.Show(func() bool {
+			if near != nil && !near.Get() {
+				return false
+			}
+			epoch.Get()
+			return a.coverLoading(m)
+		}, func() { a.coverShimmerWith(box, viewport.strip) })
+	}
 	return out
 }
 

@@ -59,10 +59,12 @@ type trackCommand struct {
 }
 
 type trackCommandResult struct {
-	records  []backend.Track
-	trackers []backend.Tracker
-	loaded   bool
-	changed  int
+	records          []backend.Track
+	trackers         []backend.Tracker
+	byWork           bool
+	bindingAttempted bool // Even an unconfirmed write can have changed the server's bindings.
+	loaded           bool
+	changed          int
 	// saved lists chapters marked read during pull; unread is the resulting count.
 	saved  []int
 	unread []backend.Unread
@@ -99,6 +101,7 @@ func (a *app) nextTrackCommand(id int) {
 	records, loaded := slices.Clone(m.records), m.loaded
 	t := a.trackingData()
 	trackers, trackersLoaded, trackerVersion := slices.Clone(t.trackers), t.loaded, t.version
+	workRev, batch := a.similarInfo.bindingRevision()
 	a.later(func() func() {
 		result := runTrackCommand(ctx, s, id, command, records, loaded, trackers, trackersLoaded)
 		return func() {
@@ -119,9 +122,25 @@ func (a *app) nextTrackCommand(id int) {
 			for _, u := range result.unread {
 				a.saved(u, result.saved, func(ch *chapter) { ch.read = true })
 			}
-			if result.changed > 0 {
-				a.recheckSimilarMatch(id, m.records, t.trackers)
-				a.loadSimilarLinks()
+			// Even when there is no progress to push, the fresh read may
+			// have found a binding changed on another device.
+			fresh := result.err == nil && result.loaded && (!result.byWork || a.similar.awaitingMatch(id))
+			if result.changed > 0 || result.bindingAttempted || fresh {
+				// Interpret the records with the command's own snapshot. A newer
+				// tracker refresh may have started without publishing its list yet.
+				used := trackers
+				if result.trackers != nil {
+					used = result.trackers
+				}
+				currentWork, currentBatch := a.similarInfo.bindingRevision()
+				if result.byWork || (workRev == currentWork && batch == currentBatch) {
+					a.similarTracksChanged(id, command, result, used)
+				} else if result.bindingAttempted || command.kind == trackFetch || command.kind == trackUpdate {
+					// Its initial read predates a regrouping or another batch. Confirm
+					// the write without restoring stale records from other sites.
+					a.invalidateSimilarBindings()
+					a.loadSimilarLinks()
+				}
 			}
 			a.nextTrackCommand(id)
 			a.evictTracking(id)
@@ -146,6 +165,7 @@ func runTrackCommand(ctx context.Context, s backend.Conn, mangaID int, command t
 		out.err = incomplete(err, locales.Messages.TrackingErrorMissingRecords)
 		return out
 	}
+	out.byWork = sc.byWork()
 	// Always reread. The displayed track can be a work projection with another member's ID, which is unsafe to write after membership changes.
 	fresh, err := trackRecords(ctx, s, sc, mangaID)
 	if err != nil {
@@ -229,10 +249,12 @@ func runTrackCommand(ctx context.Context, s backend.Conn, mangaID int, command t
 				out.err = incomplete(err, locales.Messages.TrackingErrorMissingChapters)
 				break
 			}
+			out.bindingAttempted = true
 			w, err := s.(backend.WorkTracking).BindWorkTrack(ctx, sc.work, tracker.ID, command.remoteID, command.private, workTrackProgress(u, read))
 			out.err = out.acceptWork(ctx, s, sc, mangaID, w, err, tracker.ID, command.remoteID, locales.Messages.TrackingErrorRecordUnconfirmed)
 			break
 		}
+		out.bindingAttempted = true
 		r, err := s.BindTrack(ctx, mangaID, tracker.ID, command.remoteID, command.private)
 		out.err = incomplete(err, locales.Messages.TrackingErrorRecordUnconfirmed)
 		if err == nil {
@@ -270,6 +292,7 @@ func runTrackCommand(ctx context.Context, s backend.Conn, mangaID int, command t
 			out.err = catalogError(locales.Messages.TrackingErrorRemoteDeleteUnsupported)
 			break
 		}
+		out.bindingAttempted = true
 		var err error
 		if sc.byWork() {
 			err = s.(backend.WorkTracking).UnbindWorkTrack(ctx, sc.work, record.TrackerID, record.RemoteID, command.deleteRemote)
