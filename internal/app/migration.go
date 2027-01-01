@@ -412,6 +412,9 @@ func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, pro
 			a.strays[old.id] = old
 			a.mangas = slices.DeleteFunc(a.mangas, func(x *manga) bool { return x.id == old.id })
 			a.indexTags()
+			if len(a.mangas) == 0 {
+				a.clearSimilarLinks()
+			}
 		}
 	}
 	if r.library != nil {

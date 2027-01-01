@@ -38,13 +38,24 @@ type similarLinks struct {
 	asked, version int // The latest request, and the one that the bindings are from.
 	of             map[int][]similarLink
 	bangumi        bool // Some entry is bound to Bangumi.
+}
 
-	inFlight     bool
-	inFlightRev  int
-	inFlightLen  int
-	inFlightConn backend.Conn
-	inFlightPage *similarPage
-	cancel       context.CancelFunc
+type similarLinkRequest struct {
+	conn   backend.Conn
+	ids    []int
+	rev    int
+	cancel context.CancelFunc
+}
+
+func (r *similarLinkRequest) matches(a *app) bool {
+	return r.conn == a.conn && slices.EqualFunc(r.ids, a.mangas, func(id int, m *manga) bool { return id == m.id })
+}
+
+func (p *similarPage) cancelLinks() {
+	if p != nil && p.linkRequest != nil {
+		p.linkRequest.cancel()
+		p.linkRequest = nil
+	}
 }
 
 type similarLink struct{ key, title string }
@@ -94,61 +105,134 @@ func bangumiSubject(ctx context.Context, store *bangumi.Store, native string) (s
 	return out, nil
 }
 
-// loadSimilarLinks reads the bindings of the whole library while the page is open. Without them titles still tell.
+func (a *app) cancelSimilarLinks() {
+	a.similar.cancelLinks()
+	if d := a.similarInfo; d != nil && d.workRequest != nil {
+		d.workRequest.cancel()
+		d.workRequest = nil
+	}
+}
+
+func (a *app) clearSimilarLinks() {
+	a.cancelSimilarLinks()
+	if d := a.similarInfo; d != nil {
+		// Clearing the library does not retire cached matches for non-library details.
+		d.links.of, d.links.bangumi = nil, false
+		d.library = similarLibrary{}
+	}
+}
+
+// Keep confirmed bindings for books still present, including while only the detail strip is open.
+func (a *app) refreshSimilarLinks() {
+	if len(a.mangas) == 0 {
+		a.clearSimilarLinks()
+		return
+	}
+	a.cancelSimilarLinks()
+	if d := a.similarInfo; d != nil {
+		d.library = similarLibrary{}
+		d.links.bangumi = false
+		for id, links := range d.links.of {
+			if a.mangaByID(id) == nil {
+				delete(d.links.of, id)
+				continue
+			}
+			for _, link := range links {
+				if strings.HasPrefix(link.key, siteBangumi+":") {
+					d.links.bangumi = true
+					break
+				}
+			}
+		}
+	}
+	a.loadSimilarLinks()
+}
+
+// Repeated opens can share a read until the page or library changes.
 func (a *app) loadSimilarLinks() {
-	p := a.similar
-	if p == nil || a.conn == nil || p.ctx.Err() != nil || len(a.mangas) == 0 {
+	if d := a.similarInfo; d != nil && d.recheckWork {
+		a.readSimilarLinks(a.sessionCtx, &d.workRequest)
+	} else if len(a.mangas) == 0 {
+		a.clearSimilarLinks()
+	} else if p := a.similar; p != nil {
+		a.readSimilarLinks(p.ctx, &p.linkRequest)
+	}
+}
+
+// The request belongs either to the page or to a pending work confirmation.
+func (a *app) readSimilarLinks(parent context.Context, pending **similarLinkRequest) {
+	if r := *pending; r != nil {
+		if r.rev == a.libraryRev && r.matches(a) {
+			return
+		}
+		r.cancel()
+		*pending = nil
+	}
+	if a.conn == nil || parent == nil || parent.Err() != nil {
 		return
 	}
 	data := a.similarStore()
-	if data.links.inFlight &&
-		data.links.inFlightRev == a.libraryRev &&
-		data.links.inFlightLen == len(a.mangas) &&
-		data.links.inFlightConn == a.conn &&
-		data.links.inFlightPage == p &&
-		p.ctx.Err() == nil {
-		return
-	}
-	if data.links.cancel != nil {
-		data.links.cancel()
-		data.links.cancel = nil
-	}
-	data.links.asked++
-	ctx, cancel := context.WithCancel(p.ctx)
-	version, s := data.links.asked, a.conn
-	data.links.inFlight = true
-	data.links.inFlightRev = a.libraryRev
-	data.links.inFlightLen = len(a.mangas)
-	data.links.inFlightConn = s
-	data.links.inFlightPage = p
-	data.links.cancel = cancel
+	work := data.recheckWork
 	ids := make([]int, len(a.mangas))
 	for i, m := range a.mangas {
 		ids[i] = m.id
 	}
+	library := ids
+	if work {
+		// A cached detail need not belong to the library.
+		for id := range data.matched {
+			if a.mangaByID(id) == nil {
+				ids = append(ids, id)
+			}
+		}
+		if p := a.similar; p != nil && len(p.trail) > 0 {
+			if m := p.step().m; m != nil && !slices.Contains(ids, m.id) {
+				ids = append(ids, m.id)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		data.recheckWork = false
+		return
+	}
+	data.links.asked++
+	ctx, cancel := context.WithCancel(parent)
+	version, s := data.links.asked, a.conn
+	req := &similarLinkRequest{conn: s, ids: library, rev: a.libraryRev, cancel: cancel}
+	*pending = req
 	a.later(func() func() {
 		defer cancel()
 		trackers, err := s.Trackers(ctx)
 		var tracks []backend.Track
-		if err == nil {
+		if err == nil && ctx.Err() == nil {
 			tracks, err = s.TracksOf(ctx, ids)
 		}
-		canceled := ctx.Err() != nil
 		return func() {
-			if data.links.asked != version {
+			if *pending != req {
 				return
 			}
-			data.links.inFlight = false
-			data.links.inFlightConn = nil
-			data.links.inFlightPage = nil
-			data.links.cancel = nil
-			if err != nil || canceled || p.ctx.Err() != nil {
+			*pending = nil
+			if err != nil || parent.Err() != nil || a.similarInfo != data || data.links.asked != version || !req.matches(a) {
 				return
+			}
+			if work {
+				data.recheckWork = false
+				a.confirmSimilarBindings(ids, tracks, trackers)
+				if len(library) == 0 {
+					return
+				}
+				if len(ids) != len(library) {
+					tracks = slices.DeleteFunc(slices.Clone(tracks), func(t backend.Track) bool { return a.mangaByID(t.MangaID) == nil })
+				}
 			}
 			got := similarLinksOf(trackers, tracks)
 			data.links.of = got.of
 			data.links.bangumi = got.bangumi
 			data.links.version = version
+			p := a.similar
+			if p == nil {
+				return
+			}
 			for _, step := range p.trail { // Bindings to Bangumi call for its entries of the works.
 				if got := data.results[step.seed.ID]; got != nil && step.state.loaded {
 					a.nameSimilar(p, got)
@@ -156,6 +240,27 @@ func (a *app) loadSimilarLinks() {
 			}
 		}
 	})
+}
+
+func (a *app) confirmSimilarBindings(ids []int, tracks []backend.Track, trackers []backend.Tracker) {
+	byManga := make(map[int][]backend.Track)
+	var loading int
+	if p := a.similar; p != nil && len(p.trail) > 0 && p.step().m != nil && p.step().state.loading && p.loadLinks < a.similarInfo.links.asked {
+		loading = p.step().m.id
+	}
+	for _, id := range ids {
+		if _, ok := a.similarInfo.matched[id]; ok || id == loading {
+			byManga[id] = nil
+		}
+	}
+	for _, track := range tracks {
+		if _, ok := byManga[track.MangaID]; ok {
+			byManga[track.MangaID] = append(byManga[track.MangaID], track)
+		}
+	}
+	for id, records := range byManga {
+		a.recheckSimilarMatch(id, records, trackers)
+	}
 }
 
 func similarLinksOf(trackers []backend.Tracker, tracks []backend.Track) similarLinks {
@@ -351,21 +456,110 @@ func (a *app) similarChoice(m *manga) int64 {
 	return 0
 }
 
-// recheckSimilarMatch forgets which work a manga was found to be when it is now bound to another one.
+// A single-manga write only replaces records of the affected site.
+func (l *similarLinks) replaceSite(manga int, site string, current []similarLink) {
+	onSite := func(link similarLink) bool { return strings.HasPrefix(link.key, site+":") }
+	links := slices.DeleteFunc(l.of[manga], onSite)
+	for _, link := range current {
+		if onSite(link) {
+			links = append(links, link)
+		}
+	}
+	if len(links) == 0 {
+		delete(l.of, manga)
+		return
+	}
+	if l.of == nil {
+		l.of = make(map[int][]similarLink)
+	}
+	l.of[manga] = links
+}
+
+func (a *app) similarTracksChanged(manga int, command trackCommand, result trackCommandResult, trackers []backend.Tracker) {
+	d := a.similarInfo
+	if d == nil || a.similar == nil && len(d.matched) == 0 && len(d.links.of) == 0 && len(d.results) == 0 {
+		return
+	}
+	if result.byWork {
+		// WorkTracks projects every conflicting record onto the open manga.
+		// Only TracksOf can tell which entry each member actually follows.
+		if a.similar != nil || command.kind == trackBind || command.kind == trackUnbind {
+			a.cancelSimilarLinks()
+			d.recheckWork = true
+		} else if match, ok := d.matched[manga]; ok && !match.agreesWith(similarTracked(result.records, trackers)) {
+			d.recheckWork = true
+		}
+		// A successful refresh from the detail can follow a failed confirmation.
+		if d.recheckWork && d.workRequest == nil {
+			a.loadSimilarLinks()
+		}
+		return
+	}
+	defer a.refreshSimilarLinks()
+	if command.kind != trackBind && command.kind != trackUnbind {
+		if _, ok := d.matched[manga]; ok && result.loaded {
+			a.recheckSimilarMatch(manga, result.records, trackers)
+		}
+		return
+	}
+	i := slices.IndexFunc(trackers, func(t backend.Tracker) bool { return t.ID == command.trackerID })
+	if i < 0 {
+		return
+	}
+	site := trackerSite(trackers[i].Name)
+	if site == "" {
+		return
+	}
+	if a.mangaByID(manga) != nil {
+		d.links.replaceSite(manga, site, similarLinksOf(trackers, result.records).of[manga])
+	}
+	if site == siteAniList || site == siteMAL {
+		a.recheckSimilarMatch(manga, result.records, trackers)
+	}
+}
+
+func (m similarMatch) agreesWith(id, mal int64) bool {
+	switch {
+	case m.chosen:
+		return true
+	case id > 0:
+		return m.id == id
+	case mal > 0:
+		return m.mal == mal
+	default:
+		return !m.bound
+	}
+}
+
+// A binding can change after identification finishes but before its UI callback runs.
 func (a *app) recheckSimilarMatch(manga int, records []backend.Track, trackers []backend.Tracker) {
 	d := a.similarInfo
 	if d == nil {
 		return
 	}
 	match, ok := d.matched[manga]
-	if !ok || match.chosen {
-		return
-	}
-	id, malID := similarTracked(records, trackers)
-	if id > 0 && id != match.id || id == 0 && malID > 0 && malID != match.mal {
+	id, mal := similarTracked(records, trackers)
+	if ok {
+		if match.agreesWith(id, mal) {
+			return
+		}
 		delete(d.matched, manga)
 		d.matchedLRU.remove(manga)
 		d.matches++
+	}
+	p := a.similar
+	if p == nil {
+		return
+	}
+	for _, step := range p.trail {
+		if step.m == nil || step.m.id != manga || !ok && a.cfg.SimilarWorks[a.similarKey(step.m)] > 0 {
+			continue
+		}
+		// A dormant step must not revive its old seed, even if its result is cached.
+		step.seed, step.sure, step.missing, step.state = anilist.Media{}, false, false, loadState{}
+		if step == p.step() {
+			a.loadSimilarWithBinding(p, step, &similarBinding{id: id, mal: mal})
+		}
 	}
 }
 

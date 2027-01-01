@@ -61,6 +61,7 @@ type trackCommand struct {
 type trackCommandResult struct {
 	records  []backend.Track
 	trackers []backend.Tracker
+	byWork   bool
 	loaded   bool
 	changed  int
 	// saved lists chapters marked read during pull; unread is the resulting count.
@@ -120,8 +121,7 @@ func (a *app) nextTrackCommand(id int) {
 				a.saved(u, result.saved, func(ch *chapter) { ch.read = true })
 			}
 			if result.changed > 0 {
-				a.recheckSimilarMatch(id, m.records, t.trackers)
-				a.loadSimilarLinks()
+				a.similarTracksChanged(id, command, result, t.trackers)
 			}
 			a.nextTrackCommand(id)
 			a.evictTracking(id)
@@ -146,6 +146,7 @@ func runTrackCommand(ctx context.Context, s backend.Conn, mangaID int, command t
 		out.err = incomplete(err, locales.Messages.TrackingErrorMissingRecords)
 		return out
 	}
+	out.byWork = sc.byWork()
 	// Always reread. The displayed track can be a work projection with another member's ID, which is unsafe to write after membership changes.
 	fresh, err := trackRecords(ctx, s, sc, mangaID)
 	if err != nil {

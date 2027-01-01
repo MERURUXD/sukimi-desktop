@@ -92,6 +92,8 @@ type similarData struct {
 	keysLRU     similarLRU[int64]
 	covers      similarCovers
 	links       similarLinks
+	workRequest *similarLinkRequest // Work writes also affect the detail after the page closes.
+	recheckWork bool                // Retry a failed confirmation on the next read.
 	library     similarLibrary
 }
 
@@ -127,6 +129,7 @@ type similarMatch struct {
 	id     int64
 	mal    int64
 	sure   bool // By a tracker binding, the user's choice, or an equal title.
+	bound  bool // Removing the binding invalidates this identification.
 	chosen bool // By the user, which no binding or title overrules.
 }
 
@@ -140,15 +143,17 @@ type similarPage struct {
 	bar     pageBar
 	hunts   map[int64]*similarHunt
 
-	ctx        context.Context
-	cancel     context.CancelFunc
-	loadSeq    uint64
-	loadCancel context.CancelFunc
-	fixSeq     uint64
-	fixCancel  context.CancelFunc
-	names      chan struct{}  // Slots for Bangumi.
-	naming     map[int64]bool // Requests belong to the page, not the session cache.
-	slots      chan struct{}  // Slots for sources.
+	ctx         context.Context
+	cancel      context.CancelFunc
+	loadSeq     uint64
+	loadLinks   int // Only restart identifications that predate a work confirmation.
+	loadCancel  context.CancelFunc
+	fixSeq      uint64
+	fixCancel   context.CancelFunc
+	linkRequest *similarLinkRequest
+	names       chan struct{}  // Slots for Bangumi.
+	naming      map[int64]bool // Requests belong to the page, not the session cache.
+	slots       chan struct{}  // Slots for sources.
 }
 
 // similarStep is one work that recommendations are based on: the manga the page was opened for, or a recommended work.
@@ -221,6 +226,7 @@ func (p *similarPage) stop() {
 	if p != nil {
 		p.cancelLoad()
 		p.cancelFix()
+		p.cancelLinks()
 		p.cancel()
 	}
 }
@@ -259,15 +265,6 @@ func (a *app) clearSimilar() {
 		a.search.back = cmp.Or(p.from, sectionLib)
 	}
 	if a.similarInfo != nil {
-		if a.similarInfo.links.inFlightPage == p {
-			if a.similarInfo.links.cancel != nil {
-				a.similarInfo.links.cancel()
-				a.similarInfo.links.cancel = nil
-			}
-			a.similarInfo.links.inFlight = false
-			a.similarInfo.links.inFlightConn = nil
-			a.similarInfo.links.inFlightPage = nil
-		}
 		a.similarInfo.covers.clear()
 	}
 	a.similar = nil
@@ -288,12 +285,10 @@ func (a *app) openSimilar(d *detail) {
 	step := &similarStep{m: d.m}
 	switch {
 	case p != nil && d.from == sectionSimilar:
+		p.cancelLoad()
 		p.cancelFix()
 		if i := slices.IndexFunc(p.trail, func(s *similarStep) bool { return s.m != nil && s.m.id == d.m.id }); i >= 0 {
 			step, p.trail = p.trail[i], p.trail[:i]
-		}
-		if step.state.loaded {
-			p.cancelLoad()
 		}
 		a.dropDetail()
 		p.trail = append(p.trail, step)
@@ -333,6 +328,7 @@ func (a *app) hopSimilar(p *similarPage, media anilist.Media) {
 }
 
 func (a *app) similarBackTo(p *similarPage, i int) {
+	p.cancelLoad()
 	p.cancelFix()
 	p.trail = p.trail[:i+1]
 	p.list.ScrollTo(0, style.Start)
@@ -342,16 +338,11 @@ func (a *app) similarBackTo(p *similarPage, i int) {
 // A trail step keeps selection and filters longer than the result and name caches.
 func (a *app) resumeSimilarStep(p *similarPage) {
 	s := p.step()
-	if s.state.loading {
-		return
-	}
-	if s.missing {
-		p.cancelLoad()
+	if s.state.loading || s.missing {
 		return
 	}
 	d := a.similarStore()
 	if got := d.results[s.seed.ID]; s.state.loaded && got != nil {
-		p.cancelLoad()
 		d.resultsLRU.touch(s.seed.ID)
 		a.nameSimilar(p, got)
 		return
@@ -403,50 +394,55 @@ type similarSeek struct {
 	conn     backend.Conn
 	manga    int
 	title    string
-	known    int64 // The user's choice, or an entry looked up before.
-	sure     bool
+	known    similarMatch // Keep the basis of a match across result eviction.
+	binding  *similarBinding
 	noAdult  bool // An adult work is no guess to show: only an equal title or the user leads to it.
 	original *originalLookup
 }
 
-func (s similarSeek) find(ctx context.Context) (anilist.Similar, bool, error) {
-	if s.known > 0 {
-		if got, err := s.client.Similar(ctx, s.known); !errors.Is(err, anilist.ErrMissing) {
-			return got, s.sure, err
+func (s similarSeek) find(ctx context.Context) (anilist.Similar, similarMatch, error) {
+	if s.known.id > 0 {
+		if got, err := s.client.Similar(ctx, s.known.id); !errors.Is(err, anilist.ErrMissing) {
+			return got, s.known, err
 		}
 	}
 	id, mal := s.tracked(ctx)
 	if id > 0 {
 		if got, err := s.client.Similar(ctx, id); !errors.Is(err, anilist.ErrMissing) {
-			return got, true, err
+			return got, similarMatch{sure: true, bound: true}, err
 		}
 	}
 	if mal > 0 {
 		if got, err := s.client.SimilarMAL(ctx, mal); !errors.Is(err, anilist.ErrMissing) {
-			return got, true, err
+			return got, similarMatch{sure: true, bound: true}, err
 		}
 	}
 	media, sure, err := s.search(ctx)
 	if err != nil {
-		return anilist.Similar{}, false, err
+		return anilist.Similar{}, similarMatch{}, err
 	}
 	got, err := s.client.Similar(ctx, media.ID)
-	return got, sure, err
+	return got, similarMatch{sure: sure}, err
 }
 
 // tracked returns the AniList and MyAnimeList IDs that the manga is bound to. Without them the title still leads to the work.
 func (s similarSeek) tracked(ctx context.Context) (id, mal int64) {
+	if s.binding != nil {
+		return s.binding.id, s.binding.mal
+	}
 	ctx, cancel := context.WithTimeout(ctx, similarTracksWait)
 	defer cancel()
 	trackers, err := s.conn.Trackers(ctx)
 	if err != nil {
 		return 0, 0
 	}
-	scope, err := trackScopeOf(ctx, s.conn, s.manga)
-	if err != nil {
-		return 0, 0
+	var records []backend.Track
+	if _, ok := s.conn.(backend.WorkTracking); ok {
+		// TracksOf gives this member's own entry priority in a conflicted work.
+		records, err = s.conn.TracksOf(ctx, []int{s.manga})
+	} else {
+		records, err = s.conn.Tracks(ctx, s.manga)
 	}
-	records, err := trackRecords(ctx, s.conn, scope, s.manga)
 	if err != nil {
 		return 0, 0
 	}
@@ -511,36 +507,47 @@ func (s similarSeek) search(ctx context.Context) (anilist.Media, bool, error) {
 func (a *app) similarKey(m *manga) string { return a.homeShelfScope() + ":" + strconv.Itoa(m.id) }
 
 func (a *app) loadSimilar(p *similarPage, step *similarStep) {
+	a.loadSimilarWithBinding(p, step, nil)
+}
+
+type similarBinding struct{ id, mal int64 }
+
+func (a *app) loadSimilarWithBinding(p *similarPage, step *similarStep, binding *similarBinding) {
 	p.cancelLoad()
 	data := a.similarStore()
 	step.version++
 	step.missing = false
-	seek := similarSeek{client: data.client, conn: a.conn, known: step.seed.ID, sure: step.sure, noAdult: a.hidesNSFW()}
+	seek := similarSeek{client: data.client, conn: a.conn, binding: binding, noAdult: a.hidesNSFW(),
+		known: similarMatch{id: step.seed.ID, sure: step.sure}}
 	if step.m != nil {
 		seek.manga, seek.title = step.m.id, step.m.title
 		if match, ok := data.matched[step.m.id]; ok {
-			seek.known, seek.sure = match.id, match.sure
+			seek.known = match
 		} else if id := a.cfg.SimilarWorks[a.similarKey(step.m)]; id > 0 {
-			seek.known, seek.sure = id, true
+			seek.known = similarMatch{id: id, sure: true, chosen: true}
 		}
 	}
-	if got := data.results[seek.known]; got != nil {
-		a.acceptSimilar(p, step, got, seek.sure)
+	if got := data.results[seek.known.id]; got != nil {
+		a.acceptSimilar(p, step, got, seek.known)
 		return
 	}
 	step.state = loadState{loading: true}
+	p.loadLinks = data.links.asked
 	run := a.later
-	if step.m != nil && seek.known == 0 {
+	if step.m != nil && seek.known.id == 0 {
 		if seek.original = a.originalLookup(step.m.id, backend.Tracker{}, strings.TrimSpace(step.m.title)); seek.original != nil {
 			run = a.bangumiLater
 		}
 	}
 	reqCtx, reqCancel := context.WithCancel(p.ctx)
-	p.loadCancel = reqCancel
+	p.loadCancel = func() {
+		reqCancel()
+		step.state.loading = false
+	}
 	seq, version := p.loadSeq, step.version
 	run(func() func() {
 		defer reqCancel()
-		got, sure, err := seek.find(reqCtx)
+		got, match, err := seek.find(reqCtx)
 		canceled := reqCtx.Err() != nil
 		return func() {
 			if canceled || p.ctx.Err() != nil || p.loadSeq != seq || step.version != version {
@@ -556,7 +563,7 @@ func (a *app) loadSimilar(p *similarPage, step *similarStep) {
 			case err != nil:
 				step.state = loadState{err: similarProblem(err)}
 			default:
-				a.acceptSimilar(p, step, &got, sure)
+				a.acceptSimilar(p, step, &got, match)
 			}
 		}
 	})
@@ -569,17 +576,16 @@ func similarProblem(err error) func(locales.Messages) string {
 	return locales.Messages.SimilarErrorConnect
 }
 
-func (a *app) acceptSimilar(p *similarPage, step *similarStep, got *anilist.Similar, sure bool) {
+func (a *app) acceptSimilar(p *similarPage, step *similarStep, got *anilist.Similar, match similarMatch) {
 	data := a.similarStore()
 	data.setResult(got.Media.ID, got)
 	if step.m != nil {
-		id := got.Media.ID
-		old := data.matched[step.m.id]
-		a.setSimilarMatch(step.m.id, similarMatch{id: id, mal: got.Media.MALID, sure: sure,
-			chosen: old.chosen && old.id == id || a.cfg.SimilarWorks[a.similarKey(step.m)] == id})
+		match.id, match.mal = got.Media.ID, got.Media.MALID
+		match.chosen = match.chosen || a.cfg.SimilarWorks[a.similarKey(step.m)] == match.id
+		a.setSimilarMatch(step.m.id, match)
 	}
-	p.cancelFix()
-	step.seed, step.sure, step.state, step.missing, step.fix = got.Media, sure, loadState{loaded: true}, false, nil
+	// A returning step can start a correction while its recommendations reload.
+	step.seed, step.sure, step.state, step.missing = got.Media, match.sure, loadState{loaded: true}, false
 	a.nameSimilar(p, got)
 }
 
@@ -842,7 +848,10 @@ func (a *app) searchSimilarFix(p *similarPage, fix *similarFix) {
 	fix.version++
 	fix.state, fix.hits = loadState{loading: true}, nil
 	reqCtx, reqCancel := context.WithCancel(p.ctx)
-	p.fixCancel = reqCancel
+	p.fixCancel = func() {
+		reqCancel()
+		fix.state.loading = false
+	}
 	client, seq, version := a.similarStore().client, p.fixSeq, fix.version
 	a.later(func() func() {
 		defer reqCancel()
