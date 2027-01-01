@@ -60,7 +60,7 @@ func TestDownloadMergedOwnerKeepsPendingPage(t *testing.T) {
 	}
 	d := &detail{m: &manga{id: 7}}
 	listing := backend.MangaDetail{ID: 7, Chapters: []backend.Chapter{{ID: id}}}
-	h.a.resumeDownload(d, id, listing, h.a.progressSnapshot())
+	h.a.resumeDownload(d, id, downloadListingResult{detail: listing, listing: beginOfflineListing(st)}, h.a.progressSnapshot())
 	if c := (step{d, id}).chapter(); !d.fresh || c.lastPage != 2 || len(st.Pending()) != 1 {
 		t.Fatalf("listing lost the queued page: chapter %+v, pending %+v", c, st.Pending())
 	}

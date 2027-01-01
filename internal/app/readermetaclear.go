@@ -92,19 +92,33 @@ func (a *app) runLayoutClear() {
 			x := a.openLayoutIndex()
 			if err != nil {
 				x.clearErr = func(m locales.Messages) string { return m.ReaderMetaClearFailed(errorDetail(m, err)) }
+				// Edits made during the clear are already persisted in rec.Set and rec.Dirty;
+				// drop the in-memory queue so ClearPending writes stay held without leaving busy() stuck.
+				clear(w.queued)
 			} else {
 				x.cleared = true
-			}
-			for id := range w.queued {
-				a.sendLayout(id)
-			}
-			if err == nil && a.reader != nil {
-				// Edits made while the clear was pending are owed to the server now.
-				a.pushPrefs()
+				for id := range w.queued {
+					a.sendLayout(id)
+				}
+				a.pushClearedPrefs()
 			}
 			a.settleQuit()
 		}
 	})
+}
+
+// A first open during a pending clear has no trusted metadata. The successful
+// clear confirms an empty baseline, unless this source already has a newer one.
+func (a *app) pushClearedPrefs() {
+	rec := a.readerRecord(false)
+	if rec == nil || a.reader.cfg == nil {
+		return
+	}
+	id := a.reader.d.m.id
+	if _, known := rec.Synced[id]; !known && len(rec.DirtyFor(id)) > 0 {
+		a.mergeServerPrefs(a.reader, nil)
+	}
+	a.pushPrefs()
 }
 
 func (a *app) layoutIndexRow() {

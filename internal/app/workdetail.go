@@ -956,6 +956,7 @@ func (a *app) workPickView(d *detail, m locales.Messages) {
 type workReadTarget struct {
 	manga       backend.Manga
 	detail      backend.MangaDetail
+	listing     offlineListing
 	chapterID   int
 	chapter     chapter
 	sourceID    string
@@ -1010,7 +1011,7 @@ func (a *app) startWorkRead(d *detail, mangaID, chapterID int, entry string) {
 			case (target.after != 0 || target.begin) && w.multi():
 				// Apply the newly resolved detail before planning; the displayed list may not include newly released chapters.
 				if md := d.member(target.manga.ID); md != nil {
-					a.applyDetail(md, target.detail, bookmarkRevision, downloadRevision)
+					a.applyDetail(md, target.detail, bookmarkRevision, downloadRevision, target.listing)
 				}
 				w.reading = true
 				var last workch.Ref
@@ -1089,7 +1090,7 @@ func (a *app) openWorkTarget(d *detail, target workReadTarget, entry string, boo
 		return
 	}
 	w.open = false
-	a.applyDetail(next, target.detail, bookmarkRevision, downloadRevision)
+	a.applyDetail(next, target.detail, bookmarkRevision, downloadRevision, target.listing)
 	a.openChapter(next, next.indexOf(target.chapterID), entry)
 }
 
@@ -1124,6 +1125,7 @@ func resolveWorkRead(ctx context.Context, conn backend.Conn, current, mangaID, c
 		return workReadTarget{unavailable: true}, nil
 	}
 	sum := sums[i]
+	listing := beginOfflineListing(files.device)
 	data, err := conn.MangaDetail(ctx, mangaID, false)
 	if errors.Is(err, backend.ErrUnavailable) || errors.Is(err, backend.ErrNotFound) || errors.Is(err, backend.ErrUpstream) {
 		return workReadTarget{unavailable: true}, nil
@@ -1158,16 +1160,16 @@ func resolveWorkRead(ctx context.Context, conn backend.Conn, current, mangaID, c
 	}
 	// After a completed chapter, defer the availability check until the combined route chooses the next chapter; this source can skip one that another source has.
 	if chapterID == 0 && latest.ChapterID != 0 && (toRead.id != latest.ChapterID || last >= 0 && d.chapters[last].read) && len(group.MangaIDs) > 1 {
-		return workReadTarget{manga: sum, detail: data, chapterID: toRead.id, chapter: toRead, sourceID: sourceID, after: latest.ChapterID}, nil
+		return workReadTarget{manga: sum, detail: data, listing: listing, chapterID: toRead.id, chapter: toRead, sourceID: sourceID, after: latest.ChapterID}, nil
 	}
 	// Before anything has been read, any source's version of the first chapter will do. An explicit choice of source stands.
 	if !pinned && chapterID == 0 && latest.ChapterID == 0 && !toRead.inProgress() && len(group.MangaIDs) > 1 {
-		return workReadTarget{manga: sum, detail: data, chapterID: toRead.id, chapter: toRead, sourceID: sourceID, begin: true}, nil
+		return workReadTarget{manga: sum, detail: data, listing: listing, chapterID: toRead.id, chapter: toRead, sourceID: sourceID, begin: true}, nil
 	}
 	if ok, err := readable(ctx, conn, toRead, sourceID, files); err != nil || !ok {
 		return workReadTarget{unavailable: err == nil}, err
 	}
-	return workReadTarget{manga: sum, detail: data, chapterID: toRead.id}, nil
+	return workReadTarget{manga: sum, detail: data, listing: listing, chapterID: toRead.id}, nil
 }
 
 // readable accepts a download or local copy immediately. Otherwise the chapter must not be withdrawn, and any nonempty source ID must be installed. Return lookup failures as errors.

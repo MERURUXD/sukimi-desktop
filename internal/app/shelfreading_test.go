@@ -178,7 +178,7 @@ func TestShelfReadingDetailEvidence(t *testing.T) {
 		{ID: 11, Name: "One"},
 		{ID: 12, Name: "Two", ChapterState: backend.ChapterState{LastPage: 3}},
 		{ID: 13, Name: "Old", Missing: true, ChapterState: backend.ChapterState{Read: true}},
-	}}, 0, 0)
+	}}, 0, 0, offlineListing{})
 	checkShelfReading(t, m, zh.LibraryUnreadChapters(2), 2)
 	if m.read != 0 {
 		t.Errorf("Undated position created a timestamp: %d", m.read)
@@ -196,7 +196,7 @@ func TestShelfReadingRetainsWithdrawnEvidenceOnDetailRefresh(t *testing.T) {
 	a.applyDetail(d, backend.MangaDetail{ID: 1, Chapters: []backend.Chapter{
 		{ID: 11, Name: "Current"},
 		{ID: 12, Name: "Withdrawn", Missing: true, ChapterState: backend.ChapterState{LastPage: 2}},
-	}}, 0, 0)
+	}}, 0, 0, offlineListing{})
 	checkShelfReading(t, m, zh.LibraryUnreadChapters(1), 2)
 	if m.total != 1 || m.read != 0 {
 		t.Fatalf("The withdrawn chapter changed the count or timestamp: %+v", countOf(m))
@@ -337,7 +337,7 @@ func TestShelfReadingUncollectedPrimaryWriteback(t *testing.T) {
 	a.applyDetail(d, backend.MangaDetail{ID: 1, Chapters: []backend.Chapter{
 		{ID: 11, Name: "One"},
 		{ID: 12, Name: "Two", ChapterState: backend.ChapterState{LastPage: 5}},
-	}}, 0, 0)
+	}}, 0, 0, offlineListing{})
 	checkShelfReading(t, card(), zh.LibraryUnreadChapters(2), 2)
 	revision := a.progressSnapshot()
 	a.saved(backend.Unread{Manga: 1, Count: 1}, []int{12}, func(ch *chapter) { ch.read = true })

@@ -477,7 +477,7 @@ func (a *app) startOfflineMove(to string) {
 	// Use post rather than later: record the move result even if the session changes, or configuration could still point to the old directory.
 	a.inflight.Add(1)
 	go func() {
-		// Wait for any in-flight syncOffline goroutine (including ones from an earlier session) to finish settling on the old store before moving.
+		// Let replay and listing writes finish on the detached store, even across a session reset.
 		a.offlineSyncWG.Wait()
 		var confirm func() (func() error, error)
 		var ownerToken string

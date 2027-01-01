@@ -496,9 +496,9 @@ func TestQuickShelfButtonKeepsName(t *testing.T) {
 func TestQuickShelfButtonDropsNameWhenNarrow(t *testing.T) {
 	w := newShelfMenuHarness(t)
 	w.openDetail("长夜行")
-	w.until("the read button", func() bool {
+	w.until("the read button and favorite marks", func() bool {
 		_, _, click := w.a.detailReadTarget(w.a.detail, zh, entryHero)
-		return click != nil
+		return click != nil && w.a.shelfMarksLoaded(shelfFavorite.markFeature())
 	})
 	w.tt.SetLocale("en") // The longer read button leaves too little room for the name.
 	en := locales.In("en")

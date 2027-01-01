@@ -720,10 +720,13 @@ func (a *app) detailOverviewStripOf(d *detail, face func(m locales.Messages, tex
 		return f
 	}), func(f stripFace) {
 		hasPrimary := f.cells() > 0 || f.bmKey.count > 0
+		inRow := hasPrimary && f.form != stripPill
+		if !inRow || !f.sim.show || f.sim.covers == 0 {
+			d.strip.clearEntryCovers()
+		}
 		if !hasPrimary && !f.sim.show {
 			return
 		}
-		inRow := hasPrimary && f.form != stripPill
 		// tail builds the last cells into the row that has the room for them.
 		tail := func(first bool, tk uiTokens) {
 			if f.bmKey.count > 0 {

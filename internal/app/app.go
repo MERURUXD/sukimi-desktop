@@ -274,7 +274,7 @@ type app struct {
 	offlineSyncAgain  bool
 	offlineSyncMu     sync.Mutex
 	offlineSyncGuards map[backend.Account]*offlineSyncAccountGuard
-	// offlineSyncWG tracks in-flight syncOffline goroutines across session resets so offline directory moves can drain writers on the old store.
+	// Directory moves drain progress replay and listing writes across session resets.
 	offlineSyncWG     sync.WaitGroup
 	downloadJournal   downloadJournal
 	unsaved           unsavedProgress // Progress writes that failed and are not superseded.
@@ -468,6 +468,7 @@ func (a *app) resetSession() {
 		a.search.cancel = nil
 	}
 	if a.detail != nil {
+		a.detail.strip.clearEntryCovers()
 		a.detail.cancelLoad()
 		a.detail.cancelWorkDetail()
 	}
@@ -580,7 +581,7 @@ func (a *app) resetSession() {
 	a.bangumi = nil
 	a.similar.stop()
 	if a.similarInfo != nil {
-		a.similarInfo.covers.stop()
+		a.similarInfo.covers.clear()
 	}
 	a.similar, a.similarInfo = nil, nil
 	// Keep the offline store for possible reuse after sign-in. openAccount
@@ -921,7 +922,7 @@ func (a *app) mainView() {
 		section       string
 		tab           string
 		page          string
-		detailOpen    bool
+		detail        *detail
 		bookmarksOpen bool
 	}
 	ui.Watch(live(func() navState {
@@ -933,7 +934,7 @@ func (a *app) mainView() {
 			section:       a.section,
 			tab:           a.shownSettingsTab().id,
 			page:          page,
-			detailOpen:    a.shownDetail() != nil,
+			detail:        a.shownDetail(),
 			bookmarksOpen: a.bookmarksOpen(),
 		}
 	}), func(st, prev navState) {
@@ -945,6 +946,9 @@ func (a *app) mainView() {
 				a.clearSettingsPageInline(prev.page)
 			}
 		}
+		if a.similar != nil && !a.similarKept(st.section) {
+			a.clearSimilar()
+		}
 		if st.section != sectionSettings {
 			a.settingsBack = st.section
 			a.settingsSeen = ""
@@ -952,7 +956,10 @@ func (a *app) mainView() {
 		if st.section != sectionSettings || st.tab != tabServer {
 			a.askOut = false
 		}
-		if p := a.homePage; p != nil && (st.section != sectionHome || st.detailOpen) {
+		if prev.detail != nil && prev.detail != st.detail {
+			prev.detail.strip.clearEntryCovers()
+		}
+		if p := a.homePage; p != nil && (st.section != sectionHome || st.detail != nil) {
 			p.editing, p.sheet = false, ""
 		}
 		if prev.bookmarksOpen && !st.bookmarksOpen {

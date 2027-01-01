@@ -147,6 +147,9 @@ type stripRhythmCache struct {
 
 // stripMemory survives rebuilds of the strip for as long as the detail stays open.
 type stripMemory struct {
+	entryCovers similarCovers
+	entryURLs   [similarEntryCovers]string
+
 	origin  infoOrigin
 	settled bool
 	fc      forecastCellState
