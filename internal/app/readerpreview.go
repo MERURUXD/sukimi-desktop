@@ -541,13 +541,21 @@ func (a *app) previewView(dock ui.Element, progress func() ui.Element, rtl func(
 			}
 			return max(previewMinW, max(contentMemo.Get().w+2*previewPad, capW))
 		})
+		// Layout positions keep glyphs sharp on fractional segment centers.
+		// A paint translation resamples the entire preview, including text.
+		// A resize can move the bar without a pointer or keyboard event.
+		type anchors struct{ bar, dock ui.Rect }
+		bounds := func() anchors { return anchors{progress().LayoutBounds(), dock.LayoutBounds()} }
+		layout := ui.NewSignal(bounds())
+		ui.AfterFrame(func() { layout.Set(bounds()) })
 		posX := ui.NewMemo(func() float32 {
 			k, w := page(), widthMemo.Get()
 			if k < 0 {
 				return 0
 			}
 			i1, i2 := r.previewSpan(k)
-			b, d := progress().LayoutBounds(), dock.LayoutBounds()
+			box := layout.Get()
+			b, d := box.bar, box.dock
 			mid := (progressX(r.pages[i1].num, b.W, r.pages[i1].total, rtl()) + progressX(r.pages[i2].num, b.W, r.pages[i2].total, rtl())) / 2
 			at := b.X + mid - w/2
 			// Stay within the dock's ends.
@@ -561,15 +569,20 @@ func (a *app) previewView(dock ui.Element, progress func() ui.Element, rtl func(
 			return thumbSize{f.w, f.h}
 		})
 		navGlass(ui.Column()).Style(
-			style.Position(style.Absolute), style.Bottom(dockFloor+8), style.Left(0), style.Padding(previewPad-1), style.Gap(4),
+			style.Position(style.Absolute), style.Bottom(dockFloor+8), style.Padding(previewPad-1), style.Gap(4),
 			style.Radius(16), style.Align(style.Center),
-			style.Width(widthMemo), style.X(posX),
+			style.Width(widthMemo), style.Left(posX),
 			style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0)),
 			ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}}),
 		).IgnoreInput(true).AccessHidden(true).Children(func() {
 			ui.Show(hasBox.Get, func() {
-				ui.Box().Style(
-					style.Radius(16-previewPad), style.Overflow(style.Clip),
+				ui.Image(func() ui.ImageSource {
+					if b := contentMemo.Get().b; b != nil {
+						return b
+					}
+					return nil
+				}).Fit(ui.Cover).Style(
+					style.Radius(16-previewPad),
 					style.Dynamic(func() style.Attr {
 						s := sizeMemo.Get()
 						return style.Of(style.Width(s.w), style.Height(s.h))
@@ -580,14 +593,7 @@ func (a *app) previewView(dock ui.Element, progress func() ui.Element, rtl func(
 						}
 						return fillColor(c.Theme())
 					}),
-				).Children(func() {
-					ui.Image(func() ui.ImageSource {
-						if b := contentMemo.Get().b; b != nil {
-							return b
-						}
-						return nil
-					}).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill), style.Radius(16-previewPad))
-				})
+				)
 			})
 			ui.Row().Style(style.Gap(4), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 				ui.Show(stitchedMemo.Get, func() {

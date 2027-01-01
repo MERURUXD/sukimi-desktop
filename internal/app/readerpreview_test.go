@@ -336,6 +336,19 @@ func TestReaderPreviewKeyboardFocusSegments(t *testing.T) {
 		t.Fatalf("keyboard focus triggered %d image requests, want 0", n)
 	}
 
+	// Keep focus stationary as the completed layout moves the progress bar.
+	h.tt.Advance(200 * time.Millisecond)
+	for _, width := range []float32{900, 1440, 1200} {
+		h.tt.Resize(width, 700)
+		h.tt.Frame()
+		h.tt.Frame()
+		caption, ok := h.tt.Find(zh.ReaderPage(4))
+		want := pointAtPage(h, 3).X
+		if dx := caption.Center().X - want; !ok || dx < -2 || dx > 2 || !h.tt.Focused(zh.ReaderJumpToPage(4)) {
+			t.Fatalf("after resize to %v, caption at %v (visible %v), want focused page at %v", width, caption.Center().X, ok, want)
+		}
+	}
+
 	// Pointer entering and leaving the progress bar must not wipe out the active keyboard focus preview.
 	h.tt.MoveTo(pointAtPage(h, 1))
 	h.tt.Frame()
@@ -432,8 +445,15 @@ func TestReaderPreviewIsolatesSignalsAndReusesImage(t *testing.T) {
 	})()
 	h.tt.Frame()
 
-	summarize := func(label string, frames int, durs []time.Duration, s0, s1 ui.Stats, remakes int, m0, m1 runtime.MemStats, ep0, ep1, maxEpoch int) {
+	summarize := func(label string, start time.Time, durs []time.Duration, s0, s1 ui.Stats, remakes int, m0, m1 runtime.MemStats, ep0, ep1, maxEpoch int) {
 		t.Helper()
+		frames := len(durs)
+		if elapsed := h.tt.Now().Sub(start); elapsed != time.Duration(frames)*testerRefresh {
+			t.Errorf("%s took %v of tester time for %d inputs, want one tick per input", label, elapsed, frames)
+		}
+		if got := s1.Frames - s0.Frames; got != frames {
+			t.Errorf("%s rendered %d frames for %d inputs, want one frame per input", label, got, frames)
+		}
 		sorted := slices.Clone(durs)
 		slices.Sort(sorted)
 		var sum time.Duration
@@ -494,11 +514,32 @@ func TestReaderPreviewIsolatesSignalsAndReusesImage(t *testing.T) {
 		}
 		setPrefs(h.tt, ui.Preferences{ReduceMotion: rm, TextScale: 1})
 
-		// Warm up preview on page 0 so the fade-in finishes before measuring steady-state sliding.
-		h.tt.MoveTo(pointAtPage(h, 0))
+		// Start off the first measured page so every input changes the preview.
+		h.tt.MoveTo(pointAtPage(h, 1))
 		h.tt.Advance(200 * time.Millisecond)
 
-		// 1. 60-segment pointer slide (1s total; allow at most 1 unrelated global tick from reading-time tracking).
+		var points [totalPages]ui.Point
+		var captions [totalPages]string
+		for i := range totalPages {
+			points[i] = pointAtPage(h, i)
+			captions[i] = zh.ReaderPage(i + 1)
+		}
+		checkPreview := func(i int) {
+			t.Helper()
+			if got := r.previewPage(); got != i || r.index != 0 {
+				t.Fatalf("%s: preview = %d, current = %d, want %d and 0 on the input frame", mode, got, r.index, i)
+			}
+			if i == 0 {
+				return // The displayed page image has the same label as its preview.
+			}
+			caption, ok := h.tt.Find(captions[i])
+			x := points[i].X
+			if !ok || caption.W <= 0 || caption.Center().X < x-1 || caption.Center().X > x+1 {
+				t.Fatalf("%s: page %d caption %v (found %v) should be centered at x=%v", mode, i+1, caption, ok, x)
+			}
+		}
+
+		// MoveTo and Key each advance the Tester clock by one frame.
 		ep0 := epoch.Peek()
 		rem0 := len(h.tt.Remakes())
 		s0 := h.tt.Stats()
@@ -506,19 +547,19 @@ func TestReaderPreviewIsolatesSignalsAndReusesImage(t *testing.T) {
 		var m0, m1 runtime.MemStats
 		runtime.ReadMemStats(&m0)
 		durs := make([]time.Duration, 0, totalPages)
+		start := h.tt.Now()
 		for i := range totalPages {
 			t0 := time.Now()
-			h.tt.MoveTo(pointAtPage(h, i))
-			h.tt.Advance(time.Second / 60)
+			h.tt.MoveTo(points[i])
 			durs = append(durs, time.Since(t0))
+			checkPreview(i)
 		}
 		runtime.ReadMemStats(&m1)
 		s1 := h.tt.Stats()
 		rem1 := len(h.tt.Remakes())
 		ep1 := epoch.Peek()
-		summarize("pointer60_"+mode, totalPages, durs, s0, s1, rem1-rem0, m0, m1, ep0, ep1, 1)
+		summarize("pointer60_"+mode, start, durs, s0, s1, rem1-rem0, m0, m1, ep0, ep1, 1)
 
-		// 2. 30-segment keyboard focus step.
 		h.tt.MoveTo(ui.Point{X: 430, Y: 200})
 		h.tt.Advance(200 * time.Millisecond)
 		for range 20 {
@@ -540,17 +581,18 @@ func TestReaderPreviewIsolatesSignalsAndReusesImage(t *testing.T) {
 		runtime.GC()
 		runtime.ReadMemStats(&m0)
 		durs = durs[:0]
-		for range keySteps {
+		start = h.tt.Now()
+		for i := range keySteps {
 			t0 := time.Now()
 			h.tt.Key(0, ui.KeyRight)
-			h.tt.Advance(time.Second / 60)
 			durs = append(durs, time.Since(t0))
+			checkPreview(i + 1)
 		}
 		runtime.ReadMemStats(&m1)
 		s1 = h.tt.Stats()
 		rem1 = len(h.tt.Remakes())
 		ep1 = epoch.Peek()
-		summarize("keyboard30_"+mode, keySteps, durs, s0, s1, rem1-rem0, m0, m1, ep0, ep1, 0)
+		summarize("keyboard30_"+mode, start, durs, s0, s1, rem1-rem0, m0, m1, ep0, ep1, 0)
 
 		// Reset focus back to page 1 and leave the focus group so the next iteration starts clean.
 		for range keySteps {
