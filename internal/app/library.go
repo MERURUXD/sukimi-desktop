@@ -1427,14 +1427,17 @@ func (a *app) libraryActions() {
 	t := ui.Untrack(c.Theme)
 	m := locales.In(c.Locale())
 	sortLabel := live(func() string { return librarySortLabel(m, librarySorts[sortIndex(a.shelf.sort)].key) })
-	sortSummary := live(func() string { return librarySortSummary(m, a.shelf.sort, a.shelf.desc) })
+	sortSummary := ui.NewMemo(func() string {
+		contentEpoch.Get()
+		return librarySortSummary(m, a.shelf.sort, a.shelf.desc)
+	})
 	var sortHov bool
 	sortHovSig := ui.NewSignal(false)
-	sort := ui.ButtonBase().Label(live(func() string {
-		return m.SettingsPickerAria(m.LibrarySort(), sortSummary())
-	})).Tooltip(live(func() string {
-		return m.LibrarySortTooltip(sortSummary())
-	})).Style(
+	sort := ui.ButtonBase().Label(func() string {
+		return m.SettingsPickerAria(m.LibrarySort(), sortSummary.Get())
+	}).Tooltip(func() string {
+		return m.LibrarySortTooltip(sortSummary.Get())
+	}).Style(
 		style.Height(ctrlH), style.NoShrink(true), style.Padding(0, 12), style.Gap(6), style.Radius(ctrlR), style.Align(style.Center),
 	)
 	sort.OnHover(func(in bool) {
