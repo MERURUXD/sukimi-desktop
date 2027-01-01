@@ -198,6 +198,32 @@ type homeAdd struct {
 
 func (a *app) homeAdds() []homeAdd {
 	msgs := a.messages()
+	// Share grouped sources across shelf counts. Only the actual Home
+	// cards need to sort the works for display.
+	var books []*manga
+	counts := func(key shelfKey) (works, unread int) {
+		if a.homeHidePending() {
+			return 0, 0
+		}
+		if books == nil {
+			books = a.libraryShelfManga()
+		}
+		for _, m := range a.shelfCardsOf(books, key) {
+			if a.homeHidden(m) {
+				continue
+			}
+			works++
+			if m.unread > 0 {
+				unread++
+			}
+		}
+		// favoriteItems can recount shared cards in personal group order.
+		// Restore library order for ties before counting another shelf.
+		if key.kind == shelfFavorite && len(a.marks.personal.groups) > 0 {
+			books = nil
+		}
+		return works, unread
+	}
 	var out []homeAdd
 	for _, id := range a.homeLayout().Hidden {
 		m, ok := a.homeModule(id)
@@ -207,8 +233,8 @@ func (a *app) homeAdds() []homeAdd {
 		x := homeAdd{id: id, title: m.name(msgs), hint: m.emptyHint(msgs)}
 		if b, ok := a.homeShelf(id); ok && id != homeLaterID {
 			x.shelf = true
-			if works, unread := a.homeShelfWorks(b); len(works) > 0 {
-				x.hint = shelfWorksMeta(msgs, len(works), unread)
+			if works, unread := counts(b.key); works > 0 {
+				x.hint = shelfWorksMeta(msgs, works, unread)
 			}
 		}
 		out = append(out, x)

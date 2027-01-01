@@ -59,11 +59,12 @@ type trackCommand struct {
 }
 
 type trackCommandResult struct {
-	records  []backend.Track
-	trackers []backend.Tracker
-	byWork   bool
-	loaded   bool
-	changed  int
+	records          []backend.Track
+	trackers         []backend.Tracker
+	byWork           bool
+	bindingAttempted bool // Even an unconfirmed write can have changed the server's bindings.
+	loaded           bool
+	changed          int
 	// saved lists chapters marked read during pull; unread is the resulting count.
 	saved  []int
 	unread []backend.Unread
@@ -120,8 +121,14 @@ func (a *app) nextTrackCommand(id int) {
 			for _, u := range result.unread {
 				a.saved(u, result.saved, func(ch *chapter) { ch.read = true })
 			}
-			if result.changed > 0 {
-				a.similarTracksChanged(id, command, result, t.trackers)
+			if result.changed > 0 || result.bindingAttempted {
+				// Interpret the records with the command's own snapshot. A newer
+				// tracker refresh may have started without publishing its list yet.
+				used := trackers
+				if result.trackers != nil {
+					used = result.trackers
+				}
+				a.similarTracksChanged(id, command, result, used)
 			}
 			a.nextTrackCommand(id)
 			a.evictTracking(id)
@@ -230,10 +237,12 @@ func runTrackCommand(ctx context.Context, s backend.Conn, mangaID int, command t
 				out.err = incomplete(err, locales.Messages.TrackingErrorMissingChapters)
 				break
 			}
+			out.bindingAttempted = true
 			w, err := s.(backend.WorkTracking).BindWorkTrack(ctx, sc.work, tracker.ID, command.remoteID, command.private, workTrackProgress(u, read))
 			out.err = out.acceptWork(ctx, s, sc, mangaID, w, err, tracker.ID, command.remoteID, locales.Messages.TrackingErrorRecordUnconfirmed)
 			break
 		}
+		out.bindingAttempted = true
 		r, err := s.BindTrack(ctx, mangaID, tracker.ID, command.remoteID, command.private)
 		out.err = incomplete(err, locales.Messages.TrackingErrorRecordUnconfirmed)
 		if err == nil {
@@ -271,6 +280,7 @@ func runTrackCommand(ctx context.Context, s backend.Conn, mangaID int, command t
 			out.err = catalogError(locales.Messages.TrackingErrorRemoteDeleteUnsupported)
 			break
 		}
+		out.bindingAttempted = true
 		var err error
 		if sc.byWork() {
 			err = s.(backend.WorkTracking).UnbindWorkTrack(ctx, sc.work, record.TrackerID, record.RemoteID, command.deleteRemote)

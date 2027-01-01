@@ -146,7 +146,8 @@ type similarPage struct {
 	ctx         context.Context
 	cancel      context.CancelFunc
 	loadSeq     uint64
-	loadLinks   int // Only restart identifications that predate a work confirmation.
+	loadLinks   int             // Only restart identifications that predate a work confirmation.
+	loadBinding *similarBinding // The member binding already used by an in-flight retry.
 	loadCancel  context.CancelFunc
 	fixSeq      uint64
 	fixCancel   context.CancelFunc
@@ -206,6 +207,7 @@ func (p *similarPage) cancelLoad() {
 		return
 	}
 	p.loadSeq++
+	p.loadBinding = nil
 	if p.loadCancel != nil {
 		p.loadCancel()
 		p.loadCancel = nil
@@ -533,7 +535,7 @@ func (a *app) loadSimilarWithBinding(p *similarPage, step *similarStep, binding 
 		return
 	}
 	step.state = loadState{loading: true}
-	p.loadLinks = data.links.asked
+	p.loadLinks, p.loadBinding = data.links.asked, binding
 	run := a.later
 	if step.m != nil && seek.known.id == 0 {
 		if seek.original = a.originalLookup(step.m.id, backend.Tracker{}, strings.TrimSpace(step.m.title)); seek.original != nil {
@@ -554,7 +556,7 @@ func (a *app) loadSimilarWithBinding(p *similarPage, step *similarStep, binding 
 			if canceled || p.ctx.Err() != nil || p.loadSeq != seq || step.version != version {
 				return
 			}
-			p.loadCancel = nil
+			p.loadCancel, p.loadBinding = nil, nil
 			switch {
 			case errors.Is(err, anilist.ErrMissing):
 				step.state, step.missing = loadState{}, true

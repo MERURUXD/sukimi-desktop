@@ -415,14 +415,16 @@ func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, pro
 			a.indexTags()
 		}
 	}
-	if r.tracksAttempted {
-		a.cancelSimilarLinks()
+	// A move can be confirmed by a reread after the write response was lost.
+	bindingsChanged := r.tracksAttempted || r.removeAttempted && r.removed || r.attempted && r.err != nil
+	if bindingsChanged {
+		a.invalidateSimilarBindings()
 	}
 	if r.library != nil {
 		cats, books := libraryOf(*r.library)
 		a.acceptLibrarySnapshot(books, cats, r.library.AdultSources, dl, progress)
 		a.startCoverWorkers()
-	} else if left || r.added != nil || r.tracksAttempted {
+	} else if left || r.added != nil || bindingsChanged {
 		a.trimSimilarMatches()
 		a.syncSimilarLinks()
 	}

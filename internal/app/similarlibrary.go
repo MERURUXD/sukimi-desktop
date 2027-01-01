@@ -121,8 +121,22 @@ func (a *app) cancelSimilarLinks() {
 	}
 }
 
+// Member assignments can change without changing the set of library IDs.
+// Retain the last confirmed view until TracksOf succeeds, even after leaving the page.
+func (a *app) invalidateSimilarBindings() {
+	if a.hasSimilarBindings() {
+		a.cancelSimilarLinks()
+		a.similarInfo.recheckWork = true
+	}
+}
+
+func (a *app) hasSimilarBindings() bool {
+	d := a.similarInfo
+	return d != nil && (a.similar != nil || d.workRequest != nil || len(d.matched)+len(d.links.of)+len(d.results) > 0)
+}
+
 func (a *app) clearSimilarLinks() {
-	a.cancelSimilarLinks()
+	a.similar.cancelLinks()
 	if d := a.similarInfo; d != nil {
 		// Clearing the library does not retire cached matches for non-library details.
 		d.links.of, d.links.bangumi = nil, false
@@ -134,6 +148,15 @@ func (a *app) clearSimilarLinks() {
 func (a *app) syncSimilarLinks() {
 	if len(a.mangas) == 0 {
 		a.clearSimilarLinks()
+		// A second empty snapshot still covers the same outside-library
+		// details. Only retire a confirmation that included former members.
+		if d := a.similarInfo; d != nil && d.recheckWork {
+			if r := d.workRequest; r == nil {
+				a.loadSimilarLinks()
+			} else if !r.matches(a) {
+				a.cancelSimilarLinks()
+			}
+		}
 		return
 	}
 	if d := a.similarInfo; d != nil {
@@ -197,9 +220,15 @@ func (a *app) readSimilarLinks(parent context.Context, pending **similarLinkRequ
 				ids = append(ids, id)
 			}
 		}
-		if p := a.similar; p != nil && len(p.trail) > 0 {
-			if m := p.step().m; m != nil && !slices.Contains(ids, m.id) {
-				ids = append(ids, m.id)
+		if p := a.similar; p != nil {
+			for _, step := range p.trail {
+				if step.m == nil || !step.missing && !step.state.loading {
+					continue
+				}
+				id := step.m.id
+				if a.mangaByID(id) == nil && !slices.Contains(ids[len(library):], id) {
+					ids = append(ids, id)
+				}
 			}
 		}
 	}
@@ -256,12 +285,17 @@ func (a *app) readSimilarLinks(parent context.Context, pending **similarLinkRequ
 
 func (a *app) confirmSimilarBindings(ids []int, tracks []backend.Track, trackers []backend.Tracker) {
 	byManga := make(map[int][]backend.Track)
-	var loading int
-	if p := a.similar; p != nil && len(p.trail) > 0 && p.step().m != nil && p.step().state.loading && p.loadLinks < a.similarInfo.links.asked {
-		loading = p.step().m.id
+	// A title miss has no cached match. A later work binding can still resolve it.
+	pending := make(map[int]bool)
+	if p := a.similar; p != nil {
+		for _, step := range p.trail {
+			if step.m != nil && (step.missing || step.state.loading && p.loadLinks < a.similarInfo.links.asked) {
+				pending[step.m.id] = true
+			}
+		}
 	}
 	for _, id := range ids {
-		if _, ok := a.similarInfo.matched[id]; ok || id == loading {
+		if _, ok := a.similarInfo.matched[id]; ok || pending[id] {
 			byManga[id] = nil
 		}
 	}
@@ -489,20 +523,22 @@ func (l *similarLinks) replaceSite(manga int, site string, current []similarLink
 
 func (a *app) similarTracksChanged(manga int, command trackCommand, result trackCommandResult, trackers []backend.Tracker) {
 	d := a.similarInfo
-	if d == nil || a.similar == nil && len(d.matched) == 0 && len(d.links.of) == 0 && len(d.results) == 0 {
+	if !a.hasSimilarBindings() {
 		return
 	}
-	if result.byWork {
-		// WorkTracks projects every conflicting record onto the open manga.
-		// Only TracksOf can tell which entry each member actually follows.
-		if a.similar != nil || command.kind == trackBind || command.kind == trackUnbind {
-			a.cancelSimilarLinks()
-			d.recheckWork = true
-		} else if match, ok := d.matched[manga]; ok && !match.agreesWith(similarTracked(result.records, trackers)) {
-			d.recheckWork = true
+	if result.byWork || result.bindingAttempted && result.err != nil {
+		// A work projection can mix members. A failed write response can hide
+		// a successful change. In both cases only TracksOf can confirm the result.
+		write := command.kind == trackBind || command.kind == trackUnbind
+		if !write && d.workRequest != nil {
+			return // Progress and metadata refreshes can share the pending confirmation.
 		}
-		// A successful refresh from the detail can follow a failed confirmation.
-		if d.recheckWork && d.workRequest == nil {
+		match, cached := d.matched[manga]
+		refresh := a.similar != nil && command.kind != trackPush && command.kind != trackPull
+		if write || refresh || cached && !match.agreesWith(similarTracked(result.records, trackers)) {
+			a.invalidateSimilarBindings()
+		}
+		if d.recheckWork {
 			a.loadSimilarLinks()
 		}
 		return
@@ -567,10 +603,17 @@ func (a *app) recheckSimilarMatch(manga int, records []backend.Track, trackers [
 		if step.m == nil || step.m.id != manga || !ok && a.cfg.SimilarWorks[a.similarKey(step.m)] > 0 {
 			continue
 		}
+		binding := similarBinding{id: id, mal: mal}
+		if step.missing && id == 0 && mal == 0 {
+			continue
+		}
+		if step.state.loading && p.loadBinding != nil && *p.loadBinding == binding {
+			continue
+		}
 		// A dormant step must not revive its old seed, even if its result is cached.
 		step.seed, step.sure, step.missing, step.state = anilist.Media{}, false, false, loadState{}
 		if step == p.step() {
-			a.loadSimilarWithBinding(p, step, &similarBinding{id: id, mal: mal})
+			a.loadSimilarWithBinding(p, step, &binding)
 		}
 	}
 }
