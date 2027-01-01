@@ -52,14 +52,17 @@ type similarMatch struct {
 }
 
 type similarPage struct {
-	origin  *detail
-	from    string // Section of the detail that the page was opened from.
-	trail   []*similarStep
-	list    legacyListState
-	place   feedPlace
-	entries int // Times the page was opened from a detail.
-	bar     pageBar
-	hunts   map[int64]*similarHunt
+	origin    *detail
+	from      string // Section of the detail that the page was opened from.
+	trail     []*similarStep
+	list      legacyListState
+	place     feedPlace
+	entries   int // Times the page was opened from a detail.
+	bar       pageBar
+	hunts     map[int64]*similarHunt
+	snapEpoch int
+	snapValid bool
+	snap      similarListSnap
 
 	ctx    context.Context
 	cancel context.CancelFunc

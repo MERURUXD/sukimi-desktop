@@ -102,6 +102,24 @@ func equalSimilarListSnap(a, b similarListSnap) bool {
 	return a.step == b.step && a.counts == b.counts && slices.Equal(a.items, b.items) && slices.Equal(a.shown, b.shown)
 }
 
+// similarSnap caches the filtered list snapshot on p for the current contentEpoch so similarView and similarBar share one pass.
+func (a *app) similarSnap(p *similarPage) similarListSnap {
+	gen := contentEpoch.Get()
+	if a.similar != p || a.similarInfo == nil {
+		return similarListSnap{}
+	}
+	step := p.step()
+	if p.snapValid && p.snapEpoch == gen && p.snap.step == step {
+		return p.snap
+	}
+	items := a.similarItems(step)
+	shown, counts := similarFiltered(items, step)
+	p.snap = similarListSnap{step: step, items: items, shown: shown, counts: counts}
+	p.snapEpoch = gen
+	p.snapValid = true
+	return p.snap
+}
+
 func (a *app) similarView() {
 	p := a.similar
 	if p == nil {
@@ -113,14 +131,7 @@ func (a *app) similarView() {
 	room, rowW, colCount := a.similarGrid(size)
 	cells, deal := glides[int64]{}, a.newSimilarDeal(c)
 	snap := ui.NewMemoFunc(func() similarListSnap {
-		contentEpoch.Get()
-		if a.similar != p || a.similarInfo == nil {
-			return similarListSnap{}
-		}
-		step := p.step()
-		items := a.similarItems(step)
-		shown, counts := similarFiltered(items, step)
-		return similarListSnap{step: step, items: items, shown: shown, counts: counts}
+		return a.similarSnap(p)
 	}, equalSimilarListSnap)
 	selectedID := ui.NewMemo(func() int64 {
 		contentEpoch.Get()
@@ -493,18 +504,20 @@ func (a *app) similarFoot(p *similarPage, snap func() similarListSnap) {
 		failure                    string
 		items, shown, hidden       int
 	}
+	var last foot
 	ui.DynamicOn(func() foot {
 		contentEpoch.Get()
 		s := snap()
 		step := s.step
 		if step == nil {
-			return foot{}
+			return last
 		}
 		f := foot{step: step, loading: step.state.loading, missing: step.missing, filtered: step.filtered(),
 			items: len(s.items), shown: len(s.shown), hidden: len(a.similarHiddenHere(step))}
 		if step.state.err != nil {
 			f.failure = step.state.err(m)
 		}
+		last = f
 		return f
 	}, func(f foot) {
 		if f.step == nil {
@@ -599,7 +612,7 @@ func (a *app) similarBlur(media *anilist.Media) *ui.Animated {
 	want := func() bool {
 		contentEpoch.Get()
 		if a.similarInfo == nil {
-			return false
+			return true
 		}
 		lib := a.similarEntry(media)
 		return !a.nsfwRevealed && (media.Adult && a.nsfwBlurs() || lib != nil && a.nsfwBlurred(lib))
@@ -722,17 +735,15 @@ func (a *app) similarBar() {
 		hunt bool // Only for the bottom preview, which grows with the results.
 	}
 	ui.DynamicOn(func() preview {
-		contentEpoch.Get()
-		if a.similar != p || a.similarInfo == nil {
+		s := a.similarSnap(p)
+		if s.step == nil {
 			return preview{}
 		}
-		step := p.step()
-		shown, _ := similarFiltered(a.similarItems(step), step)
-		it, _ := similarSelected(shown, step)
+		it, _ := similarSelected(s.shown, s.step)
 		wide := size.Get().Width >= similarPaneFrom
 		hunt := !wide && it.media != nil && it.lib == nil && p.hunts[it.media.ID] != nil
 		it.lib = nil // The preview follows it itself.
-		return preview{step, it, wide, hunt}
+		return preview{s.step, it, wide, hunt}
 	}, func(v preview) {
 		now := previewNone
 		var pane ui.Element

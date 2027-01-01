@@ -1579,3 +1579,49 @@ func TestSimilarSelectionSwitchKeepsListRows(t *testing.T) {
 		t.Fatalf("expected at most 1 remake in similarview.go (preview switch), got %d", remadePreview)
 	}
 }
+
+func TestSimilarBlurStaysBlurredDuringResetSession(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	s.a.cfg.NSFWHide = "off"
+	s.a.cfg.NSFWBlur = "on"
+	s.open()
+	adult := anilist.Media{ID: 9001, Native: "Adult Work", Adult: true}
+
+	var blur *ui.Animated
+	tt := ui.NewTester(func() {
+		blur = s.a.similarBlur(&adult)
+	}, float32(100), float32(100))
+	tt.Frame()
+	if got := blur.Peek(); got != 1 {
+		t.Fatalf("expected adult cover to start blurred (1), got %v", got)
+	}
+
+	// Simulate resetSession clearing similarInfo before the old similar view unmounts:
+	// contentEpoch advances, and the adult cover must stay blurred (fail-closed).
+	act(func() {
+		s.a.similarInfo = nil
+		s.a.nsfwRevealed = false
+	})()
+	tt.Advance(time.Second)
+	if got := blur.Peek(); got != 1 {
+		t.Fatalf("expected adult cover to remain blurred during resetSession, got %v", got)
+	}
+
+	// Even if Shift+H temporarily revealed the cover beforehand, resetSession must re-blur it.
+	s.a.similarStore()
+	act(func() {
+		s.a.nsfwRevealed = true
+	})()
+	tt.Advance(time.Second)
+	if got := blur.Peek(); got != 0 {
+		t.Fatalf("expected Shift+H reveal to unblur cover (0), got %v", got)
+	}
+	act(func() {
+		s.a.similarInfo = nil
+		s.a.nsfwRevealed = false
+	})()
+	tt.Advance(time.Second)
+	if got := blur.Peek(); got != 1 {
+		t.Fatalf("expected resetSession after reveal to restore blur (1), got %v", got)
+	}
+}
