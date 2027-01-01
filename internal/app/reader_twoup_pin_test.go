@@ -1185,7 +1185,7 @@ func TestTwoUpStitchAsyncPrevBoundaries(t *testing.T) {
 		h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
 		h.until("chapter 2 opened at P0", func() bool {
 			r := h.a.reader
-			return h.a.screen == screenReader && r != nil && r.here().id == ch2 && len(r.pages) == 2
+			return h.a.screen == screenReader && r != nil && len(r.pages) == 2 && r.here().id == ch2
 		})
 
 		h.a.turn(-1)
