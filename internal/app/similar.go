@@ -115,6 +115,11 @@ func (d *similarData) setResult(id int64, got *anilist.Similar) {
 			}
 		}
 	}
+	for id, link := range d.resultLinks {
+		if _, kept := links[id]; !kept && link != nil {
+			d.forgetTitles(id)
+		}
+	}
 	d.resultLinks = links
 }
 
@@ -534,11 +539,7 @@ func (a *app) nameSimilar(p *similarPage, got *anilist.Similar) {
 	}
 	data, ctx, slots := a.similarStore(), p.ctx, p.names
 	for _, media := range slices.Concat([]anilist.Media{got.Media}, got.Recommendations, got.Series) {
-		if _, known := data.subjects[media.ID]; known {
-			data.subjectsLRU.touch(media.ID)
-			continue
-		}
-		if media.Native == "" || p.naming[media.ID] {
+		if media.Native == "" || p.naming[media.ID] || data.subjectKnown(media.ID) {
 			continue
 		}
 		if p.naming == nil {
@@ -560,7 +561,7 @@ func (a *app) nameSimilar(p *similarPage, got *anilist.Similar) {
 				}
 				if len(subject.ids) > 0 {
 					data.setSubject(p, media.ID, subject)
-				} else if _, ok := data.subjects[media.ID]; !ok {
+				} else if !data.subjectKnown(media.ID) {
 					// Keep a completed miss, but never overwrite a match from a source search.
 					data.cacheSubject(media.ID, similarSubject{})
 				}

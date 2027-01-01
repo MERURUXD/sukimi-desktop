@@ -212,13 +212,6 @@ func (a *app) similarEntry(m *anilist.Media) *manga {
 			return lib
 		}
 	}
-	if retained != nil {
-		for _, key := range retained.titles {
-			if lib := l.at[key]; lib != nil {
-				return lib
-			}
-		}
-	}
 	if a.similar != nil {
 		if h := a.similar.hunts[m.ID]; h != nil {
 			for _, hit := range h.hits {
@@ -243,6 +236,13 @@ func (d *similarData) similarKeys(m *anilist.Media) []string {
 	for _, t := range slices.Concat(m.Titles(), d.subjects[m.ID].titles()) {
 		if key := titleKey(t); key != "" && !slices.Contains(keys, key) {
 			keys = append(keys, key)
+		}
+	}
+	if link := d.resultLinks[m.ID]; link != nil {
+		for _, key := range link.titles {
+			if !slices.Contains(keys, key) {
+				keys = append(keys, key)
+			}
 		}
 	}
 	d.keys[m.ID] = keys
@@ -337,6 +337,16 @@ func (d *similarData) forgetTitles(id int64) {
 	d.keysLRU.remove(id)
 }
 
+// Both a match and a completed miss stay known while a result still uses the work.
+// Failed or cancelled lookups never reach the cache.
+func (d *similarData) subjectKnown(id int64) bool {
+	if _, ok := d.subjects[id]; ok {
+		d.subjectsLRU.touch(id)
+		return true
+	}
+	return d.resultLinks[id] != nil
+}
+
 func (d *similarData) subjectName(id int64) string {
 	if link := d.resultLinks[id]; link != nil {
 		return link.name
@@ -355,11 +365,11 @@ func (d *similarData) cacheSubject(id int64, s similarSubject) {
 
 func (d *similarData) evictSubject(id int64, s similarSubject) {
 	d.forgetTitles(id)
-	if _, inResults := d.resultLinks[id]; !inResults || len(s.ids) == 0 {
+	if _, inResults := d.resultLinks[id]; !inResults {
 		return
 	}
-	// The detail strip can display a cached result without another lookup.
-	// Losing its library match would bypass the library's cover protection.
+	// Keep the same names for the detail strip, library protection and source
+	// searches. An empty identity records that Bangumi had no matching work.
 	link := &similarIdentity{name: s.name, ids: s.ids}
 	for _, t := range s.titles() {
 		if key := titleKey(t); key != "" && !slices.Contains(link.titles, key) {

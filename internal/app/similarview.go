@@ -519,6 +519,8 @@ func (a *app) similarCoverIn(covers *similarCovers, media *anilist.Media, w, h, 
 		}
 		return nil
 	}
+	// Rebuilding the detail strip must not replay the arrival of a cached image.
+	animate := covers == &data.covers || image() == nil
 	box.Children(func() {
 		ui.Show(live(func() bool {
 			if near.Get() && a.similarInfo == data && generation == covers.generation {
@@ -527,7 +529,10 @@ func (a *app) similarCoverIn(covers *similarCovers, media *anilist.Media, w, h, 
 			return image() != nil
 		}), func() {
 			img := ui.Image(live(func() ui.ImageSource { return image() })).Fit(ui.Cover).Element
-			nsfwBlurred(img, a.similarBlur(media)).Style(style.Width(style.Fill), style.Height(style.Fill), fadeEnter(similarArrive))
+			nsfwBlurred(img, a.similarBlur(media)).Style(style.Width(style.Fill), style.Height(style.Fill))
+			if animate {
+				img.Style(fadeEnter(similarArrive))
+			}
 		})
 	})
 	return box

@@ -62,8 +62,23 @@ func (s *stripMemory) clearEntryCovers() {
 	s.entryURLs = [similarEntryCovers]string{}
 }
 
-// The strip can rebuild for a theme or layout change. Keep only its visible
-// set of thumbnails until the detail leaves the screen or the set changes.
+// When one thumbnail changes, reuse the other images and pending requests.
+// Old elements must no longer update the new strip's visibility counts.
+func (s *stripMemory) keepEntryCovers(urls [similarEntryCovers]string) {
+	if s.entryURLs == urls {
+		return
+	}
+	keep := make(map[string]bool, len(urls))
+	for _, url := range urls {
+		keep[url] = true
+	}
+	c := &s.entryCovers
+	c.generation++
+	clear(c.use)
+	c.prune(keep)
+	s.entryURLs = urls
+}
+
 func (a *app) similarEntryArt(d *detail, cell similarCell) {
 	items := a.similarEntryItems(cell.art)
 	items = items[:min(cell.covers, len(items))]
@@ -71,10 +86,7 @@ func (a *app) similarEntryArt(d *detail, cell similarCell) {
 	for i, it := range items {
 		urls[i] = it.media.Cover
 	}
-	if d.strip.entryURLs != urls {
-		d.strip.entryCovers.clear()
-		d.strip.entryURLs = urls
-	}
+	d.strip.keepEntryCovers(urls)
 	for _, it := range items {
 		a.similarCoverIn(&d.strip.entryCovers, it.media, similarEntryCoverW, similarEntryCoverH, radiusSM-2)
 	}
