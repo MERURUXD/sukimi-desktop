@@ -182,7 +182,13 @@ func TestTrackSyncResultStaysVisible(t *testing.T) {
 	h.until("library", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.click("虚构作品 1")
 	h.until("tracking", func() bool {
-		return h.a.detail != nil && !h.a.detail.loading && h.a.mangaTracking(1).loaded && len(h.a.mangaTracking(1).records) == 1
+		if h.a.detail == nil || h.a.detail.loading || !h.a.mangaTracking(1).loaded {
+			return false
+		}
+		// The tracker list and records arrive independently. The editor needs both to capture the binding.
+		v := h.a.trackView(1)
+		_, ok := v.tracker(tracker.ID)
+		return ok && len(v.records) == 1 && v.recordByID(record.ID, tracker.ID) != nil
 	})
 	act(func() { h.a.openTrackSheet(trackSheetEdit, 1, 1, 11) })()
 	h.until("editor", func() bool { return h.tt.HasText(zh.TrackingPush()) })
