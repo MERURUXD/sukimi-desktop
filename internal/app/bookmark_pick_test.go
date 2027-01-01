@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/shiki/client"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bookmarkmedia"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -168,37 +170,102 @@ func TestPickAllLoadsRest(t *testing.T) {
 	}
 }
 
+type bookmarkPickConn interface {
+	backend.Conn
+	backend.PageBookmarks
+}
+
+type heldBookmarkRemoval struct {
+	bookmarkPickConn
+	chapter            int
+	committed, release chan struct{}
+}
+
+func (c *heldBookmarkRemoval) SetPageBookmarks(ctx context.Context, chapter int, pages []int) error {
+	if chapter != c.chapter {
+		select {
+		case <-c.committed:
+			return c.bookmarkPickConn.SetPageBookmarks(ctx, chapter, pages)
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	err := c.bookmarkPickConn.SetPageBookmarks(ctx, chapter, pages)
+	close(c.committed)
+	select {
+	case <-c.release:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// Hold the successful reply while the other chapter fails. A reload can
+// already see the deletion on the server, before the UI starts its glide.
+func (b *bookmarkHarness) holdBookmarkRemoval(chapter int) func() {
+	c := &heldBookmarkRemoval{
+		bookmarkPickConn: b.a.conn.(bookmarkPickConn), chapter: chapter,
+		committed: make(chan struct{}), release: make(chan struct{}),
+	}
+	b.a.conn = c
+	release := sync.OnceFunc(func() {
+		b.a.conn = c.bookmarkPickConn
+		close(c.release)
+	})
+	b.t.Cleanup(release)
+	return release
+}
+
 func TestRemovePickedBookmarks(t *testing.T) {
 	b := newBookmarkHarness(t, bookmarkTitles, decemberMarks())
 	b.tt.Resize(1280, 820)
 	b.openBookmarks()
-	h := b.a.history
-	kept := b.key(1, 2, 3)
+	h, g := b.a.history, b.a.bookmarkGallery
+	first, kept, failed := b.key(0, 4, 7), b.key(1, 2, 3), b.key(0, 1, 2)
 	b.motionOn()
-	b.startPicking(b.key(0, 4, 7), b.key(0, 1, 2))
-	was := b.picture(kept)
+	b.startPicking(first, failed)
+	target, was := b.picture(first), b.picture(kept)
+	if target.W <= 0 || was.X-target.X <= 60 {
+		t.Fatalf("the pages must start in separate columns: %v and %v", target, was)
+	}
 	b.click(zh.GalleryRemove())
 	b.settle()
-	if !b.tt.HasText(zh.GalleryRemoveNote()) || len(b.a.bookmarkGallery.raw) != 5 {
+	if !b.tt.HasText(zh.GalleryRemoveNote()) || len(g.raw) != 5 {
 		t.Fatal("removal does not ask first")
 	}
 	b.mu.Lock()
-	b.deny = b.chs[0][1]
+	b.deny = failed.ChapterID
 	b.mu.Unlock()
+	release := b.holdBookmarkRemoval(first.ChapterID)
 	b.click(zh.GalleryRemoveConfirm(2))
-	b.until("partial removal", b.stage(pickRemoved))
+	b.until("failed chapter before the successful reply", func() bool {
+		return b.a.bookmarks.pages[first.ChapterID].pending &&
+			!b.a.bookmarks.pages[failed.ChapterID].pending && g.state == bookmarkGalleryReady
+	})
+	if at := b.picture(kept); !g.stale || len(g.raw) != 5 || absFloat32(at.X-was.X) > 1 {
+		t.Errorf("before the successful reply: stale=%v, %d pages, next page from %v to %v", g.stale, len(g.raw), was, at)
+	}
+	release()
+	b.until("successful reply", func() bool { return !b.a.bookmarks.pages[first.ChapterID].pending })
+	if at := b.picture(kept); len(g.raw) != 4 || absFloat32(at.X-was.X) > 60 {
+		t.Errorf("first removal frame: %d pages, next page moved from %v to %v", len(g.raw), was, at)
+	}
 	b.tt.Frame()
 	if at := b.picture(kept); absFloat32(at.X-was.X) > 60 {
 		t.Errorf("the next page jumped from %v to %v", was, at)
 	}
+	b.until("partial removal", b.stage(pickRemoved))
 	b.settle()
-	if got := b.picks(); !slices.Equal(got, []bookmarkmedia.Key{b.key(0, 1, 2)}) || !b.tt.HasText(zh.GalleryRemovePartly(1, 1)) {
+	if at := b.picture(kept); absFloat32(at.X-target.X) > 1 || absFloat32(at.Y-target.Y) > 1 {
+		t.Errorf("the next page settled at %v, want the first page's place %v", at, target)
+	}
+	if got := b.picks(); !slices.Equal(got, []bookmarkmedia.Key{failed}) || !b.tt.HasText(zh.GalleryRemovePartly(1, 1)) {
 		t.Fatalf("still picked: %v, shown: %q", got, b.tt.Texts())
 	}
 	b.mu.Lock()
 	b.deny = 0
 	b.mu.Unlock()
-	b.until("reload", func() bool { g := b.a.bookmarkGallery; return !g.stale && g.state == bookmarkGalleryReady })
+	b.until("reload", func() bool { return !g.stale && g.state == bookmarkGalleryReady })
 	b.settle()
 	b.click(zh.CommonRetry())
 	b.until("removal", func() bool { return h.marks.pick == nil })

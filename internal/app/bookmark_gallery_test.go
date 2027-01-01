@@ -1209,7 +1209,152 @@ func TestBookmarkGalleryRemovalAfterEarlierWriteNotBusy(t *testing.T) {
 	}
 }
 
+func TestBookmarkGalleryPagingAfterFailedRemoval(t *testing.T) {
+	first := backend.PageBookmark{MangaID: 10, ChapterID: 101, Page: 2}
+	last := backend.PageBookmark{MangaID: 10, ChapterID: 102, Page: 5}
+	for _, tc := range []struct {
+		name             string
+		failPage, remove bool
+	}{
+		{"removal fails before tail arrives", false, true},
+		{"tail fails before removal fails", true, true},
+		{"only tail fails", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			conn := newFakeBookmarkConn()
+			started, reply := make(chan struct{}), make(chan struct{})
+			firstRequest := true
+			conn.pageFn = func(ctx context.Context, _ backend.PageBookmarkQuery) (backend.Page[backend.PageBookmark], error) {
+				if firstRequest {
+					firstRequest = false
+					close(started)
+					if tc.failPage {
+						return backend.Page[backend.PageBookmark]{}, errors.New("tail failed")
+					}
+					select {
+					case <-reply:
+					case <-ctx.Done():
+						return backend.Page[backend.PageBookmark]{}, ctx.Err()
+					}
+				}
+				return backend.Page[backend.PageBookmark]{Items: []backend.PageBookmark{last}}, nil
+			}
+			conn.detailFn = func(context.Context, int, bool) (backend.MangaDetail, error) {
+				return backend.MangaDetail{Chapters: []backend.Chapter{{ID: 101, PageBookmarks: []int{2}}}}, nil
+			}
+			conn.setMarksFn = func(ctx context.Context, _ int, _ []int) error {
+				select {
+				case <-started:
+					// The server removed the first page but its acknowledgement was lost.
+					return backend.ErrBookmarkUnconfirmed
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+			rig := newGalleryTestRig(t, conn)
+			g := rig.a.ensureBookmarkGallery()
+			g.state, g.next, g.hasMore = bookmarkGalleryReady, "tail", true
+			g.raw = []backend.PageBookmark{first}
+			g.seen[bookmarkKeyOf(first)] = struct{}{}
+			rig.a.loadBookmarkGallery(g.filter, true)
+			if tc.failPage {
+				rig.settle()
+				if g.state != bookmarkGalleryFailed || !g.errMore {
+					t.Fatalf("expected a failed tail, got %v", g.state)
+				}
+			}
+			cursor, want := "tail", []backend.PageBookmark{first, last}
+			if tc.remove {
+				rig.a.removeBookmarkPages([]bookmarkRemovalTarget{{MangaID: 10, ChapterID: 101, Pages: []int{2}}}, nil)
+				rig.waitUntil("failed removal", func() bool { return g.removeOps == 0 })
+				if len(conn.setMarksCalls) != 1 || !g.stale {
+					t.Fatalf("writes=%v stale=%v, want one unconfirmed removal", conn.setMarksCalls, g.stale)
+				}
+				cursor, want = "", []backend.PageBookmark{last}
+			}
+			close(reply)
+			rig.settle()
+			if tc.failPage {
+				rig.a.retryBookmarkPage()
+			} else {
+				rig.a.openBookmarkPage(false)
+			}
+			rig.settle()
+			if len(conn.pageCalls) != 2 || conn.pageCalls[0].Cursor != "tail" || conn.pageCalls[1].Cursor != cursor {
+				t.Fatalf("expected tail then %q, got %+v", cursor, conn.pageCalls)
+			}
+			if g.state != bookmarkGalleryReady || g.stale || g.hasMore || !slices.Equal(g.raw, want) {
+				t.Fatalf("state=%v stale=%v more=%v pages=%v, want %v", g.state, g.stale, g.hasMore, g.raw, want)
+			}
+		})
+	}
+}
+
 func TestBookmarkGalleryRemovalFencesPendingLoad(t *testing.T) {
+	t.Run("refresh first", testBookmarkRefreshBeforeRemovalReply)
+	t.Run("removal first", testBookmarkRemovalBeforeRefresh)
+}
+
+func testBookmarkRefreshBeforeRemovalReply(t *testing.T) {
+	removed := backend.PageBookmark{MangaID: 10, ChapterID: 101, Page: 2}
+	kept := backend.PageBookmark{MangaID: 10, ChapterID: 101, Page: 5}
+	added := backend.PageBookmark{MangaID: 10, ChapterID: 102, Page: 1}
+	written, reply := make(chan struct{}), make(chan struct{})
+	conn := newFakeBookmarkConn()
+	conn.detailFn = func(context.Context, int, bool) (backend.MangaDetail, error) {
+		return backend.MangaDetail{Chapters: []backend.Chapter{{ID: 101, PageBookmarks: []int{2, 5}}}}, nil
+	}
+	conn.setMarksFn = func(ctx context.Context, _ int, _ []int) error {
+		close(written)
+		select {
+		case <-reply:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	conn.pageFn = func(ctx context.Context, _ backend.PageBookmarkQuery) (backend.Page[backend.PageBookmark], error) {
+		select {
+		case <-written:
+			return backend.Page[backend.PageBookmark]{Items: []backend.PageBookmark{kept, added}}, nil
+		case <-ctx.Done():
+			return backend.Page[backend.PageBookmark]{}, ctx.Err()
+		}
+	}
+	rig := newGalleryTestRig(t, conn)
+	release := sync.OnceFunc(func() { close(reply) })
+	t.Cleanup(release)
+	g := rig.a.ensureBookmarkGallery()
+	g.state = bookmarkGalleryReady
+	g.raw = []backend.PageBookmark{removed, kept}
+	for _, it := range g.raw {
+		g.seen[bookmarkKeyOf(it)] = struct{}{}
+	}
+
+	// The refresh reads the updated list while the write reply is still on its way.
+	rig.a.loadBookmarkGallery(g.filter, false)
+	rig.a.removeBookmarkPages([]bookmarkRemovalTarget{{MangaID: 10, ChapterID: 101, Pages: []int{2}}}, nil)
+	rig.waitUntil("refresh before removal reply", func() bool { return g.state != bookmarkGalleryLoading })
+	if g.state != bookmarkGalleryReady || !g.stale || g.removeOps != 1 || !slices.Equal(g.raw, []backend.PageBookmark{removed, kept}) {
+		t.Fatalf("refresh overtook the removal: state=%v stale=%v removing=%d pages=%v", g.state, g.stale, g.removeOps, g.raw)
+	}
+	rig.a.openBookmarkPage(true)
+	if g.state != bookmarkGalleryReady || !g.stale {
+		t.Fatal("reopening started a second refresh before the removal reply")
+	}
+	release()
+	rig.settle()
+	if g.removeOps != 0 || !g.stale || !slices.Equal(g.raw, []backend.PageBookmark{kept}) {
+		t.Fatalf("removal reply did not prune just the removed page: %v", g.raw)
+	}
+	rig.a.openBookmarkPage(true)
+	rig.settle()
+	if g.state != bookmarkGalleryReady || g.stale || !slices.Equal(g.raw, []backend.PageBookmark{kept, added}) {
+		t.Fatalf("the deferred refresh missed the added page: %v", g.raw)
+	}
+}
+
+func testBookmarkRemovalBeforeRefresh(t *testing.T) {
 	removedKey := backend.PageBookmark{MangaID: 10, ChapterID: 101, Title: "Manga 10", SourceID: "s1", Page: 2}
 	kept := backend.PageBookmark{MangaID: 10, ChapterID: 101, Title: "Manga 10", SourceID: "s1", Page: 5}
 	summaryEntered := make(chan struct{})

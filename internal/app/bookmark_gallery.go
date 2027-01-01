@@ -197,7 +197,7 @@ type bookmarkGallery struct {
 	metaFailed map[int]bool
 	next       string
 	hasMore    bool
-	stale      bool
+	stale      bool // Already loaded pages need to be read again.
 	err        error
 	errMore    bool // err came from loading further pages, not the list itself.
 	rev        int  // Changes with raw and meta, for views that keep what they built.
@@ -471,11 +471,20 @@ func (a *app) loadBookmarkGallery(filter bookmarkGalleryFilter, more bool) {
 				default:
 					g.state = bookmarkGalleryFailed
 					g.err, g.errMore = res.err, more
-					g.stale = true
+					// A failed append alone doesn't invalidate the pages already shown.
+					if !more {
+						g.stale = true
+					}
 				}
 				return
 			}
 
+			// A refresh already in flight can see a removal before its write reply.
+			// Let that reply move the remaining pages, then read the list again.
+			if !more && g.removeOps > 0 && len(g.raw) > 0 {
+				a.markBookmarkGalleryStale()
+				return
+			}
 			before := maps.Clone(g.seen)
 			if !more {
 				g.meta = map[int]bookmarkMangaMeta{}
@@ -1126,7 +1135,8 @@ func (a *app) removeBookmarkPages(targets []bookmarkRemovalTarget, done func(boo
 						a.bookmarks.pagesDistrusted[mangaID] = a.bookmarks.revision
 					}
 					if g == a.bookmarkGallery {
-						g.stale = true
+						// A pending append can't reconcile a write to an earlier page.
+						a.markBookmarkGalleryStale()
 					}
 					res.Failed = append(res.Failed, bookmarkChapterRemovalResult{
 						MangaID:   mangaID,
