@@ -100,14 +100,25 @@ func (a *app) runLayoutClear() {
 				for id := range w.queued {
 					a.sendLayout(id)
 				}
-				if a.reader != nil {
-					// Edits made while the clear was pending are owed to the server now.
-					a.pushPrefs()
-				}
+				a.pushClearedPrefs()
 			}
 			a.settleQuit()
 		}
 	})
+}
+
+// A first open during a pending clear has no trusted metadata. The successful
+// clear confirms an empty baseline, unless this source already has a newer one.
+func (a *app) pushClearedPrefs() {
+	rec := a.readerRecord(false)
+	if rec == nil || a.reader.cfg == nil {
+		return
+	}
+	id := a.reader.d.m.id
+	if _, known := rec.Synced[id]; !known && len(rec.DirtyFor(id)) > 0 {
+		a.mergeServerPrefs(a.reader, nil)
+	}
+	a.pushPrefs()
 }
 
 func (a *app) layoutIndexRow() {

@@ -413,6 +413,62 @@ func TestLayoutClearFailureDropsQueuedWritesAndRecovers(t *testing.T) {
 	}
 }
 
+func TestLayoutClearFailureFirstOpenResumesAcrossMetadataRead(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.fake.SetMangaMeta(2, "sukimi.reader.mode", "webtoon")
+	g := gateOps(t, h)
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 2") })
+	act(func() { h.a.prefAccount(true).Record(readerprefs.MangaKey(3), true).Put("fit", "width") })()
+	g.arm("ClearReaderMeta")
+	act(h.a.clearLayouts)()
+	g.wait(t, "ClearReaderMeta")
+	h.openReader("虚构作品 2", row2)
+	h.until("first open during clear", func() bool { return h.a.reader != nil && h.a.reader.cfg != nil })
+	act(func() {
+		h.a.setFit("width")
+		h.a.setFit("screen")
+	})()
+	h.fake.SetFailWrites(true)
+	g.release("ClearReaderMeta")
+	h.until("failed clear", func() bool { return !h.a.metaWrites.busy() })
+	h.fake.SetFailWrites(false)
+	act(h.a.leaveReader)()
+	h.settle()
+	act(h.a.closeDetail)()
+	h.settle()
+
+	// Restore only the persisted intent, then finish the clear before the reader opens.
+	act(func() {
+		h.a.prefs = openPrefs(h.a.cfg)
+		h.a.metaWrites = metaWriter{}
+	})()
+	if !h.a.clearPending() {
+		t.Fatal("pending clear was not persisted")
+	}
+	rec := h.a.prefAccount(false).Record(readerprefs.MangaKey(2), false)
+	if rec == nil || !slices.Contains(rec.DirtyFor(2), "fit") || len(rec.Synced) != 0 {
+		t.Fatalf("missing pending first-open reset after reload: %+v", rec)
+	}
+	g.arm("ClearReaderMeta")
+	act(h.a.resumeLayoutClear)()
+	g.wait(t, "ClearReaderMeta")
+	g.arm("ChapterPages")
+	h.openReader("虚构作品 2", row2)
+	g.wait(t, "ChapterPages")
+	g.release("ClearReaderMeta")
+	h.until("resumed clear", func() bool { return !h.a.clearPending() })
+	g.release("ChapterPages")
+	h.until("reopened and settled", func() bool {
+		return h.a.reader != nil && h.a.reader.cfg != nil && !h.a.metaWrites.busy()
+	})
+	meta := h.fake.MangaMeta(2)
+	if meta["sukimi.reader.fit"] != "screen" || meta["sukimi.reader.mode"] != "" || len(rec.DirtyFor(2)) != 0 {
+		t.Fatalf("first-open reset did not survive the clear: metadata=%v, dirty=%v", meta, rec.DirtyFor(2))
+	}
+}
+
 // After a bulk clear fails with multiple works queued, clearing w.queued unblocks both
 // manual retry from Settings and app quit without waiting for quitWait.
 func TestLayoutClearFailureAllowsSettingsRetryAndQuit(t *testing.T) {
