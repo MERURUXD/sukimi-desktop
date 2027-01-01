@@ -24,6 +24,24 @@ func TestNaturalCompare(t *testing.T) {
 	}
 }
 
+func TestNaturalCompareSharedPrefix(t *testing.T) {
+	for _, tc := range []struct {
+		a, b string
+		want int
+	}{
+		{"星海巡游 第 19 话", "星海巡游 第 100 话", -1},
+		{"星海巡游 0002", "星海巡游 2", 0},
+		{"巡游🪐 Édition 8", "巡游🪐 édition 02", 1},
+		{"巡游K 03", "巡游K 3", 0},
+		{"星海", "星海巡游", -1},
+		{"\xff第 9 话", "\ufffd第 10 话", -1}, // Same decoded rune, different widths.
+	} {
+		if got, back := naturalCompare(tc.a, tc.b), naturalCompare(tc.b, tc.a); got != tc.want || back != -tc.want {
+			t.Errorf("compare %q and %q = %d, reversed = %d, want %d and %d", tc.a, tc.b, got, back, tc.want, -tc.want)
+		}
+	}
+}
+
 func TestShelfSortsMissingValuesLast(t *testing.T) {
 	all := []*manga{
 		{title: "没读过", read: 0},
@@ -116,5 +134,20 @@ func BenchmarkShelfApply(b *testing.B) {
 				s.apply(all)
 			}
 		})
+	}
+}
+
+// Exercise different prefixes as well as volume numbers within a series.
+func BenchmarkShelfMixedTitles(b *testing.B) {
+	words := []string{"远方", "雪原", "星", "灯塔", "白昼", "初夏", "港口", "空", "青", "旅", "光", "森", "アルバム", "Luna", "Day", "山"}
+	all := benchLibrary(2000)
+	for i, m := range all {
+		k := i * 73 % len(all)
+		m.title = words[k%len(words)] + words[k/len(words)%len(words)] + " " + strconv.Itoa(k/(len(words)*len(words))+1)
+	}
+	s := shelf{sort: "title"}
+	b.ReportAllocs()
+	for b.Loop() {
+		s.apply(all)
 	}
 }
