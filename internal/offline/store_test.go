@@ -74,6 +74,40 @@ func TestMayTrackDoesNotWaitForStore(t *testing.T) {
 	}
 }
 
+func TestShelfAndSavedManga(t *testing.T) {
+	m := work()
+	m.Author, m.Cover = "夜雨", true
+	m.Chapters[1].Pages = 2
+	m.Chapters[2].Pages = 4
+	// A merged chapter may still have a copy in both manifests.
+	other := Manga{ID: 4, Title: "雨巷 新版", Chapters: []Chapter{{ID: 72, Pages: 2}}}
+	unsaved := Manga{ID: 8, Chapters: []Chapter{{ID: 81}}}
+	s := &Store{idx: index{Mangas: []*Manga{&m, &unsaved, &other}}}
+	s.reindex()
+	want := []ShelfItem{
+		{ID: 7, Title: m.Title, Author: m.Author, Cover: true, Saved: 2},
+		{ID: 4, Title: other.Title, Saved: 1},
+	}
+	got := s.Shelf()
+	if !slices.Equal(got, want) {
+		t.Fatalf("shelf = %+v, want %+v", got, want)
+	}
+	for _, id := range []int{8, 9} {
+		if _, ok := s.SavedManga(id); ok {
+			t.Errorf("title %d should not appear without a readable copy", id)
+		}
+	}
+	snap, ok := s.SavedManga(7)
+	if !ok || snap.ID != m.ID || snap.Title != m.Title || !slices.Equal(snap.Chapters, m.Chapters) {
+		t.Fatalf("lost chapter order or metadata: %+v", snap)
+	}
+	snap.Chapters[1].Pages = 0
+	got[0].Title = "changed"
+	if fresh, ok := s.SavedManga(7); !ok || fresh.Chapters[1].Pages != 2 || !slices.Equal(s.Shelf(), want) {
+		t.Fatal("mutating a returned snapshot changed the store")
+	}
+}
+
 func TestSavedChapterOwnersSnapshot(t *testing.T) {
 	s := open(t, t.TempDir())
 	if err := s.PutManga(work(), 1); err != nil {

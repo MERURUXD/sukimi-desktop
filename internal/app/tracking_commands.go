@@ -101,6 +101,7 @@ func (a *app) nextTrackCommand(id int) {
 	records, loaded := slices.Clone(m.records), m.loaded
 	t := a.trackingData()
 	trackers, trackersLoaded, trackerVersion := slices.Clone(t.trackers), t.loaded, t.version
+	workRev, batch := a.similarInfo.bindingRevision()
 	a.later(func() func() {
 		result := runTrackCommand(ctx, s, id, command, records, loaded, trackers, trackersLoaded)
 		return func() {
@@ -121,14 +122,24 @@ func (a *app) nextTrackCommand(id int) {
 			for _, u := range result.unread {
 				a.saved(u, result.saved, func(ch *chapter) { ch.read = true })
 			}
-			if result.changed > 0 || result.bindingAttempted {
+			// Even when there is no progress to push, the fresh read may
+			// have found a binding changed on another device.
+			if result.changed > 0 || result.bindingAttempted || result.err == nil && result.loaded && !result.byWork {
 				// Interpret the records with the command's own snapshot. A newer
 				// tracker refresh may have started without publishing its list yet.
 				used := trackers
 				if result.trackers != nil {
 					used = result.trackers
 				}
-				a.similarTracksChanged(id, command, result, used)
+				currentWork, currentBatch := a.similarInfo.bindingRevision()
+				if result.byWork || (workRev == currentWork && batch == currentBatch) {
+					a.similarTracksChanged(id, command, result, used)
+				} else if result.bindingAttempted || command.kind == trackFetch || command.kind == trackUpdate {
+					// Its initial read predates a regrouping or another batch. Confirm
+					// the write without restoring stale records from other sites.
+					a.invalidateSimilarBindings()
+					a.loadSimilarLinks()
+				}
 			}
 			a.nextTrackCommand(id)
 			a.evictTracking(id)

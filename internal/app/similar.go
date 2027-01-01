@@ -92,6 +92,7 @@ type similarData struct {
 	keysLRU     similarLRU[int64]
 	covers      similarCovers
 	links       similarLinks
+	workRev     int                 // Changes that can invalidate a single-manga command's scope.
 	workRequest *similarLinkRequest // Work writes also affect the detail after the page closes.
 	recheckWork bool                // Retry a failed confirmation on the next read.
 	library     similarLibrary
@@ -526,7 +527,8 @@ func (a *app) loadSimilarWithBinding(p *similarPage, step *similarStep, binding 
 		seek.manga, seek.title = step.m.id, step.m.title
 		if match, ok := data.matched[step.m.id]; ok {
 			seek.known = match
-		} else if id := a.cfg.SimilarWorks[a.similarKey(step.m)]; id > 0 {
+		} else if id := a.cfg.SimilarWorks[a.similarKey(step.m)]; id > 0 && binding == nil {
+			// A binding recheck has already ruled out a current manual choice.
 			seek.known = similarMatch{id: id, sure: true, chosen: true}
 		}
 	}
@@ -583,13 +585,16 @@ func (a *app) acceptSimilar(p *similarPage, step *similarStep, got *anilist.Simi
 	data := a.similarStore()
 	data.setResult(got.Media.ID, got)
 	if step.m != nil {
+		match.chosen = (match.chosen && match.id == got.Media.ID) || a.cfg.SimilarWorks[a.similarKey(step.m)] == got.Media.ID
 		match.id, match.mal = got.Media.ID, got.Media.MALID
-		match.chosen = match.chosen || a.cfg.SimilarWorks[a.similarKey(step.m)] == match.id
 		a.setSimilarMatch(step.m.id, match)
 	}
 	// A late binding replaces an untouched prompt, but never a correction the user started.
 	if step.fix != nil && step.fix.automatic {
 		step.fix = nil
+	}
+	if step.seed.ID != got.Media.ID {
+		step.resetFilters()
 	}
 	step.seed, step.sure, step.state, step.missing = got.Media, match.sure, loadState{loaded: true}, false
 	a.nameSimilar(p, got)
@@ -699,6 +704,10 @@ func (a *app) similarItems(step *similarStep) []similarItem {
 	add(got.Recommendations, false)
 	add(got.Series, true)
 	return out
+}
+
+func (s *similarStep) resetFilters() {
+	s.sel, s.tags, s.shelf = 0, nil, similarAll
 }
 
 func (s *similarStep) filtered() bool { return len(s.tags) > 0 || s.shelf != similarAll }
@@ -892,6 +901,7 @@ func (a *app) fixSimilar(p *similarPage, step *similarStep, media anilist.Media)
 	}
 	a.setSimilarMatch(step.m.id, similarMatch{id: media.ID, mal: media.MALID, sure: true, chosen: true})
 	p.cancelFix()
-	step.seed, step.sure, step.sel, step.tags, step.shelf, step.fix = media, true, 0, nil, similarAll, nil
+	step.resetFilters()
+	step.seed, step.sure, step.fix = media, true, nil
 	a.loadSimilar(p, step)
 }

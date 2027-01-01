@@ -43,6 +43,7 @@ type similarLinks struct {
 type similarLinkRequest struct {
 	conn   backend.Conn
 	ids    []int
+	newer  map[int]bool // Members confirmed individually after the batch started.
 	cancel context.CancelFunc
 }
 
@@ -121,9 +122,21 @@ func (a *app) cancelSimilarLinks() {
 	}
 }
 
+// Commands and batch requests can finish in either order. Compare their
+// starting points even if the page closed and has since been reopened.
+func (d *similarData) bindingRevision() (work, batch int) {
+	if d == nil {
+		return -1, 0
+	}
+	return d.workRev, d.links.asked
+}
+
 // Member assignments can change without changing the set of library IDs.
 // Retain the last confirmed view until TracksOf succeeds, even after leaving the page.
 func (a *app) invalidateSimilarBindings() {
+	if d := a.similarInfo; d != nil {
+		d.workRev++ // A command can outlive even an empty recommendation page.
+	}
 	if a.hasSimilarBindings() {
 		a.cancelSimilarLinks()
 		a.similarInfo.recheckWork = true
@@ -161,26 +174,25 @@ func (a *app) syncSimilarLinks() {
 	}
 	if d := a.similarInfo; d != nil {
 		d.library = similarLibrary{}
-		d.links.bangumi = false
-		for id, links := range d.links.of {
+		for id := range d.links.of {
 			if a.mangaByID(id) == nil {
 				delete(d.links.of, id)
-				continue
-			}
-			for _, link := range links {
-				if strings.HasPrefix(link.key, siteBangumi+":") {
-					d.links.bangumi = true
-					break
-				}
 			}
 		}
+		d.links.bangumi = d.links.hasBangumi()
 	}
 	a.loadSimilarLinks()
 }
 
-func (a *app) refreshSimilarLinks() {
-	a.cancelSimilarLinks()
-	a.syncSimilarLinks()
+func (l *similarLinks) hasBangumi() bool {
+	for _, links := range l.of {
+		for _, link := range links {
+			if strings.HasPrefix(link.key, siteBangumi+":") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Repeated opens can share a read until the page or library changes.
@@ -258,7 +270,7 @@ func (a *app) readSimilarLinks(parent context.Context, pending **similarLinkRequ
 			}
 			if work {
 				data.recheckWork = false
-				a.confirmSimilarBindings(ids, tracks, trackers)
+				a.confirmSimilarBindings(ids, tracks, trackers, req.newer)
 				if len(library) == 0 {
 					return
 				}
@@ -267,23 +279,37 @@ func (a *app) readSimilarLinks(parent context.Context, pending **similarLinkRequ
 				}
 			}
 			got := similarLinksOf(trackers, tracks)
+			if len(req.newer) > 0 {
+				// Apply the rest of the batch without undoing a newer command.
+				for id := range req.newer {
+					if links := data.links.of[id]; len(links) > 0 {
+						got.of[id] = links
+					} else {
+						delete(got.of, id)
+					}
+				}
+				got.bangumi = got.hasBangumi()
+			}
 			data.links.of = got.of
 			data.links.bangumi = got.bangumi
 			data.links.version = version
-			p := a.similar
-			if p == nil {
-				return
-			}
-			for _, step := range p.trail { // Bindings to Bangumi call for its entries of the works.
-				if got := data.results[step.seed.ID]; got != nil && step.state.loaded {
-					a.nameSimilar(p, got)
-				}
-			}
+			a.nameSimilarTrail()
 		}
 	})
 }
 
-func (a *app) confirmSimilarBindings(ids []int, tracks []backend.Track, trackers []backend.Tracker) {
+// A new Bangumi binding can call for titles even when the page is not in Chinese.
+func (a *app) nameSimilarTrail() {
+	if p := a.similar; p != nil {
+		for _, step := range p.trail {
+			if got := a.similarInfo.results[step.seed.ID]; got != nil && step.state.loaded {
+				a.nameSimilar(p, got)
+			}
+		}
+	}
+}
+
+func (a *app) confirmSimilarBindings(ids []int, tracks []backend.Track, trackers []backend.Tracker, newer map[int]bool) {
 	byManga := make(map[int][]backend.Track)
 	// A title miss has no cached match. A later work binding can still resolve it.
 	pending := make(map[int]bool)
@@ -295,7 +321,7 @@ func (a *app) confirmSimilarBindings(ids []int, tracks []backend.Track, trackers
 		}
 	}
 	for _, id := range ids {
-		if _, ok := a.similarInfo.matched[id]; ok || pending[id] {
+		if _, ok := a.similarInfo.matched[id]; !newer[id] && (ok || pending[id]) {
 			byManga[id] = nil
 		}
 	}
@@ -502,37 +528,18 @@ func (a *app) similarChoice(m *manga) int64 {
 	return 0
 }
 
-// A single-manga write only replaces records of the affected site.
-func (l *similarLinks) replaceSite(manga int, site string, current []similarLink) {
-	onSite := func(link similarLink) bool { return strings.HasPrefix(link.key, site+":") }
-	links := slices.DeleteFunc(l.of[manga], onSite)
-	for _, link := range current {
-		if onSite(link) {
-			links = append(links, link)
-		}
-	}
-	if len(links) == 0 {
-		delete(l.of, manga)
-		return
-	}
-	if l.of == nil {
-		l.of = make(map[int][]similarLink)
-	}
-	l.of[manga] = links
-}
-
 func (a *app) similarTracksChanged(manga int, command trackCommand, result trackCommandResult, trackers []backend.Tracker) {
 	d := a.similarInfo
 	if !a.hasSimilarBindings() {
 		return
 	}
+	write := command.kind == trackBind || command.kind == trackUnbind
 	if result.byWork || result.bindingAttempted && result.err != nil {
+		if !write && d.workRequest != nil {
+			return // Work progress and metadata updates can share the confirmation.
+		}
 		// A work projection can mix members. A failed write response can hide
 		// a successful change. In both cases only TracksOf can confirm the result.
-		write := command.kind == trackBind || command.kind == trackUnbind
-		if !write && d.workRequest != nil {
-			return // Progress and metadata refreshes can share the pending confirmation.
-		}
 		match, cached := d.matched[manga]
 		refresh := a.similar != nil && command.kind != trackPush && command.kind != trackPull
 		if write || refresh || cached && !match.agreesWith(similarTracked(result.records, trackers)) {
@@ -543,27 +550,50 @@ func (a *app) similarTracksChanged(manga int, command trackCommand, result track
 		}
 		return
 	}
-	defer a.refreshSimilarLinks()
-	if command.kind != trackBind && command.kind != trackUnbind {
-		if _, ok := d.matched[manga]; ok && result.loaded {
-			a.recheckSimilarMatch(manga, result.records, trackers)
+	if d.recheckWork && d.workRequest == nil {
+		defer a.loadSimilarLinks() // Retry a failed confirmation after applying this command.
+	}
+	if !result.loaded || len(trackers) == 0 {
+		return
+	}
+	// Single-manga commands reread all bindings before applying the change.
+	// Their confirmed records supersede just this member of any older batch.
+	req := d.workRequest
+	if req == nil && a.similar != nil {
+		req = a.similar.linkRequest
+	}
+	if req != nil {
+		if req.newer == nil {
+			req.newer = map[int]bool{}
 		}
-		return
-	}
-	i := slices.IndexFunc(trackers, func(t backend.Tracker) bool { return t.ID == command.trackerID })
-	if i < 0 {
-		return
-	}
-	site := trackerSite(trackers[i].Name)
-	if site == "" {
-		return
+		req.newer[manga] = true
 	}
 	if a.mangaByID(manga) != nil {
-		d.links.replaceSite(manga, site, similarLinksOf(trackers, result.records).of[manga])
+		hadBangumi := d.links.bangumi
+		d.updateSimilarLinks(manga, similarLinksOf(trackers, result.records).of[manga])
+		if !hadBangumi && d.links.bangumi {
+			a.nameSimilarTrail()
+		}
 	}
-	if site == siteAniList || site == siteMAL {
+	if _, cached := d.matched[manga]; cached || write || d.workRequest != nil {
 		a.recheckSimilarMatch(manga, result.records, trackers)
 	}
+}
+
+func (d *similarData) updateSimilarLinks(manga int, links []similarLink) {
+	if slices.Equal(d.links.of[manga], links) {
+		return
+	}
+	if len(links) == 0 {
+		delete(d.links.of, manga)
+	} else {
+		if d.links.of == nil {
+			d.links.of = make(map[int][]similarLink)
+		}
+		d.links.of[manga] = links
+	}
+	d.library = similarLibrary{}
+	d.links.bangumi = d.links.hasBangumi()
 }
 
 func (m similarMatch) agreesWith(id, mal int64) bool {
@@ -611,6 +641,7 @@ func (a *app) recheckSimilarMatch(manga int, records []backend.Track, trackers [
 			continue
 		}
 		// A dormant step must not revive its old seed, even if its result is cached.
+		step.resetFilters()
 		step.seed, step.sure, step.missing, step.state = anilist.Media{}, false, false, loadState{}
 		if step == p.step() {
 			a.loadSimilarWithBinding(p, step, &binding)
