@@ -372,7 +372,7 @@ func (a *app) browseView() {
 		m := locales.In(c.Locale())
 		scroll := b.list.state()
 		rowsMemo := ui.NewMemoFunc(func() []browseListRow {
-			epoch.Get()
+			contentEpoch.Get()
 			data := b.rows(a.cfg.PinnedSources, b.extLang.current(a.defaultExtLangs(b)), a.nsfwMarks())
 			out := make([]browseListRow, 0, 2+len(data))
 			out = append(out, browseListRow{key: browseRowKey{tag: 0}, kind: 0})

@@ -658,7 +658,7 @@ func (a *app) libraryView() {
 		rowW := a.rowRoom(room, tileCols)
 
 		rowsMemo := ui.NewMemoFunc(func() []shelfListRow {
-			epoch.Get()
+			contentEpoch.Get()
 			a.refreshShelf()
 			w := room()
 			if w > 0 {

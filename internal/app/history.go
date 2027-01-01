@@ -261,8 +261,9 @@ func (a *app) historyView() {
 	markCols := ui.NewMemo(func() int { return tileCols(room()) })
 	markW := a.rowRoom(room, tileCols)
 
+	revision := ui.NewMemo(live(a.feedRevision))
 	rowsMemo := ui.NewMemoFunc(func() []historyListRow {
-		epoch.Get()
+		revision.Get()
 		if h.marks.on {
 			cols := markCols.Get()
 			deal.deal(0)
@@ -393,14 +394,15 @@ func (a *app) historyView() {
 				a.bookmarkRow(h, r.line, r.cols, markW, cells, markDeal)
 			case 1:
 				type dayHead struct{ label, count string }
-				ui.DynamicOn(live(func() dayHead {
+				ui.DynamicOn(func() dayHead {
+					revision.Get()
 					b := a.buildHistory(h)
 					if ln := r.line; ln.day >= 0 && ln.day < len(b.days) {
 						g := b.days[ln.day]
 						return dayHead{feedDayLabel(m, g.date, a.now, true), m.HistorySeriesCount(len(g.entries))}
 					}
 					return dayHead{}
-				}), func(hd dayHead) {
+				}, func(hd dayHead) {
 					if hd.label != "" {
 						head := sectionHead(hd.label, hd.count, nil).Style(style.Padding(a.pagePad(30, shelfRight, 10, feedPad)))
 						cells.addDealt(a, deal, r.key, head)
@@ -409,7 +411,10 @@ func (a *app) historyView() {
 			default:
 				// Rows remake only when what they show changes; covers and opening state bind their own.
 				a.feedRow(r.line, r.cols, rowW, func(j int) {
-					ui.DynamicOn(live(func() historyCellKey { return a.historyCellKey(m, h, r.line.day, j) }), func(k historyCellKey) {
+					ui.DynamicOn(func() historyCellKey {
+						revision.Get()
+						return a.historyCellKey(m, h, r.line.day, j)
+					}, func(k historyCellKey) {
 						if k.m == nil {
 							return
 						}
