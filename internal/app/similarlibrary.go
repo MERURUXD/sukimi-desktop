@@ -270,13 +270,14 @@ func (a *app) readSimilarLinks(parent context.Context, pending **similarLinkRequ
 			}
 			if work {
 				data.recheckWork = false
-				a.confirmSimilarBindings(ids, tracks, trackers, req.newer)
-				if len(library) == 0 {
-					return
-				}
-				if len(ids) != len(library) {
-					tracks = slices.DeleteFunc(slices.Clone(tracks), func(t backend.Track) bool { return a.mangaByID(t.MangaID) == nil })
-				}
+			}
+			// A page refresh can also see a binding changed on another device.
+			a.confirmSimilarBindings(ids, tracks, trackers, req.newer)
+			if len(library) == 0 {
+				return
+			}
+			if len(ids) != len(library) {
+				tracks = slices.DeleteFunc(slices.Clone(tracks), func(t backend.Track) bool { return a.mangaByID(t.MangaID) == nil })
 			}
 			got := similarLinksOf(trackers, tracks)
 			if len(req.newer) > 0 {
@@ -528,12 +529,20 @@ func (a *app) similarChoice(m *manga) int64 {
 	return 0
 }
 
+func (p *similarPage) awaitingMatch(manga int) bool {
+	return p != nil && slices.ContainsFunc(p.trail, func(step *similarStep) bool {
+		return step.m != nil && step.m.id == manga && (step.missing || step.state.loading)
+	})
+}
+
 func (a *app) similarTracksChanged(manga int, command trackCommand, result trackCommandResult, trackers []backend.Tracker) {
 	d := a.similarInfo
 	if !a.hasSimilarBindings() {
 		return
 	}
 	write := command.kind == trackBind || command.kind == trackUnbind
+	id, mal := similarTracked(result.records, trackers)
+	waiting := (id > 0 || mal > 0) && a.similar.awaitingMatch(manga)
 	if result.byWork || result.bindingAttempted && result.err != nil {
 		if !write && d.workRequest != nil {
 			return // Work progress and metadata updates can share the confirmation.
@@ -542,7 +551,8 @@ func (a *app) similarTracksChanged(manga int, command trackCommand, result track
 		// a successful change. In both cases only TracksOf can confirm the result.
 		match, cached := d.matched[manga]
 		refresh := a.similar != nil && command.kind != trackPush && command.kind != trackPull
-		if write || refresh || cached && !match.agreesWith(similarTracked(result.records, trackers)) {
+		needsMatch := waiting && a.similar.loadBinding == nil
+		if write || refresh || needsMatch || cached && !match.agreesWith(id, mal) {
 			a.invalidateSimilarBindings()
 		}
 		if d.recheckWork {
@@ -575,7 +585,7 @@ func (a *app) similarTracksChanged(manga int, command trackCommand, result track
 			a.nameSimilarTrail()
 		}
 	}
-	if _, cached := d.matched[manga]; cached || write || d.workRequest != nil {
+	if _, cached := d.matched[manga]; cached || waiting || write || d.workRequest != nil {
 		a.recheckSimilarMatch(manga, result.records, trackers)
 	}
 }
@@ -630,7 +640,13 @@ func (a *app) recheckSimilarMatch(manga int, records []backend.Track, trackers [
 		return
 	}
 	for _, step := range p.trail {
-		if step.m == nil || step.m.id != manga || !ok && a.cfg.SimilarWorks[a.similarKey(step.m)] > 0 {
+		if step.m == nil || step.m.id != manga {
+			continue
+		}
+		// Keep a manual choice while resolving it. A completed miss or a
+		// recheck already following a binding has ruled out the saved ID.
+		retrying := step.missing || step.state.loading && p.loadBinding != nil
+		if !ok && !retrying && a.cfg.SimilarWorks[a.similarKey(step.m)] > 0 {
 			continue
 		}
 		binding := similarBinding{id: id, mal: mal}

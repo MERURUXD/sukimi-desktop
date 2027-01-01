@@ -124,7 +124,8 @@ func (a *app) nextTrackCommand(id int) {
 			}
 			// Even when there is no progress to push, the fresh read may
 			// have found a binding changed on another device.
-			if result.changed > 0 || result.bindingAttempted || result.err == nil && result.loaded && !result.byWork {
+			fresh := result.err == nil && result.loaded && (!result.byWork || a.similar.awaitingMatch(id))
+			if result.changed > 0 || result.bindingAttempted || fresh {
 				// Interpret the records with the command's own snapshot. A newer
 				// tracker refresh may have started without publishing its list yet.
 				used := trackers

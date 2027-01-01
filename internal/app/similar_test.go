@@ -3199,6 +3199,151 @@ func TestSimilarWorkLateUnbindAfterRegroup(t *testing.T) {
 	}
 }
 
+// The server can regroup works without a link action on this device.
+func TestSimilarWorkRegroupFromLibrary(t *testing.T) {
+	for _, marks := range []string{"ready", "kept", "unavailable"} {
+		t.Run(marks, func(t *testing.T) {
+			c := &similarBindingConn{track: backend.Track{ID: 7, MangaID: 11, TrackerID: 1, RemoteID: "1"}}
+			a, next := newQueuedSimilarApp(t, c)
+			a.clearSimilar()
+			project := func(member int) {
+				work := backend.Work{ID: 7, Revision: 1, PrimaryMangaID: 11, MangaIDs: []int{11, member}}
+				a.acceptShelfWorks(backend.WorkLibrary{Entries: []backend.WorkLibraryEntry{{Work: work, Manga: backend.Manga{ID: 11}}}})
+			}
+			install := func() {
+				a.acceptLibrarySnapshot([]*manga{{id: 11}}, nil, nil, 0, 0)
+			}
+			project(12)
+			install()
+			a.setSimilarMatch(11, similarMatch{id: 1, bound: true, sure: true})
+			p := &a.marks.personal
+			p.ready, p.kept = marks == "ready", marks == "kept"
+			if p.ready || p.kept {
+				p.groups = map[int]*backend.WorkMarkGroup{11: {Work: backend.Work{ID: 7, Revision: 1, PrimaryMangaID: 11, MangaIDs: []int{11, 12}}}}
+			}
+			project(12)
+			install()
+			if a.inflight.Load() != 0 {
+				t.Fatal("an unchanged group started a confirmation on a closed page")
+			}
+			c.track.RemoteID = "3"
+			project(13)
+			if a.inflight.Load() != 0 {
+				t.Fatal("confirmation ran before installing the new library")
+			}
+			install()
+			if a.inflight.Load() != 1 {
+				t.Fatal("the new library did not recheck a regrouped work")
+			}
+			confirm := next()
+			project(13)
+			install()
+			confirm()
+			if a.inflight.Load() != 0 || a.similarInfo.matched[11].id != 0 || a.similarEntry(&anilist.Media{ID: 3}) != a.mangas[0] {
+				t.Fatal("group confirmation was restarted or left the previous inherited match")
+			}
+		})
+	}
+}
+
+func TestSimilarWorkRemoteSplitAndShelfEdit(t *testing.T) {
+	c := &similarBindingConn{}
+	a, next := newQueuedSimilarApp(t, c)
+	a.clearSimilar()
+	w := backend.Work{ID: 7, Revision: 1, PrimaryMangaID: 11, MangaIDs: []int{11, 12}}
+	refresh := func(work backend.Work) {
+		a.acceptShelfWorks(backend.WorkLibrary{Entries: []backend.WorkLibraryEntry{{Work: work, Manga: backend.Manga{ID: 11}}}})
+		a.acceptLibrarySnapshot([]*manga{{id: 11}}, nil, nil, 0, 0)
+	}
+	refresh(w)
+	a.setSimilarMatch(11, similarMatch{id: 1, bound: true, sure: true})
+	a.marks.personal = personalMarkState{ready: true, groups: map[int]*backend.WorkMarkGroup{11: {Work: w}}}
+	w.Revision++
+	refresh(w)
+	if a.inflight.Load() != 0 || a.similarInfo.matched[11].id != 1 {
+		t.Fatal("shelf edit invalidated an unchanged binding")
+	}
+	refresh(backend.Work{PrimaryMangaID: 11})
+	if a.inflight.Load() != 1 {
+		t.Fatal("a split did not recheck the old match")
+	}
+	next()()
+	if a.similarInfo.matched[11].id != 0 {
+		t.Fatal("a split kept the inherited identity")
+	}
+}
+
+func TestSimilarLinksPushResolvesPendingTitle(t *testing.T) {
+	for _, phase := range []string{"missing", "loading", "editing", "missing choice"} {
+		t.Run(phase, func(t *testing.T) {
+			c := &similarSyncConn{&similarBindingConn{}}
+			a, next := newQueuedSimilarLoads(t, c)
+			step := &similarStep{m: &manga{id: 11, title: "Local edition"}}
+			a.mangas = []*manga{step.m}
+			a.similar.trail = []*similarStep{step}
+			if phase == "missing choice" {
+				a.cfg.SimilarWorks = map[string]int64{a.similarKey(step.m): 9999}
+			}
+			a.loadSimilar(a.similar, step)
+			title := next()
+			if phase != "loading" {
+				title()
+				if !step.missing || step.fix == nil {
+					t.Fatal("expected a title miss")
+				}
+				if phase == "editing" {
+					step.fix.automatic, step.fix.q = false, "typed"
+				}
+			}
+			c.track = backend.Track{ID: 7, MangaID: 11, TrackerID: 1, RemoteID: "3", LastChapterRead: 6}
+			a.enqueueTrack(11, trackCommand{kind: trackPush})
+			next()()
+			if phase == "loading" {
+				title()
+			}
+			if !step.state.loading || step.missing {
+				t.Fatal("fresh binding left the title unresolved")
+			}
+			next()()
+			if step.seed.ID != 3 || !step.state.loaded || a.inflight.Load() != 0 || a.similarInfo.links.asked != 0 {
+				t.Fatal("new binding did not resolve locally")
+			}
+			if phase == "editing" {
+				if step.fix == nil || step.fix.q != "typed" {
+					t.Fatal("binding lost the user's correction")
+				}
+			} else if step.fix != nil {
+				t.Fatal("untouched missing prompt remained after matching")
+			}
+		})
+	}
+}
+
+func TestSimilarLinksPageReadResolvesRemoteBinding(t *testing.T) {
+	c := &similarBindingConn{}
+	a, next := newQueuedSimilarLoads(t, c)
+	step := &similarStep{m: &manga{id: 11, title: "Local edition"}}
+	a.mangas = []*manga{step.m}
+	a.similar.trail = []*similarStep{step}
+	a.loadSimilar(a.similar, step)
+	next()()
+	if !step.missing {
+		t.Fatal("expected a title miss")
+	}
+	for _, id := range []int64{3, 4} {
+		c.track = backend.Track{ID: 7, MangaID: 11, TrackerID: 1, RemoteID: strconv.FormatInt(id, 10)}
+		a.loadSimilarLinks()
+		next()()
+		if !step.state.loading {
+			t.Fatal("the server binding changed but the page did not follow it")
+		}
+		next()()
+		if step.seed.ID != id || step.fix != nil || a.inflight.Load() != 0 {
+			t.Fatal("the page kept a stale result")
+		}
+	}
+}
+
 func TestSimilarWorkRegroupWhileCacheEmpty(t *testing.T) {
 	old := backend.Track{ID: 7, MangaID: 11, TrackerID: 1, RemoteID: "1"}
 	c := &similarBindingConn{track: old}
