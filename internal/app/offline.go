@@ -1383,7 +1383,7 @@ func (a *app) offlineView() {
 			ui.Column().Key("offline").Style(style.Padding(dragH+16, 40, 56, 40)).Children(func() {
 				ui.Show(live(func() bool { return a.off != nil && a.off.open != nil }), func() {
 					ui.Dynamic(func() {
-						epoch.Get()
+						contentEpoch.Get()
 						if a.off != nil && a.off.open != nil {
 							a.offlineWorkView(a.off.open)
 						}
@@ -1466,17 +1466,29 @@ func (a *app) offlineShelf(cols func() int) {
 	m := locales.In(c.Locale())
 	busy := live(func() bool { return a.busy })
 	ui.Text(m.OfflineShelfTitle()).Style(style.FontSize(fontPage), style.FontWeight(style.Bold))
-	ui.Text(live(func() string {
-		o := a.off
-		if o == nil {
+	type summaryKey struct {
+		state        *offlineState
+		server       string
+		works, saved int
+	}
+	summary := ui.NewMemo(func() summaryKey {
+		contentEpoch.Get()
+		if a.off == nil {
+			return summaryKey{}
+		}
+		k := summaryKey{state: a.off, server: a.server, works: len(a.off.shelf)}
+		for _, x := range a.off.shelf {
+			k.saved += x.saved
+		}
+		return k
+	})
+	ui.Text(func() string {
+		k := summary.Get()
+		if k.state == nil {
 			return ""
 		}
-		saved := 0
-		for _, x := range o.shelf {
-			saved += x.saved
-		}
-		return m.OfflineShelfSummary(serverHost(m, a.server), len(o.shelf), saved)
-	})).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Margin(6, 0, 0, 0))
+		return m.OfflineShelfSummary(serverHost(m, k.server), k.works, k.saved)
+	}).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Margin(6, 0, 0, 0))
 	ui.Show(live(func() bool { return a.off != nil && a.off.note != nil }), func() {
 		ui.Text(live(func() string {
 			if a.off == nil || a.off.note == nil {
@@ -1508,9 +1520,10 @@ func (a *app) offlineShelf(cols func() int) {
 			return message
 		})).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.Margin(12, 0, 0, 0))
 	})
-	shelfKey := live(func() offlineShelfKey {
+	shelfKey := func() offlineShelfKey {
+		contentEpoch.Get()
 		return offlineShelfSig(a.off, cols())
-	})
+	}
 	ui.Column().Role(ui.RoleList).Style(style.Gap(tileGapY), style.Margin(30, 0, 0, 0)).Children(func() {
 		ui.DynamicOn(shelfKey, func(k offlineShelfKey) {
 			if k.state == nil || len(k.state.shelf) == 0 {
@@ -1570,7 +1583,14 @@ func (a *app) offlineWorkView(d *detail) {
 			rows = append(rows, i)
 		}
 	}
-	accent, on := coverAccent(d.m, t)
+	// Other shelf covers can still be arriving. Only this cover's colors
+	// should update the author and button, without replacing the rows.
+	type colors struct{ accent, on style.Color }
+	shade := ui.NewMemo(live(func() colors {
+		accent, on := coverAccent(d.m, t)
+		return colors{accent, on}
+	}))
+	fill := func() style.Color { return shade.Get().accent }
 	ui.Row().Style(style.Gap(28), style.Margin(20, 0, 0, 0), style.Align(style.End)).Children(func() {
 		ui.Box().Style(style.Width(150), style.Height(200), style.NoShrink(true), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface)).Children(func() {
 			ui.Show(live(func() bool { return a.cover(d.m) != nil }), func() {
@@ -1581,27 +1601,38 @@ func (a *app) offlineWorkView(d *detail) {
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
 			ui.Text(m.OfflineLocalCopy()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 			ui.Text(d.m.title).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true)).TooltipTruncated()
-			ui.Show(live(func() bool { return d.author != "" }), func() {
-				ui.Text(d.author).Style(style.FontSize(fontTitle), style.FontWeight(500), style.TextColor(accent), style.SingleLine(true))
-			})
-			ui.Dynamic(func() {
-				epoch.Get()
-				if i, action := a.offlineNext(d); i >= 0 {
-					verb := detailReadLabel(m, action)
-					ch := d.chapters[i]
-					readHov := ui.NewSignal(false)
-					readBtn := ui.ButtonBase().Key("read").Label(m.OfflineReadAction(verb, ch.name)).Style(
-						style.Height(36), style.Padding(0, 18, 0, 16), style.Gap(8), style.Radius(18), style.Margin(14, 0, 0, 0), style.AlignSelf(style.Start), style.Align(style.Center),
-					)
-					readBtn.OnHover(readHov.Set)
-					readFace(readBtn, accent, 18)
-					readBtn.Children(func() {
-						animIcon(iconPlay, 13, iconAnimOpts{Hovered: readHov.Get, Color: on})
-						ui.Text(verb).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on))
-						ui.Text(ch.name).Style(style.FontSize(fontBody), style.TextColor(on), style.Opacity(0.7), style.SingleLine(true), style.MaxWidth(220))
-					}).OnClick(act(func() { a.openChapter(d, i, "") }))
+			if d.author != "" {
+				ui.Text(d.author).Style(style.FontSize(fontTitle), style.FontWeight(500), style.TextColor(fill), style.SingleLine(true))
+			}
+			// Keep the button mounted when a cover lands between press and release.
+			if i, action := a.offlineNext(d); i >= 0 {
+				verb := detailReadLabel(m, action)
+				ch := d.chapters[i]
+				readHov := ui.NewSignal(false)
+				readBtn := ui.ButtonBase().Key("read").Label(m.OfflineReadAction(verb, ch.name)).Style(
+					style.Height(36), style.Padding(0, 18, 0, 16), style.Gap(8), style.Radius(18), style.Margin(14, 0, 0, 0), style.AlignSelf(style.Start), style.Align(style.Center),
+				)
+				readBtn.OnHover(readHov.Set)
+				ink := func() style.Color { return shade.Get().on }
+				readFaceLive(readBtn, ui.Untrack(fill), fill, 18)
+				// readFaceLive updates the idle fill. Keep both solid state fills in sync too.
+				if prefs := kitPrefs(); glassStyleNow != glassRegular || prefs.HighContrast || prefs.ReduceTransparency {
+					canvas := kitTokens().Canvas
+					readBtn.Style(style.Dynamic(func() style.Attr {
+						solid := t.Resolve(fill())
+						return style.Of(
+							style.Hover(style.Background(primaryStateColor(solid, canvas, 1, 0))),
+							style.Pressed(style.Background(primaryStateColor(solid, canvas, 1, 1))),
+						)
+					}))
 				}
-			})
+				readBtn.Children(func() {
+					icon := animIcon(iconPlay, 13, iconAnimOpts{Hovered: readHov.Get, Color: ui.Untrack(ink), ColorOf: func() style.Color { return ui.Untrack(ink) }})
+					ui.Watch(ink, func(style.Color, style.Color) { icon.Repaint() })
+					ui.Text(verb).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(ink))
+					ui.Text(ch.name).Style(style.FontSize(fontBody), style.TextColor(ink), style.Opacity(0.7), style.SingleLine(true), style.MaxWidth(220))
+				}).OnClick(act(func() { a.openChapter(d, i, "") }))
+			}
 		})
 	})
 	sectionHead(m.OfflineLocalChapters(), m.OfflineChaptersStored(len(rows), len(d.chapters)), nil).Style(style.Margin(36, 0, 12, 12))
@@ -1633,9 +1664,9 @@ func (a *app) offlineWorkView(d *detail) {
 		r.OnHover(hov.Set)
 		r.OnClick(act(func() { a.openChapter(d, i, "") })).Children(func() {
 			ui.Box().Style(style.Width(chMarkW), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-				ui.Show(live(func() bool { return !ch.read }), func() {
+				if !ch.read {
 					ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(style.Palette.Text))
-				})
+				}
 			})
 			name := ui.Text(ch.name).Style(style.FontSize(fontBody), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 			if ch.read {
