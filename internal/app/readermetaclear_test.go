@@ -1,10 +1,20 @@
 package app
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/readerprefs"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -200,4 +210,314 @@ func TestResumedClearFailureOffersRetry(t *testing.T) {
 	if _, ok := h.fake.MangaMeta(2)["sukimi.reader.fit"]; ok {
 		t.Error("The server value should be deleted")
 	}
+}
+
+// clearMetaGate intercepts ClearReaderMeta to hold and optionally fail it with HTTP 500
+// while letting SetReaderMeta succeed, and counts SetReaderMeta requests.
+type clearMetaGate struct {
+	mu       sync.Mutex
+	hold     chan struct{}
+	failNext bool
+	entered  chan struct{}
+	sets     atomic.Int32
+}
+
+func newClearMetaGate(t *testing.T, h *harness) *clearMetaGate {
+	t.Helper()
+	g := &clearMetaGate{entered: make(chan struct{}, 4)}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var req struct{ OperationName string }
+		_ = json.Unmarshal(body, &req)
+		switch req.OperationName {
+		case "SetReaderMeta":
+			g.sets.Add(1)
+		case "ClearReaderMeta":
+			g.mu.Lock()
+			hold, fail := g.hold, g.failNext
+			g.mu.Unlock()
+			if hold != nil {
+				g.entered <- struct{}{}
+				<-hold
+				if fail {
+					http.Error(w, "clear failed (test)", http.StatusInternalServerError)
+					return
+				}
+			}
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		h.fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(func() {
+		g.release()
+		srv.Close()
+	})
+	h.url = srv.URL
+	return g
+}
+
+func (g *clearMetaGate) arm(fail bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.hold = make(chan struct{})
+	g.failNext = fail
+}
+
+func (g *clearMetaGate) wait(t *testing.T) {
+	t.Helper()
+	select {
+	case <-g.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Timed out waiting for ClearReaderMeta")
+	}
+}
+
+func (g *clearMetaGate) release() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.hold != nil {
+		close(g.hold)
+		g.hold = nil
+	}
+}
+
+// If a bulk clear fails while edits are queued, nothing may be written to the server
+// while ClearPending remains true. Local overrides and Dirty markers stay intact so a
+// later resumeLayoutClear writes both overrides and restored defaults for open and closed works.
+func TestLayoutClearFailureDropsQueuedWritesAndRecovers(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.fake.SetMangaMeta(2, "sukimi.reader.fit", "height")
+	h.fake.SetMangaMeta(3, "sukimi.reader.mode", "webtoon")
+	g := newClearMetaGate(t, h)
+	act(func() { h.a.cfg.Reading = "rtl" })()
+	h.connect()
+	h.until("library", func() bool { return h.tt.HasText("虚构作品 2") })
+
+	// Establish a remembered override first (as required for Clear to be offered in Settings).
+	h.openReader("虚构作品 2", row2)
+	h.until("initial reader 2", func() bool { return h.a.screen == screenReader && h.a.reader.d.m.id == 2 })
+	act(func() { h.a.setFit("height") })()
+	h.until("initial override written", func() bool {
+		return !h.a.metaWrites.busy() && h.fake.MangaMeta(2)["sukimi.reader.fit"] == "height"
+	})
+	act(h.a.leaveReader)()
+	h.settle()
+	act(h.a.closeDetail)()
+	h.settle()
+	setsBeforeClear := g.sets.Load()
+
+	// Start a bulk clear and hold it in flight.
+	g.arm(true)
+	act(h.a.clearLayouts)()
+	g.wait(t)
+
+	// While clearing is in flight, edit work 3 (non-default override + restore to global default) and close it.
+	h.openReader("虚构作品 3", row3)
+	h.until("reader 3", func() bool { return h.a.screen == screenReader && h.a.reader.d.m.id == 3 })
+	act(func() {
+		h.a.setMode("ltr")
+		h.a.setFit("width")
+		h.a.setFit("screen") // Back to global default: removed from rec.Set, kept in rec.Dirty.
+	})()
+	act(h.a.leaveReader)()
+	h.settle()
+	act(h.a.closeDetail)()
+	h.settle()
+
+	// Also edit work 2 (non-default override + restore to global default) and leave it open.
+	h.openReader("虚构作品 2", row2)
+	h.until("reader 2", func() bool { return h.a.screen == screenReader && h.a.reader.d.m.id == 2 })
+	act(func() {
+		h.a.setMode("ltr")
+		h.a.setFit("width")
+		h.a.setFit("screen")
+	})()
+	if w := &h.a.metaWrites; len(w.queued[2]) == 0 || len(w.queued[3]) == 0 || len(w.flying) != 0 {
+		t.Fatalf("Edits during clear should be queued for both works; queued=%v flying=%v", w.queued, w.flying)
+	}
+
+	// Fail the in-flight bulk clear.
+	g.release()
+	h.until("clear finished", func() bool { return !h.a.metaWrites.clearing })
+	h.settle()
+
+	if got := g.sets.Load(); got != setsBeforeClear {
+		t.Fatalf("SetReaderMeta called %d times while ClearPending is true, want 0", got-setsBeforeClear)
+	}
+	if !h.a.clearPending() {
+		t.Fatal("ClearPending should remain true after a failed bulk clear")
+	}
+	if h.a.metaWrites.busy() || len(h.a.metaWrites.queued) != 0 {
+		t.Fatalf("metaWrites should not remain busy after clear failure; queued=%v flying=%v", h.a.metaWrites.queued, h.a.metaWrites.flying)
+	}
+	for _, id := range []int{2, 3} {
+		rec := h.a.prefAccount(false).Record(readerprefs.MangaKey(id), false)
+		if rec == nil {
+			t.Fatalf("Missing local record for work %d", id)
+		}
+		if rec.Set["dir"] != "ltr" || rec.Set["fit"] != "" {
+			t.Errorf("Work %d Set = %v, want dir=ltr and no fit override", id, rec.Set)
+		}
+		dirty := rec.DirtyFor(id)
+		if !slices.Contains(dirty, "dir") || !slices.Contains(dirty, "fit") {
+			t.Errorf("Work %d Dirty = %v, want both dir and fit preserved", id, dirty)
+		}
+	}
+
+	// Defense-in-depth: sendLayout must refuse to send while ClearPending is true.
+	act(func() {
+		h.a.metaWrites.queued = map[int]map[string]string{2: {"sukimi.reader.fit": "width"}}
+		h.a.sendLayout(2)
+		clear(h.a.metaWrites.queued)
+	})()
+	h.settle()
+	if got := g.sets.Load(); got != setsBeforeClear {
+		t.Fatalf("sendLayout wrote %d times while ClearPending is true, want 0", got-setsBeforeClear)
+	}
+
+	// Recovery path 1: resumeLayoutClear succeeds.
+	act(h.a.resumeLayoutClear)()
+	h.until("resumed clear and open work 2 pushed", func() bool {
+		return !h.a.clearPending() && !h.a.metaWrites.busy() &&
+			h.fake.MangaMeta(2)["sukimi.reader.dir"] == "ltr" &&
+			h.fake.MangaMeta(2)["sukimi.reader.fit"] == "screen"
+	})
+	if h.fake.MetaClears() != 1 {
+		t.Fatalf("MetaClears = %d, want 1", h.fake.MetaClears())
+	}
+	if dirty := h.a.prefAccount(false).Record(readerprefs.MangaKey(2), false).DirtyFor(2); len(dirty) != 0 {
+		t.Errorf("Work 2 Dirty should be settled after sync, got %v", dirty)
+	}
+
+	// Closed work 3 pushes both its override and restored default upon reopen.
+	h.reopen("虚构作品 3", row2)
+	h.until("reopened work 3 pushed", func() bool {
+		return !h.a.metaWrites.busy() &&
+			h.fake.MangaMeta(3)["sukimi.reader.dir"] == "ltr" &&
+			h.fake.MangaMeta(3)["sukimi.reader.fit"] == "screen"
+	})
+	if got := h.fake.MangaMeta(3)["sukimi.reader.mode"]; got != "single" {
+		t.Errorf("Work 3 mode = %q, want single (pre-clear webtoon should not remain)", got)
+	}
+	if dirty := h.a.prefAccount(false).Record(readerprefs.MangaKey(3), false).DirtyFor(3); len(dirty) != 0 {
+		t.Errorf("Work 3 Dirty should be settled after reopen sync, got %v", dirty)
+	}
+
+	// Idempotency: repeated resumeLayoutClear is a no-op.
+	setsBefore := g.sets.Load()
+	act(h.a.resumeLayoutClear)()
+	h.settle()
+	if h.fake.MetaClears() != 1 || g.sets.Load() != setsBefore {
+		t.Errorf("Repeated resumeLayoutClear should be idempotent; clears=%d sets=%d->%d", h.fake.MetaClears(), setsBefore, g.sets.Load())
+	}
+}
+
+// After a bulk clear fails with multiple works queued, clearing w.queued unblocks both
+// manual retry from Settings and app quit without waiting for quitWait.
+func TestLayoutClearFailureAllowsSettingsRetryAndQuit(t *testing.T) {
+	t.Run("settings retry", func(t *testing.T) {
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Chapters, h.fake.Pages = 3, 3
+		h.fake.SetMangaMeta(2, "sukimi.reader.fit", "height")
+		h.fake.SetMangaMeta(3, "sukimi.reader.fit", "height")
+		g := newClearMetaGate(t, h)
+		h.connect()
+		h.until("library", func() bool { return h.tt.HasText("虚构作品 2") })
+		act(func() { h.a.prefAccount(true).Record(readerprefs.MangaKey(2), true).Put("fit", "height") })()
+
+		g.arm(true)
+		act(h.a.clearLayouts)()
+		g.wait(t)
+
+		// Queue edits for two works during the clear, then close the reader.
+		for _, tc := range []struct {
+			title string
+			row   string
+		}{
+			{"虚构作品 2", row2},
+			{"虚构作品 3", row3},
+		} {
+			h.openReader(tc.title, tc.row)
+			h.until("reader "+tc.title, func() bool { return h.a.screen == screenReader })
+			act(func() { h.a.setFit("width") })()
+			act(h.a.leaveReader)()
+			h.settle()
+			act(h.a.closeDetail)()
+			h.settle()
+		}
+
+		// Fail the clear: all queued entries must be dropped so Settings retry is not blocked.
+		g.release()
+		h.until("clear failed", func() bool { return !h.a.metaWrites.clearing })
+		h.settle()
+		if g.sets.Load() != 0 {
+			t.Fatalf("SetReaderMeta called %d times on failed clear, want 0", g.sets.Load())
+		}
+		if !h.a.clearPending() {
+			t.Fatal("ClearPending should remain true after failed clear")
+		}
+		if h.a.metaWrites.busy() {
+			t.Fatalf("metaWrites.busy() = true after failed clear; queued=%v", h.a.metaWrites.queued)
+		}
+
+		// Manual retry from Settings succeeds.
+		h.openSettings(zh.SettingsTabRead())
+		h.until("failure shown", func() bool { return h.tt.HasText(zh.ReaderMetaClearFailed("")) })
+		clickRowButton(h, zh.ReaderClearAgain())
+		h.settle() // Outlast the repeated-click guard.
+		clickRowButton(h, zh.ReaderClearAll())
+		h.until("cleared on manual retry", func() bool {
+			return h.tt.HasText(zh.ReaderMetaCleared()) && !h.a.clearPending() && !h.a.metaWrites.busy()
+		})
+		if h.fake.MetaClears() != 1 {
+			t.Fatalf("MetaClears = %d, want 1", h.fake.MetaClears())
+		}
+		for _, id := range []int{2, 3} {
+			if got := h.fake.MangaMeta(id)["sukimi.reader.fit"]; got != "" {
+				t.Errorf("Work %d still has fit=%q after manual retry", id, got)
+			}
+		}
+	})
+
+	t.Run("quit unblocked", func(t *testing.T) {
+		setQuitWait(t, time.Hour) // Only clearing completion may trigger finishQuit.
+		h := newHarness(t, "NONE", nil, "")
+		h.fake.Chapters, h.fake.Pages = 3, 3
+		h.fake.SetMangaMeta(2, "sukimi.reader.fit", "height")
+		g := newClearMetaGate(t, h)
+		var quits atomic.Int32
+		h.a.shell.quit = func() { quits.Add(1) }
+		h.connect()
+		h.until("library", func() bool { return h.tt.HasText("虚构作品 2") })
+		act(func() { h.a.prefAccount(true).Record(readerprefs.MangaKey(2), true).Put("fit", "height") })()
+
+		g.arm(true)
+		act(h.a.clearLayouts)()
+		g.wait(t)
+
+		h.openReader("虚构作品 2", row2)
+		h.until("reader 2", func() bool { return h.a.screen == screenReader })
+		act(func() { h.a.setFit("width") })()
+		act(h.a.leaveReader)()
+		h.settle()
+		act(h.a.closeDetail)()
+		h.settle()
+
+		// Initiate quit while the bulk clear is still in flight.
+		if h.a.readyToQuit() {
+			t.Fatal("readyToQuit() = true while bulk clear is still in flight")
+		}
+		g.release()
+		h.until("quit completes immediately on clear failure", func() bool { return quits.Load() == 1 })
+		if g.sets.Load() != 0 {
+			t.Fatalf("SetReaderMeta called %d times on failed clear during quit, want 0", g.sets.Load())
+		}
+		if !h.a.clearPending() {
+			t.Fatal("ClearPending should remain true after failed clear during quit")
+		}
+		if h.a.quitPending() || h.a.metaWrites.busy() {
+			t.Fatalf("quitPending=%v busy=%v after clear failure", h.a.quitPending(), h.a.metaWrites.busy())
+		}
+	})
 }

@@ -92,15 +92,18 @@ func (a *app) runLayoutClear() {
 			x := a.openLayoutIndex()
 			if err != nil {
 				x.clearErr = func(m locales.Messages) string { return m.ReaderMetaClearFailed(errorDetail(m, err)) }
+				// Edits made during the clear are already persisted in rec.Set and rec.Dirty;
+				// drop the in-memory queue so ClearPending writes stay held without leaving busy() stuck.
+				clear(w.queued)
 			} else {
 				x.cleared = true
-			}
-			for id := range w.queued {
-				a.sendLayout(id)
-			}
-			if err == nil && a.reader != nil {
-				// Edits made while the clear was pending are owed to the server now.
-				a.pushPrefs()
+				for id := range w.queued {
+					a.sendLayout(id)
+				}
+				if a.reader != nil {
+					// Edits made while the clear was pending are owed to the server now.
+					a.pushPrefs()
+				}
 			}
 			a.settleQuit()
 		}
