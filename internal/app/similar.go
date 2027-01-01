@@ -178,6 +178,22 @@ func (p *similarPage) stop() {
 	}
 }
 
+// similarKept reports whether section is the Similar page or a temporary overlay
+// (Settings or Search) that will return to it.
+func (a *app) similarKept(section string) bool {
+	to := section
+	if to == sectionSettings {
+		to = a.settingsBack
+	}
+	if to == sectionSearch && a.search != nil {
+		to = a.search.back
+	}
+	if to == sectionSettings {
+		to = a.settingsBack
+	}
+	return to == sectionSimilar
+}
+
 // clearSimilar stops the active Similar page, releases its decoded covers and visibility tracking,
 // and prunes stray manga references kept alive by source hunts.
 func (a *app) clearSimilar() {

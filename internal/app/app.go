@@ -946,17 +946,8 @@ func (a *app) mainView() {
 				a.clearSettingsPageInline(prev.page)
 			}
 		}
-		if a.similar != nil {
-			to := st.section
-			if to == sectionSettings {
-				to = a.settingsBack
-			}
-			if to == sectionSearch && a.search != nil {
-				to = a.search.back
-			}
-			if to != sectionSimilar {
-				a.clearSimilar()
-			}
+		if a.similar != nil && !a.similarKept(st.section) {
+			a.clearSimilar()
 		}
 		if st.section != sectionSettings {
 			a.settingsBack = st.section

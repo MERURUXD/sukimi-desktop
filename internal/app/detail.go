@@ -535,7 +535,7 @@ func (a *app) dropDetail() *detail {
 		}
 		d.cancelWorkDetail()
 		a.persistDetail(d)
-		if a.similar != nil && a.similar.origin == d && a.section != sectionSimilar {
+		if a.similar != nil && a.similar.origin == d && !a.similarKept(a.section) {
 			a.clearSimilar()
 		}
 		a.sweepLater()

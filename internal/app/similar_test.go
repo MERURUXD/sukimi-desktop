@@ -1515,7 +1515,7 @@ func TestSimilarSidebarNavAndCloseDetailClearsActiveState(t *testing.T) {
 		{"GoTo", func(s *similarHarness) { act(func() { s.a.goTo(sectionLib) })() }},
 		{"DropOriginDetail", func(s *similarHarness) {
 			act(func() {
-				s.a.section = sectionSettings
+				s.a.section = sectionLib
 				s.a.dropDetail()
 			})()
 		}},
@@ -1818,6 +1818,37 @@ func TestSimilarNavigationOwnership(t *testing.T) {
 	s.settle()
 	if s.a.similar != nil || p.ctx.Err() == nil {
 		t.Fatal("opening the source left the old recommendation page running")
+	}
+
+	// Submitting a search directly from the Similar page opened from a browse detail
+	// drops the origin detail (d.from != "") but must keep the Similar page alive.
+	act(func() { s.a.openDetailFrom(s.a.mangas[0], sectionBrowse) })()
+	s.until("browse detail", func() bool { return s.a.shownDetail() != nil && !s.a.detail.loading })
+	s.settle()
+	s.open()
+	s.click("灯塔守的信")
+	s.settle()
+	p = s.a.similar
+	act(func() {
+		s.a.searchInput = "灯塔"
+		s.a.startSearch()
+	})()
+	s.settle()
+	if s.a.similar != p || p.ctx.Err() != nil || s.a.search.back != sectionSimilar {
+		t.Fatalf("direct search from Similar cleared the page: similar=%v ctxErr=%v back=%q",
+			s.a.similar == p, p.ctx.Err(), s.a.search.back)
+	}
+	act(s.a.clearSearch)()
+	s.settle()
+	if s.a.section != sectionSimilar || s.a.similar != p || s.selected() != "灯塔守的信" {
+		t.Fatalf("clearing direct search did not return to the selected recommendation: section=%q same=%v selected=%q",
+			s.a.section, s.a.similar == p, s.selected())
+	}
+	act(s.a.similarBack)()
+	s.settle()
+	if s.a.similar != nil || s.a.shownDetail() == nil || s.a.detail.from != sectionBrowse {
+		t.Fatalf("back after direct search did not reopen origin detail: similar=%v detail=%v",
+			s.a.similar != nil, s.a.shownDetail() != nil)
 	}
 }
 
