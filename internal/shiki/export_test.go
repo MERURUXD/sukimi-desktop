@@ -3,9 +3,11 @@ package shiki
 import (
 	"context"
 	"net/http"
+	"testing"
 	"time"
 
 	"github.com/MERURUXD/shiki/api"
+	"github.com/MERURUXD/shiki/client"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
@@ -15,6 +17,34 @@ func SetRequestTimeout(d time.Duration) func() {
 	old := requestTimeout
 	requestTimeout = d
 	return func() { requestTimeout = old }
+}
+
+type pathHeaderTimeout struct {
+	path          string
+	normal, short http.RoundTripper
+}
+
+func (p pathHeaderTimeout) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.URL.Path == p.path {
+		return p.short.RoundTrip(r)
+	}
+	return p.normal.RoundTrip(r)
+}
+
+// NewSessionWithHeaderTimeout shortens the response header wait for one path only.
+// The transport starts that timer after writing the request.
+func NewSessionWithHeaderTimeout(t testing.TB, base, path string, timeout time.Duration) *Session {
+	t.Helper()
+	return newSession(func() *client.Client {
+		hc := newHTTP()
+		normal := hc.Transport.(deadlines).next.(*http.Transport)
+		short := normal.Clone()
+		short.ResponseHeaderTimeout = timeout
+		t.Cleanup(normal.CloseIdleConnections)
+		t.Cleanup(short.CloseIdleConnections)
+		hc.Transport = deadlines{pathHeaderTimeout{path, normal, short}}
+		return client.New(base, hc)
+	}, backend.AuthLogin, &backend.MemoryTokens{}, nil)
 }
 
 // ProbeUntimed is Probe without its time limit. Scanning a response as large as
