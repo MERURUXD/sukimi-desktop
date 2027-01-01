@@ -129,8 +129,9 @@ func TestLibraryBadgeCapsule(t *testing.T) {
 	// Between the two icons only the material shows.
 	mid := func() color.Color {
 		x, y := (fav.X+fav.W+dl.X)/2, fav.Center().Y
-		k := float32(h.tt.Image().Bounds().Dx()) / testerW
-		return h.tt.Image().At(int(x*k), int(y*k))
+		img := h.tt.Image()
+		k := float32(img.Bounds().Dx()) / testerW
+		return img.At(int(x*k), int(y*k))
 	}
 	solid := color.RGBA{coverBadgeSolid.R, coverBadgeSolid.G, coverBadgeSolid.B, 255}
 	if got := color.RGBAModel.Convert(mid()); got == solid {

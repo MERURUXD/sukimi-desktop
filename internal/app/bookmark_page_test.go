@@ -394,11 +394,10 @@ func TestBookmarkZoomGrowsFromItsPlaceAndBack(t *testing.T) {
 	home := b.picture(k)
 	b.click(b.label("雾港灯塔", 4, 7))
 	b.tt.MoveTo(ui.Point{X: 999, Y: 699})
-	at := func(img image.Image) color.Color {
-		scale := float32(img.Bounds().Dx()) / 1000
-		return img.At(int((home.X+home.W/2)*scale), int((home.Y+home.H/2)*scale))
-	}
-	if got, empty := at(b.tt.Image()), b.tt.Image().At(b.tt.Image().Bounds().Dx()/2, 3); got == empty {
+	img := b.tt.Image()
+	scale := float32(img.Bounds().Dx()) / 1000
+	got := img.At(int((home.X+home.W/2)*scale), int((home.Y+home.H/2)*scale))
+	if empty := img.At(img.Bounds().Dx()/2, 3); got == empty {
 		t.Errorf("the page is hidden in the list before it is drawn above it: its place shows %v", got)
 	}
 	last := home.W

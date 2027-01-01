@@ -72,6 +72,7 @@ func newRestView(t *testing.T, layout string) *restView {
 				}
 			})
 		}, 64, 64)
+		t.Cleanup(tt.Close)
 		return a, tt, scale
 	}
 	v := &restView{t: t}
@@ -88,16 +89,26 @@ func (v *restView) both(fn func(a *app, tt *ui.Tester)) {
 	fn(v.ref, v.plain)
 }
 
-func (v *restView) filtered() bool {
-	return !bytes.Equal(v.tt.Image().Pix, v.plain.Image().Pix)
+type restFrame struct {
+	page, plain *image.RGBA
 }
 
-func (v *restView) settle(when string) {
+func (v *restView) snapshot() restFrame {
+	return restFrame{v.tt.Image(), v.plain.Image()}
+}
+
+func (f restFrame) filtered() bool {
+	return !bytes.Equal(f.page.Pix, f.plain.Pix)
+}
+
+func (v *restView) settle(when string) restFrame {
 	v.t.Helper()
 	v.both(func(_ *app, tt *ui.Tester) { tt.Advance(zoomGlideTime + swipeSettle); tt.Advance(2 * restDelay) })
-	if !v.filtered() {
+	frame := v.snapshot()
+	if !frame.filtered() {
 		v.t.Fatalf("%s: the pages at rest are not filtered", when)
 	}
+	return frame
 }
 
 // Every way the pages move, in every layout. A new gesture or animation of the reader belongs in this table.
@@ -172,24 +183,25 @@ func TestMovingPagesAreNotFiltered(t *testing.T) {
 			}
 			t.Run(layout+"/"+m.name, func(t *testing.T) {
 				v := newRestView(t, layout)
-				v.settle("opened")
+				start := v.settle("opened")
 				if m.before != nil {
 					v.both(m.before)
-					v.settle("prepared")
+					start = v.settle("prepared")
 				}
-				start := v.plain.Image()
 				layers := v.tt.Stats().Layers
+				var last restFrame
 				for i := range 6 {
 					v.both(func(a *app, tt *ui.Tester) { m.step(v, a, tt, i) })
 					if m.late && i == 0 {
 						layers = v.tt.Stats().Layers
 						continue
 					}
-					if v.filtered() {
+					last = v.snapshot()
+					if last.filtered() {
 						t.Fatalf("Step %d was filtered", i)
 					}
 				}
-				if bytes.Equal(start.Pix, v.plain.Image().Pix) {
+				if bytes.Equal(start.plain.Pix, last.plain.Pix) {
 					t.Fatal("The pages did not move")
 				}
 				if n := v.tt.Stats().Layers - layers; n != 0 {
@@ -206,8 +218,8 @@ func TestOverlaysReuseFilteredPages(t *testing.T) {
 	for _, layout := range []string{"single", "double", "half", "stitched"} {
 		t.Run(layout, func(t *testing.T) {
 			v := newRestView(t, layout)
-			v.settle("opened")
-			before, layers := v.tt.Image(), v.tt.Stats().Layers
+			before := v.settle("opened").page
+			layers := v.tt.Stats().Layers
 			if layers == 0 {
 				t.Fatal("The resting pages are not kept in layers")
 			}
@@ -242,11 +254,11 @@ func TestTurnedPageIsFilteredAtOnce(t *testing.T) {
 		act(func() { a.reader.index = 1 })()
 		tt.Frame()
 	})
-	if !v.filtered() {
+	if !v.snapshot().filtered() {
 		t.Error("The new page waited for its filters")
 	}
 	v.both(func(_ *app, tt *ui.Tester) { tt.Frame() })
-	if !v.filtered() {
+	if !v.snapshot().filtered() {
 		t.Error("The new page lost its filters")
 	}
 }

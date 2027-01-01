@@ -612,33 +612,35 @@ func TestDetailBackdropFade(t *testing.T) {
 	h.motionOn()
 	h.settle()
 	base := h.tt.Image().RGBAAt(2, 100)
-	strength := func(y int) int { return colorGap(base, h.tt.Image().RGBAAt(2, y)) }
+	strength := func(img *image.RGBA, y int) int { return colorGap(base, img.RGBAAt(2, y)) }
 	h.click("虚构作品 1")
 	h.tt.Advance(60 * time.Millisecond)
-	enter := strength(100)
+	enter := strength(h.tt.Image(), 100)
 	h.tt.Advance(time.Second)
-	full := strength(100)
-	lower, end := strength(flowH/2), strength(flowH-1)
-	for y := flowH; y < h.tt.Image().Bounds().Dy(); y += 8 {
-		if got := strength(y); got != 0 {
+	settled := h.tt.Image()
+	full := strength(settled, 100)
+	lower, end := strength(settled, flowH/2), strength(settled, flowH-1)
+	for y := flowH; y < settled.Bounds().Dy(); y += 8 {
+		if got := strength(settled, y); got != 0 {
 			t.Fatalf("The backdrop reaches the chapter list: color difference %d at y=%d", got, y)
 		}
 	}
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Advance(60 * time.Millisecond)
-	exit := strength(100)
+	exit := strength(h.tt.Image(), 100)
 	h.tt.Advance(time.Second)
-	if enter <= 0 || enter >= full || exit <= 0 || exit >= full || strength(100) != 0 || lower <= end || end > 2 {
-		t.Fatalf("backdrop color differences: entering %d, settled %d, exiting %d, returning %d, lower area %d, bottom edge %d", enter, full, exit, strength(100), lower, end)
+	returned := strength(h.tt.Image(), 100)
+	if enter <= 0 || enter >= full || exit <= 0 || exit >= full || returned != 0 || lower <= end || end > 2 {
+		t.Fatalf("backdrop color differences: entering %d, settled %d, exiting %d, returning %d, lower area %d, bottom edge %d", enter, full, exit, returned, lower, end)
 	}
 
 	setPrefs(h.tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	h.click("虚构作品 1")
-	if strength(100) == 0 {
+	if strength(h.tt.Image(), 100) == 0 {
 		t.Fatal("The backdrop was not visible in the first frame with Reduce Motion enabled")
 	}
 	h.tt.Key(0, ui.KeyEscape)
-	if strength(100) != 0 {
+	if strength(h.tt.Image(), 100) != 0 {
 		t.Fatal("The backdrop lingered after navigating back with Reduce Motion enabled")
 	}
 }

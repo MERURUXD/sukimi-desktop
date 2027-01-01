@@ -132,9 +132,7 @@ func TestHomeWeekRecentFinishedShowsVeilAndFavoriteStar(t *testing.T) {
 		act(func() { entry = e })()
 		tt.Advance(time.Second)
 		tt.Frame()
-		cp := image.NewRGBA(tt.Image().Bounds())
-		copy(cp.Pix, tt.Image().Pix)
-		return cp
+		return tt.Image()
 	}
 
 	inProgress := render(home.WeekEntry{
@@ -236,9 +234,7 @@ func TestHomeWeekCoverBadgesContrastAndPosition(t *testing.T) {
 					act(func() { entry = e })()
 					tt.Advance(time.Second)
 					tt.Frame()
-					cp := image.NewRGBA(tt.Image().Bounds())
-					copy(cp.Pix, tt.Image().Pix)
-					return cp
+					return tt.Image()
 				}
 
 				plain := render(home.WeekEntry{
