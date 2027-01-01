@@ -757,6 +757,12 @@ func TestSimilarEndsWithSession(t *testing.T) {
 	if s.a.similar != nil || s.a.similarInfo != nil || page.ctx.Err() == nil || page.hunts[3].ctx.Err() == nil {
 		t.Error("the page outlived its session")
 	}
+	s.tt.Frame()
+	touchCovers()
+	s.tt.Frame()
+	if s.a.similar != nil || s.a.similarInfo != nil {
+		t.Error("refreshing after sign-out restored the previous session's recommendations")
+	}
 }
 
 // Chinese titles come from Bangumi; without it the page still works with other titles.
@@ -1957,6 +1963,9 @@ func TestSimilarBackAfterCacheTurnover(t *testing.T) {
 	s.until("original selection", func() bool { return s.tt.HasText("灯塔守的信") && p.step().state.loaded })
 	if s.selected() != "灯塔守的信" {
 		t.Fatal("returning to a reloaded step lost its selection")
+	}
+	if card, ok := s.tt.AccessByRole(ui.RoleListItem, "灯塔守的信"); !ok || !card.Selected {
+		t.Error("the reloaded card did not show its selection")
 	}
 }
 
