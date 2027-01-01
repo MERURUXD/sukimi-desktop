@@ -62,7 +62,7 @@ type selfUpdate struct {
 	offer       updateOffer
 	done, total int64
 	err         error
-	installErr  bool // err came from Install, so retry downloads again
+	refresh     bool // Check the rolling Dev feed before using this offer again.
 	cancel      context.CancelFunc
 	running     bool   // An Install goroutine has not reported back yet.
 	notified    string // The last version announced by a background check.
@@ -100,16 +100,16 @@ func (a *app) updatesSupported() bool {
 }
 
 func (a *app) setUpdateChannel(v string) {
-	if a.cfg.updateChannel() == v {
+	u := a.updater()
+	// A menu opened during a retry check can still be open when the
+	// download starts. Its selection must not hide Cancel or Restart.
+	if u.phase == updDownloading || u.phase == updReady || a.cfg.updateChannel() == v {
 		return
 	}
 	a.cfg.UpdateChannel = v
 	a.saveConfig()
-	u := a.updater()
 	u.stopCheck()
-	if u.phase != updDownloading && u.phase != updReady {
-		u.phase, u.offer, u.err = updIdle, nil, nil
-	}
+	u.phase, u.offer, u.err, u.refresh = updIdle, nil, nil, false
 	a.scheduleUpdateCheck(updateFirstCheck)
 }
 
@@ -192,12 +192,18 @@ func (u *selfUpdate) stopCheck() {
 // checkDevUpdate asks the Dev feed for a newer build. A background check never interrupts: it only updates About and,
 // outside the reader, announces each new build once.
 func (a *app) checkDevUpdate(background bool) {
+	a.checkDevOffer(background, "")
+}
+
+// A retry may fetch a new archive for the requested build. Show a different
+// build's notes and wait for the user to choose it before downloading.
+func (a *app) checkDevOffer(background bool, requested string) {
 	u := a.updater()
-	if !a.devUpdates() || u.phase == updChecking || u.phase == updDownloading || u.phase == updReady {
+	if a.quitting != quitRunning || !a.devUpdates() || u.phase == updChecking || u.phase == updDownloading || u.phase == updReady {
 		return
 	}
 	prev := u.phase
-	u.phase, u.err, u.installErr = updChecking, nil, false
+	u.phase, u.err = updChecking, nil
 	touch()
 	feed := a.shell.updates
 	check, stop := context.WithCancel(context.Background())
@@ -225,11 +231,15 @@ func (a *app) checkDevUpdate(background bool) {
 				if errors.Is(err, errNoDevBuild) {
 					msg = locales.Messages.SettingsUpdateErrorUnpublished
 				}
-				u.phase, u.err = updFailed, catalogErrorWithCause{catalogError(msg), err}
+				u.phase, u.offer, u.err = updFailed, nil, catalogErrorWithCause{catalogError(msg), err}
 			case offer == nil:
 				u.phase, u.offer = updCurrent, nil
 			default:
-				u.phase, u.offer = updAvailable, offer
+				u.phase, u.offer, u.refresh = updAvailable, offer, false
+				if requested != "" && offer.Version() == requested {
+					a.installDevUpdate()
+					return
+				}
 				if background && u.notified != offer.Version() && a.screen != screenReader {
 					u.notified = offer.Version()
 					a.sayUpdateFound()
@@ -241,12 +251,17 @@ func (a *app) checkDevUpdate(background bool) {
 
 func (a *app) installDevUpdate() {
 	u := a.updater()
-	if u.offer == nil || u.running || a.quitting != quitRunning {
+	if u.offer == nil || u.running || a.quitting != quitRunning || (u.phase != updAvailable && u.phase != updFailed) {
+		return
+	}
+	// Publishing a new Dev build removes the previous build's archive.
+	if u.refresh {
+		a.checkDevOffer(false, u.offer.Version())
 		return
 	}
 	offer := u.offer
 	ctx, cancel := context.WithCancel(context.Background())
-	u.phase, u.err, u.installErr, u.cancel, u.running = updDownloading, nil, false, cancel, true
+	u.phase, u.err, u.cancel, u.running = updDownloading, nil, cancel, true
 	u.done, u.total = 0, 0
 	touch()
 	go func() {
@@ -261,21 +276,23 @@ func (a *app) installDevUpdate() {
 				})
 			}
 		})
-		// Signing ignores cancellation, so an install that returns nil is staged even if Cancel came during it.
-		canceled := err != nil && ctx.Err() != nil
-		cancel()
 		a.post(func() {
+			// Cancel is still available while this callback is queued. A
+			// successful install is staged even if Cancel came during signing.
+			canceled := err != nil && ctx.Err() != nil
+			cancel()
 			u.running, u.cancel = false, nil
 			switch {
 			case canceled:
-				u.phase = updAvailable
+				u.phase, u.refresh = updAvailable, true
 			case err != nil:
 				log.Printf("Update install failed: %v", err)
-				u.phase, u.installErr = updFailed, true
+				u.phase = updFailed
 				var re *resignError
 				if errors.As(err, &re) {
 					u.err = re
 				} else {
+					u.refresh = true
 					u.err = catalogErrorWithCause{catalogError(locales.Messages.SettingsUpdateErrorInstall), err}
 				}
 			default:
@@ -294,7 +311,10 @@ func (a *app) cancelDevUpdate() {
 
 func (a *app) retryDevUpdate() {
 	u := a.updater()
-	if u.installErr && u.offer != nil {
+	if u.phase != updFailed {
+		return
+	}
+	if u.offer != nil {
 		a.installDevUpdate()
 		return
 	}
@@ -351,7 +371,7 @@ func (a *app) devUpdateProgress() float32 {
 
 func (a *app) devUpdateNotes() string {
 	u := a.updater()
-	if u.offer == nil || (u.phase != updAvailable && u.phase != updDownloading && u.phase != updReady && !u.installErr) {
+	if u.offer == nil || u.phase == updChecking {
 		return ""
 	}
 	return u.offer.Notes()

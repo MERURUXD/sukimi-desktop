@@ -207,6 +207,110 @@ func TestDevUpdateCancelAndRetry(t *testing.T) {
 	h2.until("cancelled", nil, func() bool { u := h2.a.updater(); return !u.running && u.phase == updAvailable && u.err == nil })
 }
 
+func TestDevUpdateRefreshOffer(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		cancel  bool
+		version string
+	}{
+		{"cancel/same", true, "dev.1"},
+		{"cancel/new", true, "dev.2"},
+		{"retry/same", false, "dev.1"},
+		{"retry/new", false, "dev.2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			old := &fakeOffer{version: "dev.1", notes: "old"}
+			old.install = func(ctx context.Context, _ func(int64, int64)) error {
+				if tc.cancel && old.installs == 1 {
+					<-ctx.Done()
+					return ctx.Err()
+				}
+				return errors.New("retired archive")
+			}
+			h := newUpdateHarness(t, old)
+			u := h.a.updater()
+			h.a.checkDevUpdate(false)
+			h.until("offer", nil, func() bool { return u.phase == updAvailable })
+			h.a.installDevUpdate()
+			want := updFailed
+			if tc.cancel {
+				h.a.cancelDevUpdate()
+				want = updAvailable
+			}
+			h.until("install stopped", nil, func() bool { return !u.running })
+			if u.phase != want {
+				t.Fatalf("after first attempt: phase=%d, want %d", u.phase, want)
+			}
+
+			fresh := &fakeOffer{version: tc.version, notes: "fresh"}
+			h.feed.mu.Lock()
+			h.feed.offer = fresh
+			h.feed.mu.Unlock()
+			if tc.cancel {
+				h.a.installDevUpdate()
+			} else {
+				h.a.retryDevUpdate()
+			}
+			h.until("refresh", nil, func() bool { return u.phase != updChecking && !u.running })
+			if tc.version != old.version {
+				if u.phase != updAvailable || h.a.devUpdateNotes() != fresh.notes || fresh.installs != 0 {
+					t.Fatalf("new build needs confirmation: phase=%d notes=%q installs=%d", u.phase, h.a.devUpdateNotes(), fresh.installs)
+				}
+				h.a.installDevUpdate()
+				h.until("new install", nil, func() bool { return !u.running })
+			}
+			if u.phase != updReady || h.feed.checkCount() != 2 || old.installs != 1 || fresh.installs != 1 {
+				t.Fatalf("phase=%d checks=%d old=%d fresh=%d", u.phase, h.feed.checkCount(), old.installs, fresh.installs)
+			}
+		})
+	}
+}
+
+func TestDevUpdateCancelQueuedFailure(t *testing.T) {
+	h := newUpdateHarness(t, &fakeOffer{version: "dev.1", install: func(context.Context, func(int64, int64)) error {
+		return errors.New("download failed")
+	}})
+	u := h.a.updater()
+	h.a.checkDevUpdate(false)
+	h.until("offer", nil, func() bool { return u.phase == updAvailable })
+	h.a.installDevUpdate()
+	select {
+	case finish := <-h.posts:
+		h.a.cancelDevUpdate() // About still shows Cancel until this callback runs.
+		finish()
+		if u.phase != updAvailable || u.running || u.err != nil {
+			t.Fatalf("cancel lost: phase=%d running=%v err=%v", u.phase, u.running, u.err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("install did not post")
+	}
+}
+
+func TestDevUpdateRefreshOutcomes(t *testing.T) {
+	old := &fakeOffer{version: "dev.1", notes: "old", install: func(context.Context, func(int64, int64)) error {
+		return errors.New("retired archive")
+	}}
+	h := newUpdateHarness(t, old)
+	u := h.a.updater()
+	h.a.checkDevUpdate(false)
+	h.until("offer", nil, func() bool { return u.phase == updAvailable })
+	h.a.installDevUpdate()
+	h.until("failure", nil, func() bool { return u.phase == updFailed })
+	h.a.shell.updates = errFeed{errNoDevBuild}
+	h.a.retryDevUpdate()
+	h.until("failed refresh", nil, func() bool { return u.phase != updChecking && !u.running })
+	if u.phase != updFailed || u.offer != nil || h.a.devUpdateNotes() != "" || old.installs != 1 {
+		t.Fatalf("stale offer after check failure: phase=%d notes=%q installs=%d", u.phase, h.a.devUpdateNotes(), old.installs)
+	}
+
+	h.a.shell.updates = &fakeFeed{enabled: true}
+	h.a.retryDevUpdate()
+	h.until("current", nil, func() bool { return u.phase != updChecking && !u.running })
+	if u.phase != updCurrent || u.offer != nil || old.installs != 1 {
+		t.Fatalf("withdrawn update: phase=%d installs=%d", u.phase, old.installs)
+	}
+}
+
 func TestQuitStopsAnUpdateDownloadAndWaitsForIt(t *testing.T) {
 	prevWait := quitWait
 	quitWait = time.Hour // Only the install's own return may finish the quit here.
@@ -295,6 +399,10 @@ func TestCancelDuringSigningKeepsTheStagedUpdate(t *testing.T) {
 	if h.a.updater().phase != updReady {
 		t.Fatalf("a staged update was reported as cancelled: phase=%d", h.a.updater().phase)
 	}
+	h.a.setUpdateChannel(updateChannelOff)
+	if !h.a.devUpdates() {
+		t.Fatal("a late channel choice hid the staged update")
+	}
 }
 
 func TestPilotUpdateChannelPickerFollowsState(t *testing.T) {
@@ -326,6 +434,29 @@ func TestPilotUpdateChannelPickerFollowsState(t *testing.T) {
 	}
 	h.a.cancelDevUpdate()
 	h.until("cancelled", tt.Frame, func() bool { return !h.a.updater().running })
+
+	// Open the picker before processing the retry's check result, then
+	// choose Off after the same build has started downloading again.
+	h.a.installDevUpdate()
+	tt.Frame()
+	if err := tt.Click(m.SettingsPickerAria(m.SettingsUpdateChannel(), m.SettingsUpdateChannelDev())); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	h.until("download resumed", tt.Frame, func() bool { return h.a.updater().running })
+	off, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, m.SettingsUpdateChannelOff())
+	if !ok {
+		t.Fatal("missing channel choice")
+	}
+	tt.ClickAt(off.Bounds.Center())
+	tt.Advance(time.Second)
+	if !h.a.devUpdates() || !tt.HasText(m.CommonCancel()) {
+		t.Fatal("a late channel choice hid the active download")
+	}
+	if err := tt.Click(m.CommonCancel()); err != nil {
+		t.Fatal(err)
+	}
+	h.until("cancelled again", tt.Frame, func() bool { return !h.a.updater().running })
 	act(func() { h.a.setUpdateChannel(updateChannelOff) })()
 	tt.Frame()
 	picker(m.SettingsUpdateChannelOff())
