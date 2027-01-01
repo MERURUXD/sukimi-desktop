@@ -60,6 +60,14 @@ type similarSubject struct {
 	ids     []int64 // Every entry under the work's title, since the editions of one work have their own.
 }
 
+// similarIdentity keeps the display name and lookup keys of an evicted Bangumi entry.
+// Resolve them against the current library, never a saved manga or visibility decision.
+type similarIdentity struct {
+	name   string
+	ids    []int64
+	titles []string
+}
+
 // bangumiSubject looks up a work by its original title.
 func bangumiSubject(ctx context.Context, store *bangumi.Store, native string) (similarSubject, error) {
 	results, err := store.Search(ctx, native)
@@ -176,7 +184,12 @@ func (a *app) similarEntry(m *anilist.Media) *manga {
 	if m.MALID > 0 {
 		keys = append(keys, siteKey(siteMAL, m.MALID))
 	}
-	for _, id := range d.subjects[m.ID].ids {
+	retained := d.resultLinks[m.ID]
+	ids := d.subjects[m.ID].ids
+	if retained != nil {
+		ids = retained.ids
+	}
+	for _, id := range ids {
 		keys = append(keys, siteKey(siteBangumi, id))
 	}
 	for _, key := range keys {
@@ -197,6 +210,13 @@ func (a *app) similarEntry(m *anilist.Media) *manga {
 	for _, key := range d.similarKeys(m) {
 		if lib := l.at[key]; lib != nil {
 			return lib
+		}
+	}
+	if retained != nil {
+		for _, key := range retained.titles {
+			if lib := l.at[key]; lib != nil {
+				return lib
+			}
 		}
 	}
 	if a.similar != nil {
@@ -317,10 +337,36 @@ func (d *similarData) forgetTitles(id int64) {
 	d.keysLRU.remove(id)
 }
 
+func (d *similarData) subjectName(id int64) string {
+	if link := d.resultLinks[id]; link != nil {
+		return link.name
+	}
+	return d.subjects[id].name
+}
+
 func (d *similarData) cacheSubject(id int64, s similarSubject) {
+	if len(s.ids) != 0 && d.resultLinks[id] != nil {
+		d.resultLinks[id] = nil
+	}
 	d.subjects[id] = s
 	d.subjectsLRU.touch(id)
-	evictSimilarLRU(d.subjects, &d.subjectsLRU, similarMaxSubjects, d.forgetTitles)
+	evictSimilarLRU(d.subjects, &d.subjectsLRU, similarMaxSubjects, d.evictSubject)
+}
+
+func (d *similarData) evictSubject(id int64, s similarSubject) {
+	d.forgetTitles(id)
+	if _, inResults := d.resultLinks[id]; !inResults || len(s.ids) == 0 {
+		return
+	}
+	// The detail strip can display a cached result without another lookup.
+	// Losing its library match would bypass the library's cover protection.
+	link := &similarIdentity{name: s.name, ids: s.ids}
+	for _, t := range s.titles() {
+		if key := titleKey(t); key != "" && !slices.Contains(link.titles, key) {
+			link.titles = append(link.titles, key)
+		}
+	}
+	d.resultLinks[id] = link
 }
 
 // setSubject takes what Bangumi said of a work into the page's comparisons, a running source search included.
@@ -332,7 +378,7 @@ func (d *similarData) setSubject(p *similarPage, id int64, s similarSubject) {
 	d.forgetTitles(id)
 	if h := p.hunts[id]; h != nil {
 		for _, t := range s.titles() {
-			if key := titleKey(t); key != "" {
+			if key := titleKey(t); key != "" && !slices.Contains(h.keys, key) {
 				h.keys = append(h.keys, key)
 			}
 		}

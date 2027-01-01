@@ -33,6 +33,7 @@ func (a *app) buildSimilarCell(d *detail) similarCell {
 	}
 	if match, ok := a.similarInfo.matched[d.m.id]; ok {
 		if got := a.similarInfo.results[match.id]; got != nil {
+			a.similarInfo.resultsLRU.touch(match.id)
 			cell.art = got
 			cell.count = len(a.similarEntryItems(got))
 			cell.covers = min(cell.count, similarEntryCovers)
@@ -54,6 +55,11 @@ func stripSimilarWidthWith(measure func(string, stripMeasureAttr) float32, cell 
 		text += 12 + float32(covers)*similarEntryCoverW + float32(covers-1)*6
 	}
 	return float32(math.Ceil(float64(24 + text)))
+}
+
+func (s *stripMemory) clearEntryCovers() {
+	s.entryCovers.clear()
+	s.entryURLs = [similarEntryCovers]string{}
 }
 
 // The strip can rebuild for a theme or layout change. Keep only its visible

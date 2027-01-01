@@ -1852,6 +1852,79 @@ func TestSimilarNavigationOwnership(t *testing.T) {
 	}
 }
 
+func TestSimilarSearchFromOrigin(t *testing.T) {
+	for _, from := range []string{sectionLib, sectionSearch} {
+		t.Run(from, func(t *testing.T) {
+			s := newSimilarHarness(t, 1440, 900)
+			a, m := s.a, s.a.detail.m
+			search := func(q string) {
+				act(func() {
+					a.searchInput = q
+					a.startSearch()
+				})()
+				s.settle()
+			}
+			want := from
+			if from == sectionSearch {
+				act(a.closeDetail)()
+				act(func() { a.goTo(sectionHistory) })()
+				s.settle()
+				search(m.title)
+				s.click(m.title)
+				// A second query will replace these results, leaving History as the return target.
+				want = sectionHistory
+			} else {
+				act(func() { a.openDetailFrom(m, from) })()
+			}
+			s.until("origin detail", func() bool { return a.shownDetail() != nil && a.detail.from == from && !a.detail.loading })
+			s.settle()
+			s.open()
+			s.click("灯塔守的信")
+			s.settle()
+			p := a.similar
+			search("灯塔")
+			if a.section != sectionSearch || a.search.back != sectionSimilar || a.similar != p || p.ctx.Err() != nil {
+				t.Fatalf("search lost recommendations: section=%q back=%q cancelled=%v", a.section, a.search.back, p.ctx.Err())
+			}
+			act(func() { a.goTo(sectionSettings) })()
+			s.settle()
+			act(a.leaveSettings)()
+			s.settle()
+			act(a.clearSearch)()
+			s.settle()
+			if a.section != sectionSimilar || a.similar != p || s.selected() != "灯塔守的信" {
+				t.Fatal("returning from search lost the selected recommendation")
+			}
+			act(a.similarBack)()
+			s.until("restored detail", func() bool { return a.shownDetail() != nil && !a.detail.loading })
+			if a.detail.m.id != m.id || a.section != want || a.search.back == sectionSearch || a.similar != nil || p.ctx.Err() == nil {
+				t.Fatalf("returned to %q (want %q), search back=%q, cancelled=%v", a.section, want, a.search.back, p.ctx.Err())
+			}
+		})
+	}
+}
+
+func TestSimilarLeaveThroughSearch(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	s.open()
+	p := s.a.similar
+	for _, q := range []string{"灯塔", "灯塔守"} {
+		act(func() {
+			s.a.searchInput = q
+			s.a.startSearch()
+		})()
+		s.settle()
+	}
+	if s.a.similar != p || s.a.search.back != sectionSimilar {
+		t.Fatal("resubmitting a search discarded the return target")
+	}
+	s.click(zh.NavHistory())
+	s.settle()
+	if s.a.similar != nil || p.ctx.Err() == nil || s.a.search.back == sectionSimilar {
+		t.Fatal("leaving search for History kept recommendations alive")
+	}
+}
+
 func TestSimilarBackAfterCacheTurnover(t *testing.T) {
 	s := newSimilarHarness(t, 1280, 800)
 	s.open()
@@ -1927,6 +2000,69 @@ func TestSimilarEntryCoversAfterBack(t *testing.T) {
 	}
 }
 
+func TestSimilarDetailDropsUnusedThumbnails(t *testing.T) {
+	s := newSimilarHarness(t, 1680, 900)
+	d := s.a.detail
+	act(func() { d.chapters[0].pageMarks = []int{0} })()
+	s.settle()
+	s.open()
+	act(s.a.similarBack)()
+	visible := func() {
+		t.Helper()
+		s.settle()
+		s.until("visible thumbnails", func() bool {
+			n, _ := decodedCoverStats(&d.strip.entryCovers)
+			return n == similarEntryCovers
+		})
+	}
+	released := func() {
+		t.Helper()
+		s.settle()
+		c := &d.strip.entryCovers
+		if len(c.byURL) != 0 || len(c.use) != 0 || d.strip.entryURLs != [similarEntryCovers]string{} {
+			t.Fatalf("text-only entry kept %d covers and %d visibility records", len(c.byURL), len(c.use))
+		}
+	}
+	visible()
+	act(func() { d.chapters[0].pageMarks = nil })()
+	released()
+	act(func() { d.chapters[0].pageMarks = []int{0} })()
+	visible()
+	act(func() {
+		for _, it := range s.a.similarEntryItems(s.a.similarInfo.results[1]) {
+			s.a.cfg.SimilarHidden = append(s.a.cfg.SimilarHidden, it.media.ID)
+		}
+	})()
+	released()
+}
+
+func TestSimilarReopensAfterResultEviction(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	s.open()
+	act(s.a.similarBack)()
+	s.settle()
+	requests := len(s.ani.requests())
+	act(func() {
+		for i := range similarMaxResults {
+			id := int64(i + 300)
+			s.a.similarInfo.setResult(id, &anilist.Similar{Media: anilist.Media{ID: id}})
+		}
+	})()
+	s.settle()
+	if s.a.buildSimilarCell(s.a.detail).count != 0 || len(s.ani.requests()) != requests {
+		t.Fatal("showing the detail fetched an evicted result")
+	}
+	s.open()
+	if asked := s.ani.requests()[requests:]; !slices.Equal(asked, []string{"id:1"}) {
+		t.Fatalf("expected only the known ID to be requested, got %q", asked)
+	}
+	act(s.a.similarBack)()
+	s.settle()
+	if cell := s.a.buildSimilarCell(s.a.detail); cell.count != 9 {
+		t.Fatal("reopening the page did not restore the detail summary")
+	}
+}
+
 func TestSimilarLibraryMatchesSurviveBrowsing(t *testing.T) {
 	s := newSimilarHarness(t, 1280, 800)
 	s.open()
@@ -1948,6 +2084,111 @@ func TestSimilarLibraryMatchesSurviveBrowsing(t *testing.T) {
 		[]backend.Tracker{{ID: 2, Name: "MyAnimeList"}})
 	if a.similarEntry(&anilist.Media{ID: 1}) != nil {
 		t.Fatal("a different tracker binding did not clear the match")
+	}
+}
+
+func TestSimilarDetailKeepsLibraryProtectionAfterSubjectEviction(t *testing.T) {
+	for _, via := range []string{"alias", "binding"} {
+		t.Run(via, func(t *testing.T) {
+			s := newSimilarHarness(t, 1280, 800)
+			a := s.a
+			d := a.similarStore()
+			lib := a.mangas[1]
+			a.cfg.NSFWHide, a.cfg.NSFWBlur = "on", "on"
+			a.marks.adult = map[string]bool{lib.source: true}
+			a.marks.rev++
+			rec := anilist.Media{ID: 83, Native: "架空の本", Cover: "https://covers.invalid/83"}
+			got := &anilist.Similar{Media: anilist.Media{ID: 80}, Recommendations: []anilist.Media{rec}}
+			d.setResult(got.Media.ID, got)
+			a.setSimilarMatch(a.detail.m.id, similarMatch{id: got.Media.ID, sure: true})
+			sub := similarSubject{ids: []int64{79}}
+			if via == "binding" {
+				d.links.of = map[int][]similarLink{lib.id: {{key: siteKey(siteBangumi, 79)}}}
+				d.links.version++
+			} else {
+				sub.aliases = []string{lib.title}
+			}
+			d.setSubject(&similarPage{}, rec.ID, sub)
+			check := func(when string) {
+				t.Helper()
+				cell := a.buildSimilarCell(a.detail)
+				entry := a.similarEntry(&rec)
+				if !cell.show || cell.count != 0 || cell.covers != 0 || entry != lib || !a.nsfwBlurred(entry) {
+					t.Fatalf("%s: protected recommendation lost its library match: count=%d covers=%d matched=%v", when, cell.count, cell.covers, entry == lib)
+				}
+			}
+			check("before eviction")
+			for i := range similarMaxSubjects {
+				d.cacheSubject(int64(500+i), similarSubject{})
+			}
+			for i := range similarMaxKeys {
+				d.similarKeys(&anilist.Media{ID: int64(900 + i), Native: "別名"})
+			}
+			check("after eviction")
+			a.nsfwRevealed = true
+			if cell := a.buildSimilarCell(a.detail); cell.count != 1 || cell.covers != 1 {
+				t.Fatal("temporary reveal did not show the recommendation")
+			}
+			a.nsfwRevealed = false
+			a.mangas = nil
+			a.libraryRev++
+			if a.similarEntry(&rec) != nil {
+				t.Fatal("a removed library entry remained bound")
+			}
+		})
+	}
+}
+
+func TestSimilarSubjectMatchFollowsCachedResults(t *testing.T) {
+	lib := &manga{id: 5, title: "书库译名"}
+	a := &app{cfg: &config{}, mangas: []*manga{lib}}
+	d := a.similarStore()
+	target := anilist.Media{ID: 83, Native: "架空の本"}
+	d.setResult(1, &anilist.Similar{Media: anilist.Media{ID: 1}, Recommendations: []anilist.Media{target}})
+	d.setResult(2, &anilist.Similar{Media: anilist.Media{ID: 2}, Series: []anilist.Media{target}})
+	p := &similarPage{}
+	translate := func(id int64, title string) {
+		d.setSubject(p, target.ID, similarSubject{name: title, ids: []int64{id}})
+		for i := range similarMaxSubjects {
+			d.cacheSubject(int64(500+i), similarSubject{})
+		}
+	}
+	translate(80, lib.title)
+	for id := int64(3); id <= similarMaxResults+1; id++ {
+		d.setResult(id, &anilist.Similar{Media: anilist.Media{ID: id}})
+	}
+	if d.results[1] != nil || d.results[2] == nil || a.similarEntry(&target) != lib {
+		t.Fatal("evicting one result lost the match of a related work in another")
+	}
+	translate(81, "不同译名")
+	if a.similarEntry(&target) != nil {
+		t.Fatal("updated subject kept the previous match")
+	}
+	translate(80, lib.title)
+	d.setResult(2, &anilist.Similar{Media: anilist.Media{ID: 2}})
+	if a.similarEntry(&target) != nil {
+		t.Fatal("refreshing the last result retained a removed work's match")
+	}
+}
+
+func TestSimilarHuntKeysAfterSubjectRecovery(t *testing.T) {
+	a := &app{}
+	d := a.similarStore()
+	media := anilist.Media{ID: 5, Native: "架空の本"}
+	sub := similarSubject{name: "虚构书", aliases: []string{"别名"}, ids: []int64{51}}
+	p := &similarPage{hunts: map[int64]*similarHunt{}}
+	d.setSubject(p, media.ID, sub)
+	want := d.similarKeys(&media)
+	h := &similarHunt{keys: slices.Clone(want)}
+	p.hunts[media.ID] = h
+	for range 2 {
+		for i := range similarMaxSubjects {
+			d.cacheSubject(int64(500+i), similarSubject{})
+		}
+		d.setSubject(p, media.ID, sub)
+	}
+	if !slices.Equal(h.keys, want) {
+		t.Fatalf("repeated lookups changed the search keys: got %q, want %q", h.keys, want)
 	}
 }
 
@@ -1976,6 +2217,9 @@ func TestSimilarSubjectsReturnWithCachedResult(t *testing.T) {
 	act(func() {
 		for i := range similarMaxSubjects {
 			d.cacheSubject(int64(500+i), similarSubject{})
+		}
+		if !translated() {
+			t.Error("an evicted subject lost its display title while its result was cached")
 		}
 		s.a.similarBackTo(p, 0)
 	})()

@@ -57,26 +57,22 @@ func (l *similarLRU[K]) remove(k K) {
 	}
 }
 
-func evictSimilarLRU[K comparable, V any](m map[K]V, l *similarLRU[K], limit int, onEvict func(K)) {
+func evictSimilarLRU[K comparable, V any](m map[K]V, l *similarLRU[K], limit int, onEvict func(K, V)) {
 	for len(m) > limit {
-		if len(l.order) == 0 {
-			for k := range m {
-				delete(m, k)
-				if onEvict != nil {
-					onEvict(k)
-				}
+		var k K
+		if len(l.order) > 0 {
+			k = l.order[0]
+			l.order = slices.Delete(l.order, 0, 1)
+		} else {
+			for k = range m {
 				break
 			}
-			continue
 		}
-		k := l.order[0]
-		l.order = slices.Delete(l.order, 0, 1)
-		if _, ok := m[k]; !ok {
-			continue
-		}
-		delete(m, k)
-		if onEvict != nil {
-			onEvict(k)
+		if v, ok := m[k]; ok {
+			delete(m, k)
+			if onEvict != nil {
+				onEvict(k, v)
+			}
 		}
 	}
 }
@@ -86,7 +82,8 @@ type similarData struct {
 	client      *anilist.Client
 	results     map[int64]*anilist.Similar // By AniList ID.
 	resultsLRU  similarLRU[int64]
-	matched     map[int]similarMatch // By manga ID. Change it through setSimilarMatch.
+	resultLinks map[int64]*similarIdentity // Only for media in retained results.
+	matched     map[int]similarMatch       // By manga ID. Change it through setSimilarMatch.
 	matchedLRU  similarLRU[int]
 	matches     int                      // Counts the changes of matched.
 	subjects    map[int64]similarSubject // By AniList ID; empty when Bangumi was asked in vain.
@@ -99,9 +96,26 @@ type similarData struct {
 }
 
 func (d *similarData) setResult(id int64, got *anilist.Similar) {
-	d.results[id] = got
 	d.resultsLRU.touch(id)
+	if d.results[id] == got {
+		return
+	}
+	d.results[id] = got
 	evictSimilarLRU(d.results, &d.resultsLRU, similarMaxResults, nil)
+
+	// A media ID may occur in several results. Drop its matching information
+	// only when the last of them goes away, including on a refresh.
+	links := make(map[int64]*similarIdentity)
+	for _, r := range d.results {
+		links[r.Media.ID] = d.resultLinks[r.Media.ID]
+		for _, list := range [][]anilist.Media{r.Recommendations, r.Series} {
+			for i := range list {
+				id := list[i].ID
+				links[id] = d.resultLinks[id]
+			}
+		}
+	}
+	d.resultLinks = links
 }
 
 type similarMatch struct {
@@ -113,7 +127,7 @@ type similarMatch struct {
 
 type similarPage struct {
 	origin  *detail
-	from    string // Section of the detail that the page was opened from.
+	from    string // Where to reopen the origin if a search replaces its detail.
 	trail   []*similarStep
 	list    legacyListState
 	place   feedPlace
@@ -178,20 +192,23 @@ func (p *similarPage) stop() {
 	}
 }
 
-// similarKept reports whether section is the Similar page or a temporary overlay
-// (Settings or Search) that will return to it.
+// Similar can be behind Search and Settings in either order. Follow at
+// most one return target per overlay so a cycle cannot retain the page.
 func (a *app) similarKept(section string) bool {
-	to := section
-	if to == sectionSettings {
-		to = a.settingsBack
+	for range 2 {
+		switch section {
+		case sectionSettings:
+			section = a.settingsBack
+		case sectionSearch:
+			if a.search == nil {
+				return false
+			}
+			section = a.search.back
+		default:
+			return section == sectionSimilar
+		}
 	}
-	if to == sectionSearch && a.search != nil {
-		to = a.search.back
-	}
-	if to == sectionSettings {
-		to = a.settingsBack
-	}
-	return to == sectionSimilar
+	return section == sectionSimilar
 }
 
 // clearSimilar stops the active Similar page, releases its decoded covers and visibility tracking,
@@ -203,10 +220,10 @@ func (a *app) clearSimilar() {
 	p := a.similar
 	p.stop()
 	if a.settingsBack == sectionSimilar {
-		a.settingsBack = p.origin.host()
+		a.settingsBack = cmp.Or(p.from, sectionLib)
 	}
 	if a.search != nil && a.search.back == sectionSimilar {
-		a.search.back = p.origin.host()
+		a.search.back = cmp.Or(p.from, sectionLib)
 	}
 	if a.similarInfo != nil {
 		a.similarInfo.covers.clear()
@@ -567,7 +584,7 @@ func (d *similarData) chineseTitles(m *anilist.Media) []string {
 		}
 	}
 	out := append(simplified, other...)
-	if name := d.subjects[m.ID].name; name != "" {
+	if name := d.subjectName(m.ID); name != "" {
 		out = slices.Insert(out, 0, name)
 	}
 	return out

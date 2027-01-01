@@ -70,6 +70,10 @@ func (a *app) startSearch() {
 		a.search = s
 	}
 	if a.section != sectionSearch {
+		// Replacing the results that opened Similar must not make Search its own back target.
+		if p := a.similar; a.section == sectionSimilar && p != nil && p.from == sectionSearch {
+			p.from = s.back
+		}
 		s.back = a.section
 	}
 	a.section = sectionSearch

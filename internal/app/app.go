@@ -468,7 +468,7 @@ func (a *app) resetSession() {
 		a.search.cancel = nil
 	}
 	if a.detail != nil {
-		a.detail.strip.entryCovers.clear()
+		a.detail.strip.clearEntryCovers()
 		a.detail.cancelLoad()
 		a.detail.cancelWorkDetail()
 	}
@@ -957,7 +957,7 @@ func (a *app) mainView() {
 			a.askOut = false
 		}
 		if prev.detail != nil && prev.detail != st.detail {
-			prev.detail.strip.entryCovers.clear()
+			prev.detail.strip.clearEntryCovers()
 		}
 		if p := a.homePage; p != nil && (st.section != sectionHome || st.detail != nil) {
 			p.editing, p.sheet = false, ""
