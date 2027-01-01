@@ -621,6 +621,8 @@ func (m similarMatch) agreesWith(id, mal int64) bool {
 	switch {
 	case m.chosen:
 		return true
+	case m.tried != (similarBinding{}) && m.tried == (similarBinding{id: id, mal: mal}):
+		return true
 	case id > 0:
 		return m.id == id
 	case mal > 0:
@@ -661,7 +663,7 @@ func (a *app) recheckSimilarMatch(manga int, records []backend.Track, trackers [
 			continue
 		}
 		binding := similarBinding{id: id, mal: mal}
-		if step.missing && id == 0 && mal == 0 {
+		if step.missing && (binding == (similarBinding{}) || step.missed == binding) {
 			continue
 		}
 		if step.state.loading && p.loadBinding != nil && *p.loadBinding == binding {

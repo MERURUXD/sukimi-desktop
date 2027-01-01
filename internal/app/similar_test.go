@@ -3111,6 +3111,48 @@ func TestSimilarRebindDuringTrackerRefresh(t *testing.T) {
 	}
 }
 
+func TestSimilarMissingBindingFallback(t *testing.T) {
+	trackers := []backend.Tracker{{ID: 1, Name: "AniList"}, {ID: 2, Name: "MyAnimeList"}}
+	for _, tc := range []struct {
+		name, title string
+		binding     similarBinding
+		want        int64
+	}{
+		{"title", "虚构作品 1", similarBinding{id: 99}, 1},
+		{"second site", "虚构作品 2", similarBinding{id: 99, mal: 101}, 1},
+		{"missing on both sites", "虚构作品 1", similarBinding{id: 99, mal: 999}, 1},
+		{"missing on second site", "虚构作品 1", similarBinding{mal: 999}, 1},
+		{"no title match", "未知书名", similarBinding{id: 99}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, next := newQueuedSimilarLoads(t, &similarBindingConn{})
+			step := &similarStep{m: &manga{id: 11, title: tc.title}}
+			a.similar.trail = []*similarStep{step}
+			a.loadSimilarWithBinding(a.similar, step, &tc.binding)
+			next()()
+			if step.seed.ID != tc.want || step.missing != (tc.want == 0) {
+				t.Fatalf("wrong fallback: seed=%d, missing=%t", step.seed.ID, step.missing)
+			}
+			step.tags = map[string]bool{"Travel": true}
+			var records []backend.Track
+			for i, id := range []int64{tc.binding.id, tc.binding.mal} {
+				if id > 0 {
+					records = append(records, backend.Track{MangaID: 11, TrackerID: i + 1, RemoteID: strconv.FormatInt(id, 10)})
+				}
+			}
+			a.confirmSimilarBindings([]int{11}, records, trackers, nil)
+			if a.inflight.Load() != 0 || !step.tags["Travel"] || step.seed.ID != tc.want {
+				t.Fatal("confirming the same unavailable binding restarted identification or dropped filters")
+			}
+			a.confirmSimilarBindings([]int{11}, []backend.Track{{MangaID: 11, TrackerID: 1, RemoteID: "3"}}, trackers, nil)
+			next()()
+			if !step.state.loaded || step.seed.ID != 3 || len(step.tags) != 0 {
+				t.Fatal("a replacement binding did not load the new work")
+			}
+		})
+	}
+}
+
 func TestSimilarWorkMissAndRepeatedConfirmation(t *testing.T) {
 	c := &similarBindingConn{}
 	a, next := newQueuedSimilarLoads(t, c)

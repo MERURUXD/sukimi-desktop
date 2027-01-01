@@ -127,6 +127,7 @@ func (d *similarData) setResult(id int64, got *anilist.Similar) {
 }
 
 type similarMatch struct {
+	tried  similarBinding // Tracker IDs already tried before falling back to another site or the title.
 	id     int64
 	mal    int64
 	sure   bool // By a tracker binding, the user's choice, or an equal title.
@@ -164,7 +165,8 @@ type similarStep struct {
 	seed    anilist.Media
 	sure    bool
 	state   loadState
-	missing bool // AniList has no such work.
+	missing bool           // AniList has no such work.
+	missed  similarBinding // Only a different binding can resolve this miss.
 	version int
 	tags    map[string]bool
 	shelf   int
@@ -416,17 +418,18 @@ func (s similarSeek) find(ctx context.Context) (anilist.Similar, similarMatch, e
 			return got, similarMatch{sure: true, bound: true}, err
 		}
 	}
+	tried := similarBinding{id: id, mal: mal}
 	if mal > 0 {
 		if got, err := s.client.SimilarMAL(ctx, mal); !errors.Is(err, anilist.ErrMissing) {
-			return got, similarMatch{sure: true, bound: true}, err
+			return got, similarMatch{sure: true, bound: true, tried: tried}, err
 		}
 	}
 	media, sure, err := s.search(ctx)
 	if err != nil {
-		return anilist.Similar{}, similarMatch{}, err
+		return anilist.Similar{}, similarMatch{tried: tried}, err
 	}
 	got, err := s.client.Similar(ctx, media.ID)
-	return got, similarMatch{sure: sure}, err
+	return got, similarMatch{sure: sure, tried: tried}, err
 }
 
 // tracked returns the AniList and MyAnimeList IDs that the manga is bound to. Without them the title still leads to the work.
@@ -561,7 +564,7 @@ func (a *app) loadSimilarWithBinding(p *similarPage, step *similarStep, binding 
 			p.loadCancel, p.loadBinding = nil, nil
 			switch {
 			case errors.Is(err, anilist.ErrMissing):
-				step.state, step.missing = loadState{}, true
+				step.state, step.missing, step.missed = loadState{}, true, match.tried
 				if step.m != nil && step.fix == nil {
 					step.fix = &similarFix{q: step.m.title, automatic: true}
 				}
