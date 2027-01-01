@@ -274,7 +274,7 @@ type app struct {
 	offlineSyncAgain  bool
 	offlineSyncMu     sync.Mutex
 	offlineSyncGuards map[backend.Account]*offlineSyncAccountGuard
-	// offlineSyncWG tracks in-flight syncOffline goroutines across session resets so offline directory moves can drain writers on the old store.
+	// Directory moves drain progress replay and listing writes across session resets.
 	offlineSyncWG     sync.WaitGroup
 	downloadJournal   downloadJournal
 	unsaved           unsavedProgress // Progress writes that failed and are not superseded.

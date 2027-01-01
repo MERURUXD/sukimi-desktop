@@ -901,6 +901,17 @@ func (s *Store) Tracks(manga int) bool {
 	return s.manga(manga) != nil
 }
 
+// MayTrack lets the UI skip preparing a listing without waiting for disk
+// writes. When busy, defer the decision to PutMangaAt, which checks again
+// under the lock and never creates a missing title.
+func (s *Store) MayTrack(manga int) bool {
+	if !s.mu.TryLock() {
+		return true
+	}
+	defer s.mu.Unlock()
+	return s.manga(manga) != nil
+}
+
 func (s *Store) HasCover(manga int) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
