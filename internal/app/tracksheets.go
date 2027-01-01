@@ -66,6 +66,7 @@ func (a *app) trackSheetsView() {
 			}
 		})
 		openDialog(&win.open, func(backdrop, panel ui.Element) {
+			ui.Shortcut(nsfwRevealMods, nsfwRevealKey, act(a.toggleNSFWReveal))
 			sheetEnter(backdrop, panel, sheetDim(t))
 			var shown *trackSheet
 			page := func() *trackSheet {
@@ -617,7 +618,7 @@ func (a *app) searchTrackSheet(d *detail, sh *trackSheet, v trackView) {
 							rowSlide(&sh.pick, fillColor(t), rowR)
 						})
 						if st := a.mangaTracking(d.m.id).searches[sh.trackerID]; !bgmSearch && st != nil {
-							a.trackHitCover(&st.covers, st.items[i], i)
+							a.trackHitCover(&st.covers, d.m, st.items[i], i)
 						}
 						ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 							ui.Text(h.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
