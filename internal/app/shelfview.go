@@ -477,13 +477,20 @@ func (a *app) slideCover(tile, cover ui.Element, m *manga) {
 	if comes {
 		tile.Style(style.Enter(style.Opacity(0), style.Scale(coverSmall)))
 	}
-	gen := live(func() int { return v.gen })
 	motion := a.dealMotion()
 	if !v.dealt && !a.sideMoving() {
 		motion = ui.Animation{Spring: coverMoveSpring}
 	}
+	// MyGo keeps the pointer in the style. Replace it only for a new match,
+	// leaving the previous frame's identity intact.
+	var transition *ui.Transition
 	tile.Style(style.Dynamic(func() style.Attr {
-		return ui.Animate(&ui.Transition{Match: tileMark{m.id, gen()}, Opacity: comes, Pose: comes, Animation: motion})
+		contentEpoch.Get()
+		mark := tileMark{m.id, v.gen}
+		if transition == nil || transition.Match != mark {
+			transition = &ui.Transition{Match: mark, Opacity: comes, Pose: comes, Animation: motion}
+		}
+		return ui.Animate(transition)
 	}))
 }
 
