@@ -9,8 +9,8 @@
 //
 // MyGo's offscreen Tester shares process-level state, so app tests cannot use
 // t.Parallel. Compile them once, then let workers pull batches of test names.
-// Store per-test times in separate caches for full, quick and race runs to
-// schedule the slowest batches first.
+// Keep separate timings for full and short runs with and without race
+// detection to schedule the slowest batches first.
 //
 // A failed gofmt, go vet, MyGo vet or catalog check also fails the run.
 package main
@@ -189,6 +189,10 @@ func main() {
 			}
 			cmd := exec.Command("go", append(append(append([]string{"test", "-ldflags=-w"}, raceArgs...), shortArgs...), others...)...)
 			cmd.Env = testEnv
+			// Let static checks fill the build cache before other packages compile the app.
+			if !*race {
+				checks.Wait()
+			}
 			otherOut, otherErr = cmd.CombinedOutput()
 		})
 	}
@@ -210,12 +214,13 @@ func main() {
 		fatal(fmt.Errorf("could not build app tests: %w", err))
 	}
 
-	names := listTests(bin, *run)
+	names := listTests(bin, *run, testEnv)
 	if len(names) == 0 {
 		wg.Wait()
 		fatal(fmt.Errorf("no top-level app tests match -run %q", *run))
 	}
-	times := loadTimes()
+	path := timesPath(*race, quickRun)
+	times := loadTimes(path)
 	workers := max(1, min(*shards, len(names)))
 	groups := balance(names, times, workers)
 
@@ -258,7 +263,7 @@ func main() {
 			os.Stdout.Write(r.failureOutput())
 		}
 	}
-	saveTimes(times)
+	saveTimes(path, times)
 	if len(otherOut) > 0 {
 		os.Stdout.Write(otherOut)
 	}
@@ -345,8 +350,11 @@ func goList(env []string) []string {
 	return strings.Fields(string(out))
 }
 
-func listTests(bin, filter string) []string {
-	out, err := exec.Command(bin, "-test.list", "^Test").Output()
+func listTests(bin, filter string, env []string) []string {
+	// Listing starts the same race binary as a shard, including its exit delay.
+	cmd := exec.Command(bin, "-test.list", "^Test")
+	cmd.Env = env
+	out, err := cmd.Output()
 	if err != nil {
 		fatal(fmt.Errorf("could not list app tests: %w", err))
 	}
@@ -392,6 +400,11 @@ func balance(names []string, times map[string]float64, workers int) [][]string {
 	if len(sorted) > workers*4 {
 		n = min(len(sorted), workers*3)
 	}
+	// A filter matching only zero-time tests can share one process.
+	// The command length check below still splits oversized selections.
+	if len(sorted) > 0 && cost(sorted[0]) == 0 {
+		n = 1
+	}
 	weights := make([]float64, n)
 	for i := range n {
 		switch i / workers {
@@ -405,7 +418,15 @@ func balance(names []string, times map[string]float64, workers int) [][]string {
 	}
 	groups := make([][]string, n)
 	load := make([]float64, n)
-	for _, name := range sorted {
+	for k, name := range sorted {
+		// Skips and tests rounded to 0.00s never raise a batch's load.
+		// Rotate them so they don't all land in the same command.
+		seconds := cost(name)
+		if seconds == 0 {
+			i := k % n
+			groups[i] = append(groups[i], name)
+			continue
+		}
 		i := 0
 		bestRatio := load[0] / weights[0]
 		for j := 1; j < n; j++ {
@@ -416,17 +437,27 @@ func balance(names []string, times map[string]float64, workers int) [][]string {
 			}
 		}
 		groups[i] = append(groups[i], name)
-		load[i] += cost(name)
+		load[i] += seconds
 	}
 	// Start the heaviest batches first so one slow batch cannot stall the end of the run.
 	type batch struct {
 		names []string
 		load  float64
 	}
+	// A whole batch becomes one -test.run argument. Split long commands
+	// before sorting so small fragments don't delay the heavy batches.
+	limit := 128 << 10
+	if runtime.GOOS == "windows" {
+		limit = windowsArgLimit
+	}
 	var out []batch
-	for i, g := range groups {
-		if len(g) > 0 {
-			out = append(out, batch{names: g, load: load[i]})
+	for _, g := range groups {
+		for _, part := range commandGroups(g, limit) {
+			var seconds float64
+			for _, name := range part {
+				seconds += cost(name)
+			}
+			out = append(out, batch{names: part, load: seconds})
 		}
 	}
 	slices.SortStableFunc(out, func(a, b batch) int {
@@ -642,25 +673,32 @@ func printChecks(fails []string) {
 	}
 }
 
-func timesPath() string {
+// A short run can record a skipped heavy test as 0.00s. Keep those
+// timings separate from full runs even when race detection is on.
+func timesFile(race, short bool) string {
+	switch {
+	case race && !short:
+		return "test-times-race-heavy.json"
+	case race:
+		return "test-times-race.json"
+	case short:
+		return "test-times-quick.json"
+	default:
+		return "test-times.json"
+	}
+}
+
+func timesPath(race, short bool) string {
 	dir, err := os.UserCacheDir()
 	if err != nil {
 		return ""
 	}
-	// Keep separate timings: race tests can take much longer than normal tests.
-	name := "test-times.json"
-	switch {
-	case *quick:
-		name = "test-times-quick.json"
-	case *race:
-		name = "test-times-race.json"
-	}
-	return filepath.Join(dir, "sukimi-desktop", name)
+	return filepath.Join(dir, "sukimi-desktop", timesFile(race, short))
 }
 
-func loadTimes() map[string]float64 {
+func loadTimes(p string) map[string]float64 {
 	times := map[string]float64{}
-	if p := timesPath(); p != "" {
+	if p != "" {
 		if b, err := os.ReadFile(p); err == nil {
 			_ = json.Unmarshal(b, &times)
 		}
@@ -668,8 +706,7 @@ func loadTimes() map[string]float64 {
 	return times
 }
 
-func saveTimes(times map[string]float64) {
-	p := timesPath()
+func saveTimes(p string, times map[string]float64) {
 	if p == "" {
 		return
 	}
