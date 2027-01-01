@@ -302,11 +302,15 @@ func (a *app) offlineQueued(chapter int) bool {
 
 func offlineManga(d *detail) offline.Manga {
 	m := offline.Manga{ID: d.m.id, Title: d.m.title, Author: d.author, SourceID: d.m.source, LastRead: d.lastRead}
-	for _, c := range d.chapters {
-		m.Chapters = append(m.Chapters, offline.Chapter{
+	if len(d.chapters) == 0 {
+		return m
+	}
+	m.Chapters = make([]offline.Chapter, len(d.chapters))
+	for i, c := range d.chapters {
+		m.Chapters[i] = offline.Chapter{
 			ID: c.id, Order: c.order, Name: c.name, Scanlator: c.scanlator, Uploaded: c.uploaded,
 			LastPage: c.lastPage, Read: c.read, LastReadAt: c.lastReadAt,
-		})
+		}
 	}
 	return m
 }
@@ -712,16 +716,44 @@ func (a *app) deleteOffline(ids []int) {
 	})
 }
 
+// Sequences belong to one store. Moving the offline folder can replace
+// that store without changing the account or session generation.
+type offlineListing struct {
+	store *offline.Store
+	at    uint64
+}
+
+func beginOfflineListing(st *offline.Store) offlineListing {
+	if st == nil {
+		return offlineListing{}
+	}
+	return offlineListing{store: st, at: st.Stamp()}
+}
+
+// Register on the UI thread before a directory move can detach the store.
+// The move waits for the write, not its (possibly discarded) UI callback.
+func (a *app) laterOfflineSync(fn func() func()) {
+	a.offlineSyncWG.Add(1)
+	a.later(func() func() {
+		defer a.offlineSyncWG.Done()
+		return fn()
+	})
+}
+
 // Refresh the stored chapter list and progress for a work already tracked by the offline store.
-func (a *app) offlineSeen(d *detail) {
-	st := a.offStore()
-	if st == nil || !st.Tracks(d.m.id) {
+func (a *app) offlineSeen(d *detail, listing offlineListing) {
+	st := listing.store
+	// A download can start tracking this title while the request runs.
+	if st == nil || st != a.offStore() || !st.MayTrack(d.m.id) {
 		return
 	}
-	m, at := offlineManga(d), st.Stamp()
-	a.later(func() func() {
-		if err := st.PutMangaAt(m, time.Now().Unix(), at); err != nil {
+	m := offlineManga(d)
+	a.laterOfflineSync(func() func() {
+		if err := st.PutMangaAt(m, time.Now().Unix(), listing.at); err != nil {
 			return func() {
+				if st != a.offStore() {
+					return
+				}
 				m := a.messages()
 				a.fail(m.OfflineManifestUpdateFailed(offlineErrorText(m, err)))
 			}
@@ -930,9 +962,7 @@ func (a *app) syncOffline() {
 		})
 		return u.Manga, w.Read
 	}
-	a.offlineSyncWG.Add(1)
-	a.later(func() func() {
-		defer a.offlineSyncWG.Done()
+	a.laterOfflineSync(func() func() {
 		if ctx.Err() != nil {
 			return func() {
 				a.offlineSyncing = false

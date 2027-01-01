@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
@@ -48,6 +49,28 @@ func saveChapter(t *testing.T, s *Store, manga, chapter int, pages ...string) {
 	}
 	if err := w.Commit(100); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestMayTrackDoesNotWaitForStore(t *testing.T) {
+	s := open(t, t.TempDir())
+	if err := s.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if !s.MayTrack(7) || s.MayTrack(8) {
+		t.Fatal("idle store did not report the tracked titles")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	done := make(chan bool, 1)
+	go func() { done <- s.MayTrack(8) }()
+	select {
+	case ok := <-done:
+		if !ok {
+			t.Fatal("a busy store must defer the decision to PutMangaAt")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the listing check waited for the store lock")
 	}
 }
 
