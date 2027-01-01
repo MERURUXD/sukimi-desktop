@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -799,6 +800,177 @@ func TestProgressRetryQueuedSecondRoundFailureDoesNotLoopOrBlockQuit(t *testing.
 	}
 	if !h.a.unsaved.has(ch1) {
 		t.Fatal("expected ch1 to remain in unsaved writes after failed second round")
+	}
+}
+
+type failFirstResendConn struct {
+	*gatedProgressConn
+	attempts                 atomic.Int32
+	saveStarted, saveRelease chan struct{}
+}
+
+func (g *failFirstResendConn) SaveProgress(ctx context.Context, p backend.Progress) (backend.Unread, error) {
+	if g.attempts.Add(1) == 1 {
+		if g.saveStarted != nil {
+			close(g.saveStarted)
+			select {
+			case <-g.saveRelease:
+			case <-ctx.Done():
+				return backend.Unread{}, ctx.Err()
+			}
+		}
+		return backend.Unread{}, errors.New("first resend failed")
+	}
+	return g.Conn.SaveProgress(ctx, p)
+}
+
+func TestProgressRetryWhileSendingWaitsForFailedSave(t *testing.T) {
+	for _, stage := range []string{"check", "save"} {
+		t.Run(stage, func(t *testing.T) {
+			h := newHarness(t, "NONE", nil, "")
+			h.fake.Chapters, h.fake.Pages = 3, 3
+			ch := apitest.ChapterID(2, 2)
+			c := h.fake.ChapterState(ch)
+			c.Read, c.LastPage = false, 0
+			h.fake.SetChapter(ch, c)
+			h.connect()
+			h.until("library", func() bool { return h.a.libraryLoaded })
+			gate := &failFirstResendConn{gatedProgressConn: &gatedProgressConn{Conn: h.a.conn}}
+			h.a.conn = gate
+			var started, release chan struct{}
+			if stage == "check" {
+				started, release = gate.gateDetail(2)
+			} else {
+				started, release = make(chan struct{}), make(chan struct{})
+				gate.saveStarted, gate.saveRelease = started, release
+			}
+			unlock := releaseOnce(t, release)
+			act(func() {
+				h.a.unsaved.add(progress.Write{Manga: 2, Chapter: ch, Page: 1, At: 100}, errors.New("offline"))
+				h.a.resendProgress(false)
+			})()
+			waitGate(t, h, started, "first progress "+stage)
+			f := &fakeShell{}
+			f.install(h.a)
+			setForTest(t, &quitWait, time.Hour)
+			act(func() {
+				h.a.retryProgress()
+				h.a.resendProgress(false)
+				h.a.readyToQuit()
+			})()
+			unlock()
+			h.until("quit after retry", func() bool { return f.quits == 1 })
+			if got := gate.attempts.Load(); got != 2 || gate.detailCallCount() != 2 || h.fake.ChapterState(ch).LastPage != 1 || h.a.unsaved.has(ch) {
+				t.Fatalf("retry consumed before save settled: checks=%d saves=%d unsaved=%v", gate.detailCallCount(), got, h.a.unsaved.has(ch))
+			}
+		})
+	}
+}
+
+func TestProgressRetryKeepsDuplicateSkippable(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		page int
+	}{
+		{"needs write", 1},
+		{"already synced", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setForTest(t, &progressDelay, time.Hour)
+			u := routeHarness(t, bamboo("第1话", "第2话", "第3话"), paper("第 3 话"))
+			other := u.a.detail.member(u.ids[1]).chapters[0]
+			u.readAt(0, "第1话")
+
+			// A reconnect queues a second check while the first one is failing.
+			gate := &gatedProgressConn{Conn: u.a.conn}
+			u.a.conn = gate
+			gate.setDetailErr(errors.New("offline"))
+			first, releaseFirst := gate.gateDetail(u.ids[1])
+			unblockFirst := releaseOnce(t, releaseFirst)
+			act(func() {
+				u.a.unsaved.add(progress.Write{Manga: u.ids[1], Chapter: other.id, Page: tc.page, At: 100}, errors.New("offline"))
+				u.a.resendProgress(false)
+				u.a.resendProgress(true)
+			})()
+			waitGate(t, u.harness, first, "first progress check")
+			gate.setDetailErr(nil)
+			second, releaseSecond := gate.gateDetail(u.ids[1])
+			unblockSecond := releaseOnce(t, releaseSecond)
+			unblockFirst()
+			waitGate(t, u.harness, second, "deferred progress check")
+			u.a.conn = gate.Conn
+
+			// Only the second check overlaps the still-cancelable finish.
+			u.pageDown(routePages - 1)
+			u.until("pending finish", func() bool {
+				return u.reading(0, "第1话", routePages) && u.a.progress().Pending()
+			})
+			unblockSecond()
+			u.until("retry settled", func() bool {
+				return !u.a.unsaved.sending && !u.a.unsaved.pendingResend && len(u.a.progress().Queued()) == 0
+			})
+			if _, page, at := u.state(1, other.name); page != tc.page || at != (tc.page > 0) || u.a.unsaved.has(other.id) {
+				t.Fatalf("retried chapter: page=%d, has reading time=%v, unsaved=%v", page, at, u.a.unsaved.has(other.id))
+			}
+			act(func() { u.a.fixRoute(fixSkip) })()
+			u.until("skip duplicate", func() bool { return u.reading(0, "第2话", 1) && u.flushed() })
+			if read, page, at := u.state(0, "第1话"); read || page != 0 || at {
+				t.Fatalf("retry saved the skipped chapter: read=%v, page=%d, has reading time=%v", read, page, at)
+			}
+		})
+	}
+}
+
+func TestProgressRetryKeepsNewerTurnForSameChapter(t *testing.T) {
+	setForTest(t, &progressDelay, time.Hour)
+	h, ch := finishWhileFailing(t)
+	h.fake.SetFailWrites(false)
+	gate := &gatedProgressConn{Conn: h.a.conn}
+	h.a.conn = gate
+	started, release := gate.gateDetail(2)
+	unlock := releaseOnce(t, release)
+	act(h.a.retryProgress)()
+	waitGate(t, h, started, "progress check")
+	// A new turn supersedes the failed page and inherits its completion flag.
+	act(func() {
+		h.a.setProgress(step{d: h.a.reader.here().d, id: ch}, progress.Write{Page: 1})
+	})()
+	unlock()
+	h.until("stale retry settled", func() bool { return !h.a.unsaved.sending })
+	if h.a.unsaved.has(ch) || !h.a.progress().Pending() || len(h.a.progress().Queued()) != 0 {
+		t.Fatal("retry committed or discarded the newer turn before its delay elapsed")
+	}
+	act(h.a.progress().Flush)()
+	h.until("newer turn saved", func() bool { return !h.a.progress().Pending() })
+	if c := h.fake.ChapterState(ch); !c.Read || c.LastPage != 1 {
+		t.Fatalf("newer turn lost its page or completion: %+v", c)
+	}
+}
+
+func TestProgressRetrySignOutDropsQueuedResend(t *testing.T) {
+	h := newHarness(t, "UI_LOGIN", nil, "")
+	h.connect()
+	h.until("sign-in", func() bool { return h.a.screen == screenLogin })
+	h.login(apitest.Password)
+	h.until("library", func() bool { return h.a.libraryLoaded })
+	gate := &gatedProgressConn{Conn: h.a.conn}
+	h.a.conn = gate
+	started, release := gate.gateDetail(2)
+	unlock := releaseOnce(t, release)
+	ch := apitest.ChapterID(2, 2)
+	act(func() {
+		h.a.unsaved.add(progress.Write{Manga: 2, Chapter: ch, Page: 1, At: 100}, errors.New("offline"))
+		h.a.resendProgress(false)
+	})()
+	waitGate(t, h, started, "old session progress check")
+	act(func() {
+		h.a.retryProgress()
+		h.a.signOut()
+	})()
+	unlock()
+	h.until("old session drained", func() bool { return h.a.screen == screenLogin && h.a.inflight.Load() == 0 })
+	if h.a.writesPending() || h.a.unsaved.pendingAgain || h.a.unsaved.has(ch) || h.a.syncer != nil || gate.detailCallCount() != 1 || h.fake.Requests("SaveProgress") != 0 {
+		t.Fatalf("progress survived sign-out: checks=%d saves=%d pending=%v", gate.detailCallCount(), h.fake.Requests("SaveProgress"), h.a.writesPending())
 	}
 }
 

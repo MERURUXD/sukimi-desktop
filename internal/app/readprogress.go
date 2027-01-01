@@ -230,6 +230,7 @@ func (a *app) progress() *progress.Syncer {
 					a.progressFailed(w, err)
 				}
 				a.holdOpenChapters()
+				a.resumeDeferredResend()
 			}
 			// While quitting, flush progress recorded during the wait as well. Failed writes must not leave shutdown waiting for its timeout.
 			if a.quitting == quitFlushing {
@@ -333,7 +334,7 @@ type unsavedProgress struct {
 	writes        []progress.Write
 	err           error // Most recent write error.
 	sending       bool  // resendProgress is reading the server's state.
-	pendingResend bool  // resendProgress was deferred while libraryWriting or sending was active.
+	pendingResend bool  // A library write, a progress check or a replay is still in flight.
 	pendingAgain  bool  // A deferred resend requested a fresh attempt (again == true).
 	// resent lists chapters already resent after another write succeeded. If that failed too, the next reconnect
 	// or an explicit retry tries again, not every page turn.
@@ -382,13 +383,22 @@ func (a *app) retryProgress() { a.resendProgress(true) }
 // It runs when the event stream reconnects or the reader asks (again) and, once per failed chapter, after another write succeeds.
 func (a *app) resendProgress(again bool) {
 	u := &a.unsaved
-	if again {
-		u.resent = nil
-	}
-	if a.conn == nil || !slices.ContainsFunc(u.writes, func(w progress.Write) bool { return !u.resent[w.Chapter] }) {
+	if a.conn == nil {
 		return
 	}
-	if a.libraryWriting || u.sending {
+	if again {
+		// A replay in the write queue has left u.writes, but may still fail.
+		// Keep the retry until its result is known, even during the save itself.
+		if a.syncer != nil && slices.ContainsFunc(a.syncer.Queued(), func(w progress.Write) bool { return u.resent[w.Chapter] }) {
+			u.pendingResend, u.pendingAgain = true, true
+			return
+		}
+		u.resent = nil
+	}
+	if !slices.ContainsFunc(u.writes, func(w progress.Write) bool { return !u.resent[w.Chapter] }) {
+		return
+	}
+	if a.libraryWriting || u.sending || u.pendingResend {
 		u.pendingResend = true
 		u.pendingAgain = u.pendingAgain || again
 		return
@@ -426,7 +436,6 @@ func (a *app) resendProgress(again bool) {
 				u.pendingAgain = u.pendingAgain || again
 				return // An explicit mark is in flight and decides these chapters.
 			}
-			sync := a.progress()
 			for _, w := range ws {
 				// Leave a write superseded meanwhile, or whose title could not be read, as it is.
 				if !books[w.Manga] || !slices.Contains(u.writes, w) {
@@ -440,14 +449,15 @@ func (a *app) resendProgress(again bool) {
 					a.progressSaved(w.Chapter) // The server is already at or past this point, or no longer has the chapter.
 					continue
 				}
+				u.take(w.Chapter)
+				if !a.progress().Resend(w) {
+					continue
+				}
 				if u.resent == nil {
 					u.resent = map[int]bool{}
 				}
 				u.resent[w.Chapter] = true
-				u.take(w.Chapter)
-				sync.Set(w)
 			}
-			sync.Flush()
 			if u.pendingResend {
 				a.resumeDeferredResend()
 				return
@@ -459,7 +469,12 @@ func (a *app) resendProgress(again bool) {
 
 func (a *app) resumeDeferredResend() {
 	u := &a.unsaved
-	if !u.pendingResend {
+	if !u.pendingResend || u.sending || a.libraryWriting {
+		return
+	}
+	// A replay leaves unsaved.writes before SaveProgress can fail. Wait for
+	// submitted writes to settle, but not for a still-cancelable page turn.
+	if a.syncer != nil && len(a.syncer.Queued()) != 0 {
 		return
 	}
 	again := u.pendingAgain
