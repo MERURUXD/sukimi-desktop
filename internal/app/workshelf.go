@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 
@@ -156,8 +157,14 @@ func (a *app) acceptShelfWorks(library backend.WorkLibrary) {
 			works[id] = card
 		}
 	}
+	reloadMembers := regrouped && (a.personalMarksActive() || a.marks.personal.kept)
+	// The same work and primary reuse their card. Compare the member-to-card
+	// mapping too, since personal marks can be loading or unavailable.
+	if a.similarInfo != nil && (reloadMembers || !maps.Equal(a.shelfWorks, works)) {
+		a.invalidateSimilarBindings() // The following library snapshot supplies the new IDs.
+	}
 	switch {
-	case regrouped && (a.personalMarksActive() || a.marks.personal.kept):
+	case reloadMembers:
 		a.reloadPersonalWorks(false)
 	case edited && a.personalMarksActive():
 		a.reloadPersonalWorks(true)

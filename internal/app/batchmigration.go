@@ -581,6 +581,9 @@ func (a *app) startBatchItems(items []*batchItem) {
 			}
 			if a.batchMig == b {
 				b.phase, b.stopping = batchDone, false
+				if !a.busy { // A pending library reload will confirm the new bindings itself.
+					a.loadSimilarLinks()
+				}
 				if libErr != nil {
 					refreshErr := func(msg locales.Messages) string {
 						return msg.MigrationRefreshError(errorDetail(msg, libErr))
