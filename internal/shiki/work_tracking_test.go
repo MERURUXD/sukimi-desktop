@@ -1,6 +1,7 @@
 package shiki_test
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
 	"maps"
@@ -39,11 +40,10 @@ type counted struct {
 	paths []string
 	// tracked stores the entry IDs submitted with each tracking-list request.
 	tracked [][]string
-	// When stall is nonnil, requests on the selected path wait for it to close or for cancellation.
-	stall     chan struct{}
+	// On stallPath, return the gateway error or wait for the client to time out.
 	stallPath string
-	// A nonzero gateway status short-circuits stallPath with that response, simulating a proxy error.
-	gateway int
+	gateway   int
+	canceled  chan error
 }
 
 func (c *counted) take() []string {
@@ -56,11 +56,17 @@ func (c *counted) take() []string {
 
 func countedLogin(t *testing.T, s *shikitest.Server) (*counted, *sk.Session) {
 	t.Helper()
+	c := &counted{}
+	return c, c.login(t, s)
+}
+
+func (c *counted) login(t *testing.T, s *shikitest.Server) *sk.Session {
+	t.Helper()
 	target, err := url.Parse(s.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &counted{}
+	done := t.Context().Done()
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c.mu.Lock()
@@ -68,30 +74,35 @@ func countedLogin(t *testing.T, s *shikitest.Server) (*counted, *sk.Session) {
 		if r.URL.Path == "/api/v1/tracks" {
 			c.tracked = append(c.tracked, r.URL.Query()["manga"])
 		}
-		stall, gateway := c.stall, c.gateway
-		if r.URL.Path != c.stallPath {
-			stall, gateway = nil, 0
-		}
 		c.mu.Unlock()
-		if gateway != 0 {
-			http.Error(w, http.StatusText(gateway), gateway)
-			return
-		}
-		if stall != nil {
-			select {
-			case <-stall:
-			case <-r.Context().Done():
+		if r.URL.Path == c.stallPath {
+			if c.gateway != 0 {
+				http.Error(w, http.StatusText(c.gateway), c.gateway)
 				return
 			}
+			select {
+			case <-r.Context().Done():
+				select {
+				case c.canceled <- r.Context().Err():
+				default:
+				}
+			case <-done:
+			}
+			return
 		}
 		proxy.ServeHTTP(w, r)
 	}))
 	t.Cleanup(ts.Close)
-	se := sk.NewSession(ts.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+	var se *sk.Session
+	if c.stallPath != "" && c.gateway == 0 {
+		se = sk.NewSessionWithHeaderTimeout(t, ts.URL, c.stallPath, 5*time.Millisecond)
+	} else {
+		se = sk.NewSession(ts.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+	}
 	if err := se.Login(ctx, shikitest.AdminName, shikitest.AdminPassword); err != nil {
 		t.Fatal(err)
 	}
-	return c, se
+	return se
 }
 
 // anilistEntry encodes an AniList tracking record in Mihon backup manga field 18, which imports as a tracking binding.
@@ -320,7 +331,8 @@ func trackedFallsBack(t *testing.T, gateway int) {
 		t.Fatal(err)
 	}
 	id := func(i int) int { return int(ids64[i]) }
-	c, se := countedLogin(t, s)
+	c := &counted{stallPath: "/api/v1/library/works", gateway: gateway, canceled: make(chan error, 1)}
+	se := c.login(t, s)
 	// Entry 0 has a binding and shares a work with 1, so 1 counts as tracked despite having no direct binding.
 	if _, err := se.CreateWork(ctx, backend.WorkEdit{PrimaryMangaID: id(0), MangaIDs: []int{id(0), id(1)}}); err != nil {
 		t.Fatal(err)
@@ -329,16 +341,22 @@ func trackedFallsBack(t *testing.T, gateway int) {
 	for i := 1; i < favorites; i++ {
 		batch = append(batch, id(i))
 	}
-	stall := make(chan struct{})
-	t.Cleanup(func() { close(stall) })
-	c.mu.Lock()
-	c.stall, c.stallPath, c.gateway = stall, "/api/v1/library/works", gateway
-	c.mu.Unlock()
-	if gateway == 0 {
-		t.Cleanup(sk.SetRequestTimeout(200 * time.Millisecond))
-	}
+	c.take()
 	got, err := se.TrackedMangas(ctx, batch)
 	if err != nil || !slices.Equal(got, []int{id(1)}) {
 		t.Fatalf("Tracked works after a work-list timeout = %v, err=%v; want fallback to individual lookups yielding [%d]", got, err, id(1))
+	}
+	if gateway == 0 {
+		select {
+		case err := <-c.canceled:
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("Stalled request context error = %v, want cancellation", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("Proxy did not observe cancellation of the stalled request")
+		}
+	}
+	if paths := c.take(); !slices.Contains(paths, "GET "+c.stallPath) || !slices.Contains(paths, "GET /api/v1/works") {
+		t.Fatalf("Expected list and fallback requests, got %v", paths)
 	}
 }
