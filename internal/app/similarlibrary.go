@@ -158,18 +158,9 @@ func (a *app) clearSimilarLinks() {
 }
 
 // Keep confirmed bindings for books still present, including while only the detail strip is open.
-func (a *app) syncSimilarLinks() {
+func (a *app) pruneSimilarLinks() {
 	if len(a.mangas) == 0 {
 		a.clearSimilarLinks()
-		// A second empty snapshot still covers the same outside-library
-		// details. Only retire a confirmation that included former members.
-		if d := a.similarInfo; d != nil && d.recheckWork {
-			if r := d.workRequest; r == nil {
-				a.loadSimilarLinks()
-			} else if !r.matches(a) {
-				a.cancelSimilarLinks()
-			}
-		}
 		return
 	}
 	if d := a.similarInfo; d != nil {
@@ -180,6 +171,22 @@ func (a *app) syncSimilarLinks() {
 			}
 		}
 		d.links.bangumi = d.links.hasBangumi()
+	}
+}
+
+func (a *app) syncSimilarLinks() {
+	a.pruneSimilarLinks()
+	if len(a.mangas) == 0 {
+		// Keep an existing confirmation for outside-library details unless
+		// it included former library members. Retry those on the next open.
+		if d := a.similarInfo; d != nil && d.recheckWork {
+			if r := d.workRequest; r == nil {
+				a.loadSimilarLinks()
+			} else if !r.matches(a) {
+				a.cancelSimilarLinks()
+			}
+		}
+		return
 	}
 	a.loadSimilarLinks()
 }
@@ -197,6 +204,10 @@ func (l *similarLinks) hasBangumi() bool {
 
 // Repeated opens can share a read until the page or library changes.
 func (a *app) loadSimilarLinks() {
+	// A visible page needs bindings now to recognize protected books with unrelated titles.
+	if a.batchMig.running() && (a.similar == nil || a.section != sectionSimilar) {
+		return // Reconcile background changes once, even for a stopped or partial batch.
+	}
 	if d := a.similarInfo; d != nil && d.recheckWork {
 		a.readSimilarLinks(a.sessionCtx, &d.workRequest)
 	} else if len(a.mangas) == 0 {

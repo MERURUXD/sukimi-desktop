@@ -757,6 +757,12 @@ func TestSimilarEndsWithSession(t *testing.T) {
 	if s.a.similar != nil || s.a.similarInfo != nil || page.ctx.Err() == nil || page.hunts[3].ctx.Err() == nil {
 		t.Error("the page outlived its session")
 	}
+	s.tt.Frame()
+	touchCovers()
+	s.tt.Frame()
+	if s.a.similar != nil || s.a.similarInfo != nil {
+		t.Error("refreshing after sign-out restored the previous session's recommendations")
+	}
 }
 
 // Chinese titles come from Bangumi; without it the page still works with other titles.
@@ -1081,6 +1087,8 @@ func TestSimilarHuntUsesChineseTitlesInEnglish(t *testing.T) {
 func TestSimilarLibraryMarksFollowRefresh(t *testing.T) {
 	s := newSimilarHarness(t, 1280, 800)
 	s.open()
+	// Until protection marks arrive, the page intentionally hides library entries.
+	s.until("library marks", func() bool { return !s.a.nsfwPending() })
 	marked := func(id int64) bool {
 		for _, it := range s.a.similarItems(s.a.similar.step()) {
 			if it.media.ID == id {
@@ -1957,6 +1965,9 @@ func TestSimilarBackAfterCacheTurnover(t *testing.T) {
 	s.until("original selection", func() bool { return s.tt.HasText("灯塔守的信") && p.step().state.loaded })
 	if s.selected() != "灯塔守的信" {
 		t.Fatal("returning to a reloaded step lost its selection")
+	}
+	if card, ok := s.tt.AccessByRole(ui.RoleListItem, "灯塔守的信"); !ok || !card.Selected {
+		t.Error("the reloaded card did not show its selection")
 	}
 }
 
@@ -3041,6 +3052,7 @@ func TestSimilarWorkConfirmationSurvivesAnotherEmptySnapshot(t *testing.T) {
 	// These details are both outside the library. After the work dissolves,
 	// the second one no longer inherits the first one's binding.
 	a.reloadPersonalMembership()
+	a.acceptLibrarySnapshot(a.mangas, nil, nil, 0, 0)
 	confirmed := next()
 	a.acceptLibrarySnapshot(nil, nil, nil, 0, 0)
 	confirmed()
@@ -3174,6 +3186,7 @@ func TestSimilarWorkLateUnbindAfterRegroup(t *testing.T) {
 			// The manga joined a work and now inherits its other member's binding.
 			c.other = []backend.Track{{ID: 8, MangaID: 11, TrackerID: 1, RemoteID: "3"}}
 			a.reloadPersonalMembership()
+			a.acceptLibrarySnapshot(a.mangas, nil, nil, 0, 0)
 			regroup := next()
 			work := &anilist.Media{ID: 3}
 			if first {
@@ -3460,6 +3473,7 @@ func TestSimilarLinksNewerSingleRecord(t *testing.T) {
 					c.other = []backend.Track{{ID: 8, MangaID: 12, TrackerID: 1, RemoteID: "4"}}
 					if source == "work" {
 						a.reloadPersonalMembership()
+						a.acceptLibrarySnapshot(a.mangas, nil, nil, 0, 0)
 					} else {
 						a.loadSimilarLinks()
 					}
@@ -3570,6 +3584,7 @@ func TestSimilarWorkMembershipOrMigrationRefreshesMatches(t *testing.T) {
 			a.clearSimilar()
 			if change == "regroup" {
 				a.reloadPersonalMembership()
+				a.acceptLibrarySnapshot(a.mangas, nil, nil, 0, 0)
 			} else {
 				r := migrationResult{tracksAttempted: change == "migration", removeAttempted: change == "recovered", removed: change == "recovered"}
 				a.applyMigrationResult(&migrationState{pair: migrationPair{from: 11, to: 12}}, r, 0, 0)
@@ -4311,4 +4326,134 @@ func TestSimilarLoadAndFixCancelSuperseded(t *testing.T) {
 		return p.step().fix == nil && rt.canceled.Load() == canceledBeforeBack+1 && rt.inFlight.Load() == 0
 	})
 	releaseBack()
+}
+
+type similarMigrationConn struct {
+	*benchMigrationConn
+	reads atomic.Int32
+}
+
+func (c *similarMigrationConn) Migrate(ctx context.Context, from, to int, opts backend.MigrateOptions, step func(backend.MigrateStep)) (backend.MigrateResult, error) {
+	r, err := c.benchMigrationConn.Migrate(ctx, from, to, opts, step)
+	r.TracksAttempted = err == nil && !opts.KeepOld // Also exercise a plain copy with no tracking writes.
+	return r, err
+}
+
+func (c *similarMigrationConn) Trackers(context.Context) ([]backend.Tracker, error) {
+	c.reads.Add(1)
+	return []backend.Tracker{{ID: 1, Name: "AniList"}}, nil
+}
+
+func (c *similarMigrationConn) TracksOf(_ context.Context, ids []int) ([]backend.Track, error) {
+	if !slices.Contains(ids, 100001) {
+		return nil, errors.New("expected the migrated library")
+	}
+	return []backend.Track{{TrackerID: 1, MangaID: 100001, RemoteID: "3"}}, nil
+}
+
+func TestSimilarLinksBatchMigration(t *testing.T) {
+	t.Run("open while migrating in background", func(t *testing.T) {
+		c := &similarBindingConn{track: backend.Track{TrackerID: 1, MangaID: 11, RemoteID: "31"}}
+		a, next := newQueuedSimilarApp(t, c)
+		a.mangas = []*manga{{id: 11, source: "protected", title: "虚构馆藏"}}
+		a.cfg.NSFWHide, a.marks.noUser = "on", true
+		a.marks.adult = map[string]bool{"protected": true}
+		a.batchMig = &batchMigration{phase: batchRunning, open: true, cancel: func() {}}
+		a.closeBatchMigration()
+		a.section = sectionSimilar
+		a.loadSimilarLinks()
+		if a.inflight.Load() != 1 {
+			t.Fatal("opening recommendations waited for the whole batch")
+		}
+		next()()
+		media := &anilist.Media{ID: 31, Native: "另一个标题"}
+		if lib := a.similarEntry(media); lib != a.mangas[0] || !a.similarConcealed(media, lib) {
+			t.Fatal("recommendation identified only by its binding was not concealed")
+		}
+	})
+	for _, mode := range []string{"success", "reload failed", "stopped", "partial", "plain copy"} {
+		t.Run(mode, func(t *testing.T) {
+			e := newBatchPerfEnv(20, 200, 0)
+			defer e.close()
+			c := &similarMigrationConn{benchMigrationConn: e.conn}
+			e.a.conn = c
+			e.a.setSimilarMatch(100001, similarMatch{id: 1})
+			switch mode {
+			case "reload failed":
+				c.failLibrary = errors.New("offline")
+			case "stopped":
+				c.onMigrate = func(from, to int) { e.b.stop.Store(true) }
+			case "plain copy":
+				e.b.removeOld = false
+				ctx, cancel := context.WithCancel(e.a.sessionCtx)
+				defer cancel()
+				e.a.similar = &similarPage{ctx: ctx, cancel: cancel}
+			case "partial":
+				c.failMigrate[5] = errors.New("write failed")
+			}
+			e.a.startBatch()
+			if !e.runUntil(func() bool { return e.b.phase == batchDone && e.a.inflight.Load() == 0 }, 10*time.Second) {
+				t.Fatal("batch did not finish")
+			}
+			want := int64(20)
+			if mode == "stopped" {
+				want = 1
+			}
+			if c.migrateRPCs.Load() != want || (e.a.mangaByID(1) != nil) != (mode == "plain copy") {
+				t.Fatal("unexpected migration outcome")
+			}
+			d := e.a.similarInfo
+			if c.reads.Load() != 1 || d.links.asked != 1 || d.recheckWork || d.matched[100001].id != 0 ||
+				e.a.similarEntry(&anilist.Media{ID: 3}) != e.a.mangaByID(100001) || e.a.mangaByID(100001) == nil {
+				t.Fatalf("batch made %d reads (%d started), pending=%t, match=%d", c.reads.Load(), d.links.asked, d.recheckWork, d.matched[100001].id)
+			}
+		})
+	}
+}
+
+type similarFailingLibrary struct{ *similarBindingConn }
+
+func (*similarFailingLibrary) Library(context.Context) (backend.Library, error) {
+	return backend.Library{}, errors.New("library unavailable")
+}
+
+func TestSimilarWorkLocalRegroup(t *testing.T) {
+	for _, mode := range []string{"join", "undo", "reload failed", "reload superseded"} {
+		t.Run(mode, func(t *testing.T) {
+			c := &similarFailingLibrary{&similarBindingConn{track: backend.Track{TrackerID: 1, MangaID: 11, RemoteID: "3"}}}
+			a, next := newQueuedSimilarApp(t, c)
+			a.mangas = []*manga{{id: 11}, {id: 12}}
+			a.setSimilarMatch(11, similarMatch{id: 1})
+			w := backend.Work{ID: 1, PrimaryMangaID: 11, MangaIDs: []int{11, 12}}
+			joined := backend.WorkLibrary{Entries: []backend.WorkLibraryEntry{{Work: w, Manga: backend.Manga{ID: 11}}}}
+			if mode == "undo" {
+				a.acceptShelfWorks(joined)
+				a.droppedFromLibrary([]int{12})
+				joined = backend.WorkLibrary{}
+			}
+			a.reloadPersonalMembership()
+			if got := a.similarInfo.links.asked; got != 0 {
+				t.Errorf("issued %d reads before the library reload", got)
+			}
+			if mode == "reload failed" || mode == "reload superseded" {
+				a.loadLibrary()
+				if mode == "reload superseded" {
+					if !a.startLibraryWrite() {
+						t.Fatal("could not interrupt the library refresh")
+					}
+					next()()
+					a.endLibraryWrite()
+				}
+			} else {
+				a.acceptShelfWorks(joined)
+				a.acceptLibrarySnapshot(a.mangas, nil, nil, 0, 0)
+			}
+			for a.inflight.Load() > 0 {
+				next()()
+			}
+			if d := a.similarInfo; d.links.asked != 1 || d.recheckWork || d.matched[11].id != 0 || a.similarEntry(&anilist.Media{ID: 3}) != a.mangas[0] {
+				t.Fatalf("regrouping made %d reads, pending=%t, match=%d", d.links.asked, d.recheckWork, d.matched[11].id)
+			}
+		})
+	}
 }

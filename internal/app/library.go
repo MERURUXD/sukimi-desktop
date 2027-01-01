@@ -253,6 +253,9 @@ func (a *app) loadLibrary() {
 			return func() {
 				if query == a.libraryQuery {
 					a.busy = false
+					if d := a.similarInfo; d != nil && d.recheckWork {
+						a.loadSimilarLinks() // Confirm against the last known library if the new snapshot failed.
+					}
 					a.libraryErr = func(m locales.Messages) string { return m.LibraryLibraryLoadFailed(errorDetail(m, err)) }
 					// The library page shows the error inline. Surface it separately when that notice is not visible.
 					if a.section != sectionLib || a.shownDetail() != nil {

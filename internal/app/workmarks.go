@@ -77,8 +77,7 @@ func (a *app) personalMarkValue(feature string, id int) string {
 // Regrouping can change inherited marks and tracking even when the library IDs stay the same.
 func (a *app) reloadPersonalMembership() {
 	a.reloadPersonalWorks(false)
-	a.invalidateSimilarBindings()
-	a.loadSimilarLinks()
+	a.invalidateSimilarBindings() // Every caller reloads the library with the new membership next.
 }
 
 func (a *app) reloadPersonalWorks(sameMembers bool) {
