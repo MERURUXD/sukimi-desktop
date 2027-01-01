@@ -332,7 +332,7 @@ func (a *app) sourceView(p *sourcePage) {
 								ui.Box().Style(style.Grow(1), style.Basis(0))
 								return
 							}
-							card := a.coverCard(cd.item, sourceSlot, cd.mark, "", 2)
+							card := a.coverCard(cd.item, sourceSlot, cd.mark, "", 2, nil)
 							cells.addDealt(a, deal, cd.item.id, card)
 							a.riseWithZoom(card, cd.item, r.idx)
 						})
@@ -373,7 +373,7 @@ func (a *app) cardMarkOf(m *manga, inLib bool) cardMark {
 }
 
 // slot distinguishes card positions for cover flights: a library search hit and a source hit can share a manga object.
-func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines int) ui.Element {
+func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines int, strip *coverSweep) ui.Element {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
 	inLibLive := live(func() bool {
@@ -384,7 +384,6 @@ func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines
 	})
 	// Badges and accessibility labels describe the source entry. Library actions can target its work when a work editor is available.
 	workInLibrary := live(func() bool { return inLibLive() || a.workEditor != nil && a.shelfWorks[m.id] != nil })
-	a.wantCover(m)
 	label := live(func() string {
 		switch {
 		case inLibLive():
@@ -418,9 +417,9 @@ func (a *app) coverCard(m *manga, slot string, mark cardMark, meta string, lines
 		cover := ui.Box().Style(style.AspectRatio(3.0/4), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
 		coverEl = cover
 		cover.Children(func() {
-			a.coverArtGrid(cover, m, hover, "", func() bool { return !hover() })
+			a.coverArtIn(cover, m, hover, "", func() bool { return !hover() }, coverViewport{strip: strip})
 			ui.Show(live(func() bool {
-				return a.cover(m) == nil && !a.coverLoading(m) && len([]rune(m.title)) > 0
+				return m.image == nil && !a.coverLoading(m) && len([]rune(m.title)) > 0
 			}), func() {
 				ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 					ui.Text(string([]rune(m.title)[0])).Style(style.FontSize(fontPage), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.Opacity(0.4))

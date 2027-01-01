@@ -1532,7 +1532,19 @@ func (a *app) offlineShelf(cols func() int) {
 			shelf := k.state.shelf
 			for at := 0; at < len(shelf); at += k.cols {
 				at := at
-				ui.Row().Key(at).Style(style.Gap(tileGapX), style.Align(style.Start)).Children(func() {
+				row := ui.Row().Key(at).Style(style.Gap(tileGapX), style.Align(style.Start))
+				near := row.InView(ui.InViewOptions{Margin: style.Pad(miniCoverNear)})
+				ui.Effect(func() {
+					if !near.Get() {
+						return
+					}
+					// Retry a full queue or a trimmed cover on the next update.
+					epoch.Get()
+					for _, w := range shelf[at:min(at+k.cols, len(shelf))] {
+						a.wantCover(w.m)
+					}
+				})
+				row.Children(func() {
 					for i := at; i < at+k.cols; i++ {
 						if i >= len(shelf) {
 							ui.Box().Style(style.Grow(1), style.Basis(0))
@@ -1557,7 +1569,7 @@ func (a *app) offlineTile(w offlineWork) {
 	tile.Children(func() {
 		cover := ui.Box().Style(style.AspectRatio(3.0/4), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
 		cover.Children(func() {
-			a.coverArtGrid(cover, w.m, hov.Get, m.OfflineCoverLabel(w.m.title), func() bool { return !hov.Get() })
+			a.coverArtIn(cover, w.m, hov.Get, m.OfflineCoverLabel(w.m.title), func() bool { return !hov.Get() }, coverViewport{byRow: true})
 		})
 		liftCover(cover, hov.Get)
 		ui.Text(w.m.title).Style(style.SingleLine(true), style.FontSize(fontBody), style.FontWeight(500))

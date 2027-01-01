@@ -495,12 +495,13 @@ func (a *app) searchGroup(s *search, h *searchHit, items func() []*manga) {
 			ui.DynamicOn(bodyOf, func(b body) {
 				switch b.state {
 				case searchOK:
+					var sweep coverSweep
 					stripList(name, func() {
 						for k := range b.n {
 							stripTile(func() {
 								ui.DynamicOn(cardAt(k), func(cd card) {
 									if cd.item != nil {
-										a.coverCard(cd.item, slot, cd.mark, cd.meta, 1)
+										a.coverCard(cd.item, slot, cd.mark, cd.meta, 1, &sweep)
 									}
 								})
 							})

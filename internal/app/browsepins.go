@@ -240,6 +240,7 @@ func (a *app) pinRowView(m locales.Messages, b *browse, s *source) {
 							item *manga
 							mark cardMark
 						}
+						var sweep coverSweep
 						stripList(joinDot(srcName, listing), func() {
 							for i := range sh.n {
 								stripTile(func() {
@@ -251,7 +252,7 @@ func (a *app) pinRowView(m locales.Messages, b *browse, s *source) {
 										return card{item, a.cardMarkOf(item, r.inLib[item.id])}
 									}), func(cd card) {
 										if cd.item != nil {
-											a.coverCard(cd.item, pinSlot(src.id), cd.mark, "", 1)
+											a.coverCard(cd.item, pinSlot(src.id), cd.mark, "", 1, &sweep)
 										}
 									})
 								})
