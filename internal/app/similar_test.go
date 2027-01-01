@@ -2954,6 +2954,66 @@ func TestSimilarLinksReplaceAndEmptyLibrary(t *testing.T) {
 	}
 }
 
+func TestSimilarLinksSnapshotReusesMatchingRead(t *testing.T) {
+	t.Run("page read", func(t *testing.T) {
+		conn := &similarBindingConn{track: backend.Track{TrackerID: 1, MangaID: 12, RemoteID: "31"}}
+		a, next := newQueuedSimilarApp(t, conn)
+		a.mangas = []*manga{{id: 11, title: "虚构系列"}, {id: 12, title: "旧书"}}
+		a.loadSimilarLinks()
+		req := a.similar.linkRequest
+		asked := a.similarInfo.links.asked
+		first := next()
+
+		// A library reload with the same IDs must reuse the in-flight read while refreshing the title index.
+		a.acceptLibrarySnapshot([]*manga{{id: 11, title: "虚构系列"}, {id: 12, title: "改名书"}}, nil, nil, 0, 0)
+		if a.similarInfo.links.asked != asked || a.similar.linkRequest != req {
+			t.Fatalf("same-ID snapshot canceled and restarted TracksOf: asked=%d want %d", a.similarInfo.links.asked, asked)
+		}
+		if a.similarEntry(&anilist.Media{ID: 99, Native: "改名书"}) != a.mangas[1] {
+			t.Fatal("same-ID snapshot did not refresh the in-memory title index")
+		}
+
+		// Callers such as showLibrarySnap and migration bump libraryRev after acceptLibrarySnapshot.
+		a.libraryRev++
+		a.loadSimilarLinks()
+		if a.similarInfo.links.asked != asked || a.similar.linkRequest != req {
+			t.Fatalf("post-snapshot libraryRev increment canceled and restarted TracksOf: asked=%d want %d", a.similarInfo.links.asked, asked)
+		}
+
+		first()
+		if a.similar.linkRequest != nil || a.similarEntry(&anilist.Media{ID: 31}) != a.mangas[1] {
+			t.Fatal("reused read did not apply bindings on completion")
+		}
+	})
+
+	t.Run("work confirmation", func(t *testing.T) {
+		c := &similarWorkConn{workTrackFake: newWorkTrackFake(nil, nil), members: []int{11, 12}}
+		c.bind("101", 0, 11, 12)
+		c.after = []backend.Track{{MangaID: 12, TrackerID: 5, RemoteID: "101"}}
+		a, next := newQueuedSimilarApp(t, c)
+		a.similar.stop()
+		a.similar = nil
+		a.mangas = []*manga{{id: 11, title: "甲"}, {id: 12, title: "乙"}}
+		a.setSimilarMatch(11, similarMatch{id: 101, sure: true, bound: true})
+		a.enqueueTrack(11, trackCommand{kind: trackUnbind, trackTarget: targetOfTrack(c.tracks[0].Track)})
+		next()()
+		req := a.similarInfo.workRequest
+		asked := a.similarInfo.links.asked
+		confirm := next()
+
+		a.acceptLibrarySnapshot([]*manga{{id: 11, title: "甲"}, {id: 12, title: "乙"}}, nil, nil, 0, 0)
+		a.libraryRev++
+		a.loadSimilarLinks()
+		if a.similarInfo.links.asked != asked || a.similarInfo.workRequest != req {
+			t.Fatalf("same-ID snapshot canceled and restarted work confirmation: asked=%d want %d", a.similarInfo.links.asked, asked)
+		}
+		confirm()
+		if a.similarInfo.workRequest != nil || a.similarInfo.recheckWork || a.similarInfo.matched[11].id != 0 {
+			t.Fatalf("reused work confirmation did not finish cleanly: %+v", a.similarInfo.matched)
+		}
+	})
+}
+
 func TestSimilarLinksCheckIDsAtDispatchAndApply(t *testing.T) {
 	conn := &similarBindingConn{track: backend.Track{TrackerID: 1, MangaID: 12, RemoteID: "31"}}
 	a, next := newQueuedSimilarApp(t, conn)
@@ -3145,6 +3205,7 @@ func TestSimilarLinksSingleflightAndSnapshotCancel(t *testing.T) {
 	t.Cleanup(release3)
 	gated.setGate(gate3, nil)
 	act(func() {
+		s.a.mangas = append(slices.Clone(s.a.mangas), &manga{id: 9999, title: "新入库作品"})
 		s.a.libraryRev++
 		s.a.loadSimilarLinks()
 	})()

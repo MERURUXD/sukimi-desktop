@@ -43,7 +43,6 @@ type similarLinks struct {
 type similarLinkRequest struct {
 	conn   backend.Conn
 	ids    []int
-	rev    int
 	cancel context.CancelFunc
 }
 
@@ -123,12 +122,11 @@ func (a *app) clearSimilarLinks() {
 }
 
 // Keep confirmed bindings for books still present, including while only the detail strip is open.
-func (a *app) refreshSimilarLinks() {
+func (a *app) syncSimilarLinks() {
 	if len(a.mangas) == 0 {
 		a.clearSimilarLinks()
 		return
 	}
-	a.cancelSimilarLinks()
 	if d := a.similarInfo; d != nil {
 		d.library = similarLibrary{}
 		d.links.bangumi = false
@@ -148,6 +146,11 @@ func (a *app) refreshSimilarLinks() {
 	a.loadSimilarLinks()
 }
 
+func (a *app) refreshSimilarLinks() {
+	a.cancelSimilarLinks()
+	a.syncSimilarLinks()
+}
+
 // Repeated opens can share a read until the page or library changes.
 func (a *app) loadSimilarLinks() {
 	if d := a.similarInfo; d != nil && d.recheckWork {
@@ -162,7 +165,7 @@ func (a *app) loadSimilarLinks() {
 // The request belongs either to the page or to a pending work confirmation.
 func (a *app) readSimilarLinks(parent context.Context, pending **similarLinkRequest) {
 	if r := *pending; r != nil {
-		if r.rev == a.libraryRev && r.matches(a) {
+		if r.matches(a) {
 			return
 		}
 		r.cancel()
@@ -198,7 +201,7 @@ func (a *app) readSimilarLinks(parent context.Context, pending **similarLinkRequ
 	data.links.asked++
 	ctx, cancel := context.WithCancel(parent)
 	version, s := data.links.asked, a.conn
-	req := &similarLinkRequest{conn: s, ids: library, rev: a.libraryRev, cancel: cancel}
+	req := &similarLinkRequest{conn: s, ids: library, cancel: cancel}
 	*pending = req
 	a.later(func() func() {
 		defer cancel()
