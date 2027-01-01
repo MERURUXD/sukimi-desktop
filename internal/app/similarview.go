@@ -105,6 +105,10 @@ func (a *app) similarView() {
 	// change without the rows changing, including on return to a step.
 	visible := ui.NewMemoFunc(func() []similarItem {
 		contentEpoch.Get()
+		// The session can end before the view unmounts. Don't recreate its store.
+		if a.similar != p {
+			return nil
+		}
 		step := p.step()
 		shown, _ := similarFiltered(a.similarItems(step), step)
 		return shown
