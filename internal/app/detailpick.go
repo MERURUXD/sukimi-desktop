@@ -45,13 +45,67 @@ func (a *app) chapterAt(d *detail, id int) (chapterLoc, bool) {
 }
 
 func (a *app) locsOf(d *detail, ids []int) []chapterLoc {
+	// Keep direct lookups for context menus and small selections.
+	if len(ids) <= 32 {
+		var out []chapterLoc
+		for _, id := range ids {
+			if l, ok := a.chapterAt(d, id); ok {
+				if out == nil {
+					out = make([]chapterLoc, 0, len(ids))
+				}
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+
+	// Resolve the current lists once, with the open detail taking precedence as in chapterAt.
+	// Store each match at its last requested position, so compacting in input
+	// order cannot overwrite a match still needed by a duplicate ID.
+	slot := make(map[int]int, len(ids))
+	for i, id := range ids {
+		slot[id] = i
+	}
+	left := len(slot)
 	var out []chapterLoc
-	for _, id := range ids {
-		if l, ok := a.chapterAt(d, id); ok {
-			out = append(out, l)
+	collect := func(src *detail) {
+		for i := range src.chapters {
+			at, ok := slot[src.chapters[i].id]
+			if !ok {
+				continue
+			}
+			if out == nil {
+				out = make([]chapterLoc, len(ids))
+			}
+			if out[at].d == nil {
+				out[at] = chapterLoc{src, i}
+				left--
+				if left == 0 {
+					return
+				}
+			}
 		}
 	}
-	return out
+	collect(d)
+	if d.work != nil {
+		for _, md := range d.work.others {
+			if left == 0 {
+				break
+			}
+			collect(md)
+		}
+	}
+	if out == nil {
+		return nil
+	}
+	n := 0
+	for _, id := range ids {
+		if l := out[slot[id]]; l.d != nil {
+			out[n] = l
+			n++
+		}
+	}
+	return out[:n]
 }
 
 // lineRep finds the current representative for the row identified by key.
