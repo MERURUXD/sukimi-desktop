@@ -226,9 +226,9 @@ func TestSavedFilterKeepsLaterFilter(t *testing.T) {
 	f.a.saveShelfEditor()
 	req := f.next("create 没开始")
 	req.answer <- nil
+	// Draining the whole queue could also apply the reload before we change the filter.
 	for f.a.shelfEditor.open {
-		<-f.q.ready
-		f.run()
+		f.q.drainOne(t)
 	}
 	if f.a.smartShelves.made.id == 0 {
 		t.Fatal("the shelf was shown before its works were read")
