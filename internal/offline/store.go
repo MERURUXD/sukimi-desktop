@@ -875,23 +875,65 @@ func (s *Store) Page(chapter, n int) ([]byte, error) {
 // overwrite that could not be settled leaves the entry saved but unavailable.
 func (s *Store) available(c Chapter) bool { return c.Saved() && !s.unsettled[c.ID] }
 
+// ShelfItem contains only the fields needed to display a title on the offline shelf.
+type ShelfItem struct {
+	ID            int
+	Title, Author string
+	Cover         bool
+	Saved         int
+}
+
+// Shelf keeps manifest order and counts each title's readable copies, even
+// when a chapter ID is shared by two listings after a merge.
+func (s *Store) Shelf() []ShelfItem {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []ShelfItem
+	for _, m := range s.idx.Mangas {
+		saved := 0
+		for _, c := range m.Chapters {
+			if s.available(c) {
+				saved++
+			}
+		}
+		if saved != 0 {
+			out = append(out, ShelfItem{ID: m.ID, Title: m.Title, Author: m.Author, Cover: m.Cover, Saved: saved})
+		}
+	}
+	return out
+}
+
+// SavedManga returns the same snapshot as Mangas for one title, including
+// chapters that aren't on the device so the reader can follow source order.
+func (s *Store) SavedManga(id int) (Manga, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.readableManga(s.manga(id))
+}
+
 func (s *Store) Mangas() []Manga {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []Manga
 	for _, m := range s.idx.Mangas {
-		if !slices.ContainsFunc(m.Chapters, s.available) {
-			continue
+		if c, ok := s.readableManga(m); ok {
+			out = append(out, c)
 		}
-		c := clone(m)
-		for i := range c.Chapters {
-			if ch := &c.Chapters[i]; ch.Saved() && !s.available(*ch) {
-				ch.Pages, ch.Bytes, ch.SavedAt, ch.DoneAt = 0, 0, 0, 0
-			}
-		}
-		out = append(out, c)
 	}
 	return out
+}
+
+func (s *Store) readableManga(m *Manga) (Manga, bool) {
+	if m == nil || !slices.ContainsFunc(m.Chapters, s.available) {
+		return Manga{}, false
+	}
+	c := clone(m)
+	for i := range c.Chapters {
+		if ch := &c.Chapters[i]; ch.Saved() && !s.available(*ch) {
+			ch.Pages, ch.Bytes, ch.SavedAt, ch.DoneAt = 0, 0, 0, 0
+		}
+	}
+	return c, true
 }
 
 // Tracks reports whether the title is in the offline manifest so callers can decide whether to sync its chapters and progress.
