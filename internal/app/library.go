@@ -338,6 +338,7 @@ func (a *app) acceptLibrarySnapshot(mangas []*manga, cats []category, adult map[
 	a.refreshUnconfirmedDeviceShelves()
 	a.pruneCategoryRefs()
 	a.validateShelfKey()
+	a.trimSimilarMatches()
 	a.loadSimilarLinks()
 }
 

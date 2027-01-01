@@ -206,11 +206,11 @@ func TestSimilarRebindingForgetsMatch(t *testing.T) {
 	if kept(2, "102") {
 		t.Error("the work stays after binding another one on MyAnimeList")
 	}
-	d.setMatch(origin, similarMatch{id: 1, sure: true})
+	s.a.setSimilarMatch(origin, similarMatch{id: 1, sure: true})
 	if kept(1, "3") {
 		t.Error("the work stays after binding another one on AniList")
 	}
-	d.setMatch(origin, similarMatch{id: 1, sure: true, chosen: true})
+	s.a.setSimilarMatch(origin, similarMatch{id: 1, sure: true, chosen: true})
 	if !kept(1, "3") {
 		t.Error("a binding overruled the user's choice")
 	}
