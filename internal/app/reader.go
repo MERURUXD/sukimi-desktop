@@ -593,6 +593,8 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 			}
 			if fetched {
 				a.pushPrefs()
+			} else if a.metaWrites.clears != clears {
+				a.pushClearedPrefs()
 			}
 			if own {
 				// After the reader hosts the detail, load membership and any member chapter lists.
