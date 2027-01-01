@@ -458,8 +458,16 @@ func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) ui.Element {
 				return
 			}
 			// Keep the focus group and its ReaderJumpPage label on the segmented branch so the >segMax slider keeps a unique label.
-			hoveredIdx := ui.NewSignal(-1)
-			focusedIdx := ui.NewSignal(-1)
+			segActive := make([]*ui.Signal[bool], sp.total)
+			for i := range segActive {
+				segActive[i] = ui.NewSignal(false)
+			}
+			hoveredIdx, focusedIdx := -1, -1
+			syncSeg := func(k int) {
+				if i := k - sp.lo; i >= 0 && i < len(segActive) {
+					segActive[i].Set(hoveredIdx == k || focusedIdx == k)
+				}
+			}
 			ui.Row().Direction(dir).Role(ui.RoleGroup).Label(m.ReaderJumpPage()).FocusGroup(ui.Horizontal).
 				Style(style.Grow(1), style.MinWidth(0), style.Height(barBtn), style.Gap(3), style.Align(style.Center)).
 				Children(func() {
@@ -486,29 +494,45 @@ func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) ui.Element {
 							}
 						})
 						seg.OnHover(func(in bool) {
+							prev := hoveredIdx
 							if in {
-								hoveredIdx.Set(k)
-							} else if hoveredIdx.Peek() == k {
-								hoveredIdx.Set(-1)
+								hoveredIdx = k
+							} else if hoveredIdx == k {
+								hoveredIdx = -1
+							}
+							if hoveredIdx != prev {
+								syncSeg(prev)
+								syncSeg(hoveredIdx)
 							}
 						})
 						seg.OnFocus(func(in bool) {
 							show := in && seg.FocusVisible()
 							focused.Set(show)
+							prev := focusedIdx
 							if show {
-								focusedIdx.Set(k)
+								focusedIdx = k
+								if focusedIdx != prev {
+									syncSeg(prev)
+									syncSeg(focusedIdx)
+								}
 								a.showFocusPreview(key)
 							} else {
-								if focusedIdx.Peek() == k {
-									focusedIdx.Set(-1)
+								if focusedIdx == k {
+									focusedIdx = -1
+									syncSeg(prev)
 								}
 								a.clearFocusPreview(key)
 							}
 						})
 						ui.OnCleanup(func() {
+							if hoveredIdx == k {
+								hoveredIdx = -1
+								syncSeg(k)
+							}
 							if focused.Peek() {
-								if focusedIdx.Peek() == k {
-									focusedIdx.Set(-1)
+								if focusedIdx == k {
+									focusedIdx = -1
+									syncSeg(k)
 								}
 								a.clearFocusPreview(key)
 							}
@@ -526,10 +550,14 @@ func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) ui.Element {
 								}
 								joinNext := k < len(r.pages)-1 && r.stitchedAt(k)
 								joinPrev := k > sp.lo && r.stitchedAt(k-1)
-								hIdx, fIdx := hoveredIdx.Get(), focusedIdx.Get()
-								isActive := hIdx == k || fIdx == k ||
-									(joinNext && (hIdx == k+1 || fIdx == k+1)) ||
-									(joinPrev && (hIdx == k-1 || fIdx == k-1))
+								i := k - sp.lo
+								isActive := segActive[i].Get()
+								if joinNext && i+1 < len(segActive) && segActive[i+1].Get() {
+									isActive = true
+								}
+								if joinPrev && i-1 >= 0 && segActive[i-1].Get() {
+									isActive = true
+								}
 								s := segOf(k, r.spread(), r.pages[k])
 								h := float32(6)
 								switch {

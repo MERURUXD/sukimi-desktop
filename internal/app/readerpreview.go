@@ -54,6 +54,22 @@ type pagePreview struct {
 	thumbs       map[thumbKey]*ui.Bitmap
 	recent       []thumbKey // Oldest first.
 	busy         bool
+	previewEpoch *ui.Signal[int]
+}
+
+func (v *pagePreview) epochSignal() *ui.Signal[int] {
+	if v.previewEpoch == nil {
+		v.previewEpoch = ui.NewSignal(0)
+	}
+	return v.previewEpoch
+}
+
+func (v *pagePreview) touch() {
+	v.epochSignal().Update(func(n int) int { return n + 1 })
+}
+
+func (r *reader) touchPreview() {
+	r.preview.touch()
 }
 
 func (v *pagePreview) reset() {
@@ -66,6 +82,9 @@ func (v *pagePreview) reset() {
 	v.focusPage = pageKey{}
 	v.suppressed = false
 	v.suppressPage = pageKey{}
+	if v.previewEpoch != nil {
+		v.previewEpoch.Update(func(n int) int { return n + 1 })
+	}
 }
 
 func (v *pagePreview) keep(k thumbKey, b *ui.Bitmap) {
@@ -207,7 +226,7 @@ func (a *app) loadPreview() {
 					a.loadPreview()
 				}
 			}
-			touch()
+			r.touchPreview()
 		}
 	})
 }
@@ -295,7 +314,7 @@ func (a *app) showHoverPreview(key pageKey) {
 	if !r.preview.on || r.preview.page != key || r.preview.source != previewHover {
 		r.preview.on, r.preview.page, r.preview.source = true, key, previewHover
 		a.loadPreview() // Before drawing, so the preview knows a thumbnail may be coming.
-		touch()
+		r.touchPreview()
 	}
 }
 
@@ -314,13 +333,13 @@ func (a *app) leaveHoverPreview() {
 	if r.preview.focusOn {
 		r.preview.on, r.preview.page, r.preview.source = true, r.preview.focusPage, previewFocus
 		a.loadPreview()
-		touch()
+		r.touchPreview()
 		return
 	}
 	if r.preview.on {
 		r.preview.on = false
 		r.preview.source = previewNone
-		touch()
+		r.touchPreview()
 	}
 }
 
@@ -333,7 +352,7 @@ func (a *app) showFocusPreview(key pageKey) {
 	if !r.preview.on || r.preview.page != key || r.preview.source != previewFocus {
 		r.preview.on, r.preview.page, r.preview.source = true, key, previewFocus
 		a.loadPreview()
-		touch()
+		r.touchPreview()
 	}
 }
 
@@ -349,7 +368,7 @@ func (a *app) clearFocusPreview(key pageKey) {
 	if r.preview.on && r.preview.source == previewFocus && r.preview.page == key {
 		r.preview.on = false
 		r.preview.source = previewNone
-		touch()
+		r.touchPreview()
 	}
 }
 
@@ -366,7 +385,7 @@ func (a *app) dismissReaderPreview(r *reader) bool {
 	r.preview.source = previewNone
 	r.preview.focusOn = false
 	r.preview.focusPage = pageKey{}
-	touch()
+	r.touchPreview()
 	return true
 }
 
@@ -423,23 +442,29 @@ func progressX(n int, w float32, total int, rtl bool) float32 {
 func (a *app) previewView(dock ui.Element, progress func() ui.Element, rtl func() bool) {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
+	pe := r.preview.epochSignal()
+	livePreview := func() {
+		epoch.Get()
+		pe.Get()
+	}
 	type shown struct {
 		key    thumbKey
 		loaded bool // Try again when the page's bytes arrive under a resting pointer.
 	}
-	wanted := live(func() shown {
+	wanted := func() shown {
+		livePreview()
 		k := r.previewPage()
 		if k < 0 {
 			return shown{}
 		}
 		i1, i2 := r.previewSpan(k)
 		return shown{r.thumbKeyOf(k, a.previewScale()), r.pages[i1].data != nil && r.pages[i2].data != nil}
-	})
+	}
 	ui.Watch(wanted, func(_, _ shown) { a.loadPreview() })
 	// Keep the last page while fading out.
 	last := -1
 	page := func() int {
-		epoch.Get()
+		livePreview()
 		if k := r.previewPage(); k >= 0 {
 			last = k
 		}
@@ -488,49 +513,93 @@ func (a *app) previewView(dock ui.Element, progress func() ui.Element, rtl func(
 		}
 		return held
 	}
-	width := func() float32 {
-		capW := float32(0)
-		if capText := caption(); capText != "" {
-			capW = shapeText(capText, style.Of(style.FontSize(fontSmall), style.FontWeight(600)), 0).Width
-			if stitched() {
-				capW += 13 + 4
+	var (
+		lastCapText   string
+		lastCapStitch bool
+		lastCapW      float32
+		hasLastCap    bool
+	)
+	ui.Show(func() bool { livePreview(); return r.previewPage() >= 0 }, func() {
+		contentMemo := ui.NewMemo(content)
+		stitchedMemo := ui.NewMemo(stitched)
+		captionMemo := ui.NewMemo(caption)
+		widthMemo := ui.NewMemo(func() float32 {
+			capText := captionMemo.Get()
+			isStitched := stitchedMemo.Get()
+			capW := float32(0)
+			if capText != "" {
+				if hasLastCap && capText == lastCapText && isStitched == lastCapStitch {
+					capW = lastCapW
+				} else {
+					capW = shapeText(capText, style.Of(style.FontSize(fontSmall), style.FontWeight(600)), 0).Width
+					if isStitched {
+						capW += 13 + 4
+					}
+					capW = min(previewMaxW+2*previewPad, capW+2*previewPad+12)
+					lastCapText, lastCapStitch, lastCapW, hasLastCap = capText, isStitched, capW, true
+				}
 			}
-			capW = min(previewMaxW+2*previewPad, capW+2*previewPad+12)
-		}
-		return max(previewMinW, max(content().w+2*previewPad, capW))
-	}
-	ui.Show(live(func() bool { return r.previewPage() >= 0 }), func() {
+			return max(previewMinW, max(contentMemo.Get().w+2*previewPad, capW))
+		})
+		// Layout positions keep glyphs sharp on fractional segment centers.
+		// A paint translation resamples the entire preview, including text.
+		// A resize can move the bar without a pointer or keyboard event.
+		type anchors struct{ bar, dock ui.Rect }
+		bounds := func() anchors { return anchors{progress().LayoutBounds(), dock.LayoutBounds()} }
+		layout := ui.NewSignal(bounds())
+		ui.AfterFrame(func() { layout.Set(bounds()) })
+		posX := ui.NewMemo(func() float32 {
+			k, w := page(), widthMemo.Get()
+			if k < 0 {
+				return 0
+			}
+			i1, i2 := r.previewSpan(k)
+			box := layout.Get()
+			b, d := box.bar, box.dock
+			mid := (progressX(r.pages[i1].num, b.W, r.pages[i1].total, rtl()) + progressX(r.pages[i2].num, b.W, r.pages[i2].total, rtl())) / 2
+			at := b.X + mid - w/2
+			// Stay within the dock's ends.
+			return max(d.X, min(at, d.X+d.W-w))
+		})
+		type thumbSize struct{ w, h float32 }
+		hasBox := ui.NewMemo(func() bool { return contentMemo.Get().h > 0 })
+		hasBmp := ui.NewMemo(func() bool { return contentMemo.Get().b != nil })
+		sizeMemo := ui.NewMemo(func() thumbSize {
+			f := contentMemo.Get()
+			return thumbSize{f.w, f.h}
+		})
 		navGlass(ui.Column()).Style(
 			style.Position(style.Absolute), style.Bottom(dockFloor+8), style.Padding(previewPad-1), style.Gap(4),
 			style.Radius(16), style.Align(style.Center),
-			style.Dynamic(func() style.Attr {
-				k, w := page(), width()
-				if k < 0 {
-					return style.Of(style.Width(w))
-				}
-				i1, i2 := r.previewSpan(k)
-				b, d := progress().LayoutBounds(), dock.LayoutBounds()
-				mid := (progressX(r.pages[i1].num, b.W, r.pages[i1].total, rtl()) + progressX(r.pages[i2].num, b.W, r.pages[i2].total, rtl())) / 2
-				at := b.X + mid - w/2
-				// Stay within the dock's ends.
-				return style.Of(style.Width(w), style.Left(max(d.X, min(at, d.X+d.W-w))))
-			}),
+			style.Width(widthMemo), style.Left(posX),
 			style.Enter(style.Opacity(0)), style.Exit(style.Opacity(0)),
 			ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}}),
 		).IgnoreInput(true).AccessHidden(true).Children(func() {
-			ui.DynamicOn(content, func(f frame) {
-				switch size := style.Of(style.Width(f.w), style.Height(f.h), style.Radius(16-previewPad)); {
-				case f.b != nil:
-					ui.Image(f.b).Fit(ui.Cover).Style(size)
-				case f.h > 0:
-					ui.Box().Style(size, style.Background(func() style.Color { return fillColor(c.Theme()) }))
-				}
+			ui.Show(hasBox.Get, func() {
+				ui.Image(func() ui.ImageSource {
+					if b := contentMemo.Get().b; b != nil {
+						return b
+					}
+					return nil
+				}).Fit(ui.Cover).Style(
+					style.Radius(16-previewPad),
+					style.Dynamic(func() style.Attr {
+						s := sizeMemo.Get()
+						return style.Of(style.Width(s.w), style.Height(s.h))
+					}),
+					style.Background(func() style.Color {
+						if hasBmp.Get() {
+							return style.Transparent
+						}
+						return fillColor(c.Theme())
+					}),
+				)
 			})
 			ui.Row().Style(style.Gap(4), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-				ui.Show(stitched, func() {
+				ui.Show(stitchedMemo.Get, func() {
 					animIcon(iconBookOpen, 13, iconAnimOpts{Active: playOnce()})
 				})
-				ui.Text(caption).Style(style.FontSize(fontSmall), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true))
+				ui.Text(captionMemo.Get).Style(style.FontSize(fontSmall), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true))
 			})
 		})
 	})

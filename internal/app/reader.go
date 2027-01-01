@@ -447,6 +447,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 	a.readerReqDetail = origin.detail
 	load, ctx, loadMeta := a.pageLoader(), reqCtx, a.metaLoader(d)
 	conn, manga, progressAt := a.conn, d.m.id, a.progressSnapshot()
+	store := a.offStore()
 	bookmarkAt, downloadAt := a.bookmarkSnapshot(), a.downloadSnapshot()
 	// Record pending metadata writes and the current sequence. Writes that complete during opening may be absent from both the fetched result and the pending set.
 	inFlight, stamp, clears, acks := a.metaWrites.pending(d.m.id), a.metaWrites.seq, a.metaWrites.clears, a.metaWrites.acks
@@ -469,9 +470,9 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 		// Share the same opening delay between showing a loading reader and waiting for work settings. The page list can take longer; on a settings timeout, keep the saved layout.
 		metaCtx, cancel := context.WithTimeout(ctx, readerOpenWait)
 		defer cancel()
-		var listing <-chan backend.MangaDetail
+		var listing <-chan downloadListingResult
 		if st.device && conn != nil {
-			listing = downloadListing(metaCtx, conn, manga)
+			listing = downloadListing(metaCtx, conn, manga, store)
 		}
 		type metaResult struct {
 			meta map[string]string
@@ -493,7 +494,7 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 		})
 		paths, err := load(ctx, ch.id)
 		timer.Stop()
-		var remote backend.MangaDetail
+		var remote downloadListingResult
 		if listing != nil && err == nil {
 			select {
 			case remote = <-listing:
@@ -593,6 +594,8 @@ func (a *app) openReaderAt(d *detail, i int, from string, st readerStart) {
 			}
 			if fetched {
 				a.pushPrefs()
+			} else if a.metaWrites.clears != clears {
+				a.pushClearedPrefs()
 			}
 			if own {
 				// After the reader hosts the detail, load membership and any member chapter lists.

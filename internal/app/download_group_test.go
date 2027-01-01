@@ -21,6 +21,7 @@ func TestDownloadQueueGroupTracksActiveChapter(t *testing.T) {
 	if !slices.Equal(g.ids, []int{1, 4, 5}) || g.current != &q.queue[3] || !q.pausedState(k.section) {
 		t.Fatalf("group=%+v", g)
 	}
+	q.queue = slices.Clone(q.queue) // As in a new poll, replace the snapshot before changing states.
 	q.queue[3].state = backend.DownloadQueued
 	q.queue[4].state = backend.DownloadQueued
 	if g := q.group(k); g.current != &q.queue[0] {

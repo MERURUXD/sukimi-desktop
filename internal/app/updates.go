@@ -1732,12 +1732,7 @@ func (a *app) queuedDownload(chapter int) *download {
 	if a.downloads == nil {
 		return nil
 	}
-	for i := range a.downloads.queue {
-		if a.downloads.queue[i].chapter == chapter {
-			return &a.downloads.queue[i]
-		}
-	}
-	return nil
+	return a.downloads.byChapter(chapter)
 }
 
 // Keep the unread dot's space on read rows so their titles align.

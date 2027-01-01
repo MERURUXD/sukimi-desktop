@@ -156,6 +156,60 @@ func TestSyncerFlushesOtherChapterFirst(t *testing.T) {
 	}
 }
 
+func TestSyncerResendKeepsOtherTurnCancelable(t *testing.T) {
+	r := newRig(t)
+	r.s.Set(Write{Chapter: 8, Page: 9, Read: true})
+	retry := Write{Chapter: 7, Page: 3, At: 100, Verify: true}
+	if !r.s.Resend(retry) {
+		t.Fatal("retry was not submitted")
+	}
+	r.settle(1)
+	if !r.s.Pending() || len(r.s.Queued()) != 0 {
+		t.Fatal("retry flushed or discarded the other chapter's turn")
+	}
+	r.s.Drop(8)
+	r.fire()
+	if r.s.Pending() || !slices.Equal(r.done, []Write{retry}) {
+		t.Fatalf("retry submitted a canceled turn: %+v", r.done)
+	}
+}
+
+func TestSyncerResendKeepsNewerTurn(t *testing.T) {
+	r := newRig(t)
+	newer := Write{Chapter: 7, Page: 2, At: 200, Verify: true}
+	r.s.Set(newer)
+	if r.s.Resend(Write{Chapter: 7, Page: 9, Read: true, At: 100}) || len(r.s.Queued()) != 0 {
+		t.Fatal("retry submitted a stale page or flushed the newer turn")
+	}
+	r.fire()
+	r.settle(1)
+	newer.Read = true
+	if !slices.Equal(r.done, []Write{newer}) {
+		t.Fatalf("saved %+v, want %+v", r.done, newer)
+	}
+}
+
+func TestSyncerResendKeepsNewerSubmittedWrites(t *testing.T) {
+	r := newRig(t)
+	first := Write{Chapter: 7, Page: 2, At: 200}
+	next := Write{Chapter: 8, Page: 4, At: 300, Verify: true}
+	r.s.Set(first)
+	r.s.Flush()
+	r.s.Set(next)
+	r.s.Flush()
+	// The first completion is still waiting for the UI. The second write
+	// is queued behind it and can still inherit a finish.
+	if r.s.Resend(Write{Chapter: 7, Page: 5, At: 100}) ||
+		r.s.Resend(Write{Chapter: 8, Page: 9, Read: true, At: 100}) {
+		t.Fatal("retry superseded a newer submitted write")
+	}
+	r.settle(2)
+	next.Read = true
+	if r.s.Pending() || !slices.Equal(r.done, []Write{first, next}) {
+		t.Fatalf("saved %+v, want %+v followed by %+v", r.done, first, next)
+	}
+}
+
 func TestSyncerWritesOneAtATimeInOrder(t *testing.T) {
 	r := newRig(t)
 	r.gate = make(chan struct{})

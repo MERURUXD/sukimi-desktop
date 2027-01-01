@@ -238,9 +238,12 @@ func (a *app) loadDetail(d *detail, fromSource bool) {
 	d.cancelLoad()
 	reqCtx, reqCancel := context.WithCancel(a.sessionCtx)
 	d.loadCancel = reqCancel
-	s, id := a.conn, d.m.id
+	s, id, store := a.conn, d.m.id, a.offStore()
 	a.later(func() func() {
 		defer reqCancel()
+		// Checking the store can wait for disk writes. Take the listing's
+		// sequence off the UI thread, before the server reads progress.
+		listing := beginOfflineListing(store)
 		r, err := s.MangaDetail(reqCtx, id, fromSource)
 		return func() {
 			d.refreshing = false
@@ -264,7 +267,7 @@ func (a *app) loadDetail(d *detail, fromSource bool) {
 			case shown && a.progressChanges.mangas[d.m.id].revision > progressRevision:
 				a.refreshDetail(d)
 			case shown:
-				a.applyDetail(d, r, bookmarkRevision, downloadRevision)
+				a.applyDetail(d, r, bookmarkRevision, downloadRevision, listing)
 			case a.reader == nil:
 				d.fill(r)
 				a.restoreBookmarks(d, bookmarkRevision)
@@ -346,7 +349,7 @@ func (a *app) refreshDetailSnap(m *manga) {
 	})
 }
 
-func (a *app) applyDetail(d *detail, r backend.MangaDetail, bookmarkRevision, downloadRevision uint64) {
+func (a *app) applyDetail(d *detail, r backend.MangaDetail, bookmarkRevision, downloadRevision uint64, listing offlineListing) {
 	d.loading = false
 	d.fill(r)
 	if m, prev := a.sourceSummary(d.m.id); m != nil {
@@ -368,7 +371,7 @@ func (a *app) applyDetail(d *detail, r backend.MangaDetail, bookmarkRevision, do
 	}
 	a.restoreBookmarks(d, bookmarkRevision)
 	a.restoreDetailDownloads(d, downloadRevision)
-	a.offlineSeen(d)
+	a.offlineSeen(d, listing)
 	a.persistDetail(d)
 	a.resumeDetail(d)
 }

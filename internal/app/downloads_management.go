@@ -41,14 +41,20 @@ func (a *app) readSavedEdition(q *downloads, e savedEdition) {
 	}
 }
 
+type downloadListingResult struct {
+	detail  backend.MangaDetail
+	listing offlineListing
+}
+
 // Read the server's stored listing, never the source. Keep the local
 // manifest usable if the title has gone away or the request stalls.
-func downloadListing(ctx context.Context, conn backend.Conn, manga int) <-chan backend.MangaDetail {
-	result := make(chan backend.MangaDetail, 1)
+func downloadListing(ctx context.Context, conn backend.Conn, manga int, st *offline.Store) <-chan downloadListingResult {
+	result := make(chan downloadListingResult, 1)
 	go func() {
 		defer close(result)
+		listing := beginOfflineListing(st)
 		if r, err := backend.DownloadDetail(ctx, conn, manga); err == nil {
-			result <- r
+			result <- downloadListingResult{detail: r, listing: listing}
 		}
 	}()
 	return result
@@ -56,18 +62,18 @@ func downloadListing(ctx context.Context, conn backend.Conn, manga int) <-chan b
 
 // Reconcile only before the reader takes ownership. A later callback must
 // never move someone who has already turned a page.
-func (a *app) resumeDownload(d *detail, id int, listing backend.MangaDetail, since uint64) {
+func (a *app) resumeDownload(d *detail, id int, remote downloadListingResult, since uint64) {
 	st := a.offStore()
 	if st == nil {
 		return
 	}
 	savedSince := a.progressChanges.mangas[d.m.id].revision > since
-	if slices.ContainsFunc(listing.Chapters, func(c backend.Chapter) bool { return c.ID == id }) {
-		d.fill(listing)
+	if slices.ContainsFunc(remote.detail.Chapters, func(c backend.Chapter) bool { return c.ID == id }) {
+		d.fill(remote.detail)
 		if !savedSince {
 			// Keep the confirmed position for the next offline open. Never
 			// promote a speculative page turn into the stored listing.
-			a.offlineSeen(d)
+			a.offlineSeen(d, remote.listing)
 		}
 	}
 	// A save can finish while the listing is in flight, leaving neither

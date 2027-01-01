@@ -33,6 +33,7 @@ func (a *app) buildSimilarCell(d *detail) similarCell {
 	}
 	if match, ok := a.similarInfo.matched[d.m.id]; ok {
 		if got := a.similarInfo.results[match.id]; got != nil {
+			a.similarInfo.resultsLRU.touch(match.id)
 			cell.art = got
 			cell.count = len(a.similarEntryItems(got))
 			cell.covers = min(cell.count, similarEntryCovers)
@@ -56,10 +57,38 @@ func stripSimilarWidthWith(measure func(string, stripMeasureAttr) float32, cell 
 	return float32(math.Ceil(float64(24 + text)))
 }
 
-func (a *app) similarEntryArt(cell similarCell) {
+func (s *stripMemory) clearEntryCovers() {
+	s.entryCovers.clear()
+	s.entryURLs = [similarEntryCovers]string{}
+}
+
+// When one thumbnail changes, reuse the other images and pending requests.
+// Old elements must no longer update the new strip's visibility counts.
+func (s *stripMemory) keepEntryCovers(urls [similarEntryCovers]string) {
+	if s.entryURLs == urls {
+		return
+	}
+	keep := make(map[string]bool, len(urls))
+	for _, url := range urls {
+		keep[url] = true
+	}
+	c := &s.entryCovers
+	c.generation++
+	clear(c.use)
+	c.prune(keep)
+	s.entryURLs = urls
+}
+
+func (a *app) similarEntryArt(d *detail, cell similarCell) {
 	items := a.similarEntryItems(cell.art)
-	for _, it := range items[:min(cell.covers, len(items))] {
-		a.similarCover(it.media, similarEntryCoverW, similarEntryCoverH, radiusSM-2)
+	items = items[:min(cell.covers, len(items))]
+	var urls [similarEntryCovers]string
+	for i, it := range items {
+		urls[i] = it.media.Cover
+	}
+	d.strip.keepEntryCovers(urls)
+	for _, it := range items {
+		a.similarCoverIn(&d.strip.entryCovers, it.media, similarEntryCoverW, similarEntryCoverH, radiusSM-2)
 	}
 }
 
@@ -87,7 +116,7 @@ func (a *app) stripSimilarCell(d *detail, cell similarCell, m locales.Messages, 
 			})
 		})
 		if cell.covers > 0 {
-			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() { a.similarEntryArt(cell) })
+			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() { a.similarEntryArt(d, cell) })
 		}
 	})
 }

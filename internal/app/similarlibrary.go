@@ -67,6 +67,14 @@ type similarSubject struct {
 	ids     []int64 // Every entry under the work's title, since the editions of one work have their own.
 }
 
+// similarIdentity keeps the display name and lookup keys of an evicted Bangumi entry.
+// Resolve them against the current library, never a saved manga or visibility decision.
+type similarIdentity struct {
+	name   string
+	ids    []int64
+	titles []string
+}
+
 // bangumiSubject looks up a work by its original title.
 func bangumiSubject(ctx context.Context, store *bangumi.Store, native string) (similarSubject, error) {
 	results, err := store.Search(ctx, native)
@@ -131,6 +139,8 @@ func (a *app) loadSimilarLinks() {
 				return
 			}
 			data.links.inFlight = false
+			data.links.inFlightConn = nil
+			data.links.inFlightPage = nil
 			data.links.cancel = nil
 			if err != nil || canceled || p.ctx.Err() != nil {
 				return
@@ -211,7 +221,12 @@ func (a *app) similarEntry(m *anilist.Media) *manga {
 	if m.MALID > 0 {
 		keys = append(keys, siteKey(siteMAL, m.MALID))
 	}
-	for _, id := range d.subjects[m.ID].ids {
+	retained := d.resultLinks[m.ID]
+	ids := d.subjects[m.ID].ids
+	if retained != nil {
+		ids = retained.ids
+	}
+	for _, id := range ids {
 		keys = append(keys, siteKey(siteBangumi, id))
 	}
 	for _, key := range keys {
@@ -251,6 +266,7 @@ func (a *app) similarEntry(m *anilist.Media) *manga {
 // similarKeys are the normalized titles of a work, for comparison with library entries and source results.
 func (d *similarData) similarKeys(m *anilist.Media) []string {
 	if keys, ok := d.keys[m.ID]; ok {
+		d.keysLRU.touch(m.ID)
 		return keys
 	}
 	keys := []string{}
@@ -259,16 +275,51 @@ func (d *similarData) similarKeys(m *anilist.Media) []string {
 			keys = append(keys, key)
 		}
 	}
+	if link := d.resultLinks[m.ID]; link != nil {
+		for _, key := range link.titles {
+			if !slices.Contains(keys, key) {
+				keys = append(keys, key)
+			}
+		}
+	}
 	d.keys[m.ID] = keys
+	d.keysLRU.touch(m.ID)
+	evictSimilarLRU(d.keys, &d.keysLRU, similarMaxKeys, nil)
 	return keys
 }
 
 func (s similarSubject) titles() []string { return append([]string{s.name}, s.aliases...) }
 
-// setMatch records the AniList entry of a manga.
-func (d *similarData) setMatch(manga int, m similarMatch) {
-	if d.matched[manga] != m {
+// Library matches determine membership, even after their recommendation results expire.
+// Only the matches of temporary entries compete for the session budget.
+func (a *app) setSimilarMatch(manga int, m similarMatch) {
+	d := a.similarStore()
+	if old, ok := d.matched[manga]; !ok || old != m {
 		d.matched[manga] = m
+		d.matches++
+	}
+	d.matchedLRU.touch(manga)
+	a.trimSimilarMatches()
+}
+
+func (a *app) trimSimilarMatches() {
+	d := a.similarInfo
+	if d == nil || len(d.matched) <= similarMaxMatched {
+		return
+	}
+	// Retain the newest temporary matches, even when library membership changes.
+	keep := similarMaxMatched
+	for i := len(d.matchedLRU.order) - 1; i >= 0; i-- {
+		id := d.matchedLRU.order[i]
+		if a.mangaByID(id) != nil {
+			continue
+		}
+		if keep > 0 {
+			keep--
+			continue
+		}
+		delete(d.matched, id)
+		d.matchedLRU.order = slices.Delete(d.matchedLRU.order, i, i+1)
 		d.matches++
 	}
 }
@@ -310,15 +361,59 @@ func (a *app) recheckSimilarMatch(manga int, records []backend.Track, trackers [
 	if !ok || match.chosen {
 		return
 	}
-	var mal int64
-	if got := d.results[match.id]; got != nil {
-		mal = got.Media.MALID
-	}
 	id, malID := similarTracked(records, trackers)
-	if id > 0 && id != match.id || id == 0 && malID > 0 && malID != mal {
+	if id > 0 && id != match.id || id == 0 && malID > 0 && malID != match.mal {
 		delete(d.matched, manga)
+		d.matchedLRU.remove(manga)
 		d.matches++
 	}
+}
+
+func (d *similarData) forgetTitles(id int64) {
+	delete(d.keys, id)
+	d.keysLRU.remove(id)
+}
+
+// Both a match and a completed miss stay known while a result still uses the work.
+// Failed or cancelled lookups never reach the cache.
+func (d *similarData) subjectKnown(id int64) bool {
+	if _, ok := d.subjects[id]; ok {
+		d.subjectsLRU.touch(id)
+		return true
+	}
+	return d.resultLinks[id] != nil
+}
+
+func (d *similarData) subjectName(id int64) string {
+	if link := d.resultLinks[id]; link != nil {
+		return link.name
+	}
+	return d.subjects[id].name
+}
+
+func (d *similarData) cacheSubject(id int64, s similarSubject) {
+	if len(s.ids) != 0 && d.resultLinks[id] != nil {
+		d.resultLinks[id] = nil
+	}
+	d.subjects[id] = s
+	d.subjectsLRU.touch(id)
+	evictSimilarLRU(d.subjects, &d.subjectsLRU, similarMaxSubjects, d.evictSubject)
+}
+
+func (d *similarData) evictSubject(id int64, s similarSubject) {
+	d.forgetTitles(id)
+	if _, inResults := d.resultLinks[id]; !inResults {
+		return
+	}
+	// Keep the same names for the detail strip, library protection and source
+	// searches. An empty identity records that Bangumi had no matching work.
+	link := &similarIdentity{name: s.name, ids: s.ids}
+	for _, t := range s.titles() {
+		if key := titleKey(t); key != "" && !slices.Contains(link.titles, key) {
+			link.titles = append(link.titles, key)
+		}
+	}
+	d.resultLinks[id] = link
 }
 
 // setSubject takes what Bangumi said of a work into the page's comparisons, a running source search included.
@@ -326,11 +421,11 @@ func (d *similarData) setSubject(p *similarPage, id int64, s similarSubject) {
 	if len(s.ids) == 0 {
 		return
 	}
-	d.subjects[id] = s
-	delete(d.keys, id)
+	d.cacheSubject(id, s)
+	d.forgetTitles(id)
 	if h := p.hunts[id]; h != nil {
 		for _, t := range s.titles() {
-			if key := titleKey(t); key != "" {
+			if key := titleKey(t); key != "" && !slices.Contains(h.keys, key) {
 				h.keys = append(h.keys, key)
 			}
 		}

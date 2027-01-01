@@ -28,7 +28,8 @@ type downloads struct {
 	collection downloadCollection
 	books      downloadBooks
 	tab        downloadTab
-	queue      []download
+	queue      []download // One immutable snapshot per successful poll.
+	index      downloadQueueIndex
 	running    bool
 	full       bool // The server has hit its download storage cap; queued chapters will not start.
 	missing    bool // The server finds none of its downloaded files and holds the queue.
@@ -145,15 +146,6 @@ func (r downloadListRow) key() downloadRowKey {
 		return downloadRowKey{kind: r.kind, book: r.book.id, chapter: r.book.chapters[r.index].preferred().Chapter}
 	}
 	return downloadRowKey{kind: r.kind}
-}
-
-func (q *downloads) byChapter(id int) *download {
-	for i := range q.queue {
-		if q.queue[i].chapter == id {
-			return &q.queue[i]
-		}
-	}
-	return nil
 }
 
 // downloadsIdlePoll is used when the window is away or hidden and the menu-bar panel is closed, or off the Downloads page when the queue is known to be idle. Tests can shorten it.
@@ -279,22 +271,23 @@ func (a *app) applyDownloads(q *downloads, r backend.DownloadQueue) {
 		a.shelfVolumeKnown()
 	}
 	q.forgetAsk = q.forgetAsk && q.missing
-	was := map[int]bool{}
+	was := make(map[int]bool, len(q.queue)-q.counts()[backend.DownloadFinished])
 	for _, d := range q.queue {
 		if d.state != backend.DownloadFinished {
 			was[d.chapter] = true
 			q.collection.observe(downloadBook{d.manga, d.title, d.cover, d.source})
 		}
 	}
-	q.queue = nil
-	for _, n := range r.Items {
+	q.queue = make([]download, len(r.Items))
+	q.index = downloadQueueIndex{of: q.queue}
+	for i, n := range r.Items {
 		if n.State != backend.DownloadFinished {
 			delete(was, n.Chapter)
 		}
-		q.queue = append(q.queue, download{
+		q.queue[i] = download{
 			taskID: n.TaskID, chapter: n.Chapter, manga: n.Manga, title: n.Title, cover: n.Cover, source: n.SourceID,
 			name: n.Name, pages: n.Pages, progress: n.Progress, state: n.State, tries: n.Tries,
-		})
+		}
 	}
 	q.pruneOpen()
 	// An unfinished item completed or left the queue. Refetch Updates for the server's authoritative downloaded flags.
@@ -325,46 +318,47 @@ func (q *downloads) inQueueList(d download) bool {
 	return !saved && !q.serverFilesBlocked() && q.collection.unavailable[d.chapter] == 0
 }
 
+// Row bindings, Updates and the sidebar can read the same poll many times.
+// Build the chapter and list indexes only on screens that need them.
+type downloadQueueIndex struct {
+	of       []download
+	counts   map[backend.DownloadState]int
+	chapters map[int]*download
+	list     *downloadQueueList
+}
+
+func (q *downloads) queueIndex() *downloadQueueIndex {
+	ix := &q.index
+	if len(ix.of) != len(q.queue) || len(q.queue) > 0 && &ix.of[0] != &q.queue[0] {
+		*ix = downloadQueueIndex{of: q.queue}
+	}
+	return ix
+}
+
+func (q *downloads) byChapter(id int) *download {
+	if len(q.queue) == 0 {
+		return nil
+	}
+	ix := q.queueIndex()
+	if ix.chapters == nil {
+		ix.chapters = make(map[int]*download, len(q.queue))
+		// Match the first task in server order even if an ID occurs twice.
+		for i := len(q.queue) - 1; i >= 0; i-- {
+			ix.chapters[q.queue[i].chapter] = &q.queue[i]
+		}
+	}
+	return ix.chapters[id]
+}
+
 func (q *downloads) counts() map[backend.DownloadState]int {
-	n := map[backend.DownloadState]int{}
-	for _, d := range q.queue {
-		n[d.state]++
-	}
-	return n
-}
-
-// Count only sections the user can navigate to. Commands still address the
-// raw queue, including finished tasks also present in the inventory.
-func (q *downloads) listedCounts() map[backend.DownloadState]int {
-	n := map[backend.DownloadState]int{}
-	for _, d := range q.queue {
-		if q.inQueueList(d) {
-			n[d.state]++
+	ix := q.queueIndex()
+	if ix.counts == nil {
+		ix.counts = map[backend.DownloadState]int{}
+		for i := range q.queue {
+			ix.counts[q.queue[i].state]++
 		}
 	}
-	return n
-}
-
-// cells preserves queue order within each section: the first occurrence of a manga determines its position.
-func (q *downloads) cells() [len(downloadSections)][]dlCell {
-	var out [len(downloadSections)][]dlCell
-	seen := map[dlCell]bool{}
-	for _, d := range q.queue {
-		if !q.inQueueList(d) {
-			continue
-		}
-		k := dlCell{section: downloadSectionOf(d.state), manga: d.manga}
-		if k.section == backend.DownloadFailed {
-			k.chapter = d.chapter
-		}
-		i := slices.Index(downloadSections[:], k.section)
-		if i < 0 || seen[k] {
-			continue
-		}
-		seen[k] = true
-		out[i] = append(out[i], k)
-	}
-	return out
+	return ix.counts
 }
 
 type queueGroup struct {
@@ -372,38 +366,98 @@ type queueGroup struct {
 	current *download
 }
 
-// Find the active item while grouping, once per visible cell. Looking up
-// each waiting chapter in the queue again makes a paused series quadratic.
-func (q *downloads) group(k dlCell) queueGroup {
-	var g queueGroup
+// The inventory can hide completed tasks independently of a queue poll.
+// Keep these groups separate from the raw queue used by commands and Home.
+type downloadQueueList struct {
+	version int
+	blocked bool
+	counts  map[backend.DownloadState]int
+	cells   [len(downloadSections)][]dlCell
+	lookup  map[dlCell]int
+	groups  []queueGroup // Group zero is the empty result for a missing or filtered cell.
+}
+
+func (q *downloads) queueList() *downloadQueueList {
+	ix := q.queueIndex()
+	blocked := q.serverFilesBlocked()
+	if l := ix.list; l != nil && l.version == q.collection.version && l.blocked == blocked {
+		return l
+	}
+	l := &downloadQueueList{
+		version: q.collection.version, blocked: blocked,
+		counts: make(map[backend.DownloadState]int), lookup: make(map[dlCell]int),
+	}
+	var owner, ids []int
 	for i := range q.queue {
 		d := &q.queue[i]
-		if d.manga != k.manga || downloadSectionOf(d.state) != k.section || (k.chapter != 0 && d.chapter != k.chapter) || !q.inQueueList(*d) {
+		if !q.inQueueList(*d) {
 			continue
 		}
+		l.counts[d.state]++
+		k := dlCell{section: downloadSectionOf(d.state), manga: d.manga}
+		if k.section == backend.DownloadFailed {
+			k.chapter = d.chapter
+		}
+		j := l.lookup[k]
+		if j == 0 {
+			// The first occurrence determines a cell's position in its section.
+			if section := slices.Index(downloadSections[:], k.section); section >= 0 {
+				l.cells[section] = append(l.cells[section], k)
+			}
+			j = len(l.lookup) + 1
+			l.lookup[k] = j
+			if j == 1 {
+				owner = make([]int, len(q.queue))
+				ids = make([]int, len(q.queue)+1)
+			}
+		}
+		owner[i] = j
+		ids[j]++
+	}
+	// Use the ID buffer for group sizes first. Give each group exactly
+	// its own capacity before filling the slices in server order.
+	l.groups = make([]queueGroup, len(l.lookup)+1)
+	start := 0
+	for j := 1; j < len(l.groups); j++ {
+		end := start + ids[j]
+		l.groups[j].ids = ids[start:start:end]
+		start = end
+	}
+	for i, j := range owner {
+		if j == 0 {
+			continue
+		}
+		d, g := &q.queue[i], &l.groups[j]
 		g.ids = append(g.ids, d.chapter)
 		if g.current == nil || g.current.state != backend.DownloadDownloading && d.state == backend.DownloadDownloading {
 			g.current = d
 		}
 	}
-	return g
+	ix.list = l
+	return l
+}
+
+func (q *downloads) listedCounts() map[backend.DownloadState]int { return q.queueList().counts }
+
+func (q *downloads) group(k dlCell) queueGroup {
+	l := q.queueList()
+	return l.groups[l.lookup[k]]
 }
 
 func (q *downloads) chapters(k dlCell) []int { return q.group(k).ids }
 
 // listRows lays out section cells in cols columns, with section headers and page bookends.
 func (q *downloads) listRows(cols int) []downloadListRow {
-	cells := q.cells()
-	n := q.listedCounts()
+	l := q.queueList()
 	out := []downloadListRow{{kind: dlPageHeader}}
 	for i, s := range downloadSections {
-		cs := cells[i]
+		cs := l.cells[i]
 		if len(cs) == 0 {
 			continue
 		}
-		count := n[s]
+		count := l.counts[s]
 		if s == backend.DownloadQueued {
-			count += n[backend.DownloadDownloading]
+			count += l.counts[backend.DownloadDownloading]
 		}
 		out = append(out, downloadListRow{kind: dlQueueSection, state: s, count: count, cols: cols})
 		for j := 0; j < len(cs); j += cols {
@@ -481,7 +535,7 @@ func (a *app) downloadsView() {
 	rowW := a.rowRoom(room, dlColsFor)
 	cells := glides[dlCell]{}
 	rowsMemo := ui.NewMemoFunc(func() []downloadListRow {
-		epoch.Get()
+		contentEpoch.Get()
 		q.listCols = cols.Get()
 		deal.deal(q.listCols)
 		return a.downloadPageRows(q)
@@ -554,7 +608,7 @@ func (a *app) downloadsView() {
 							return footState{}
 						case (q.collection.byChapter == nil || q.collection.awaitingVolume()) && q.collection.loading:
 							return footState{kind: 1}
-						case q.collection.err == nil && !q.missing && (!slices.ContainsFunc(q.queue, q.inQueueList) || q.tab != downloadAll):
+						case q.collection.err == nil && !q.missing && (q.tab != downloadAll || len(q.listedCounts()) == 0):
 							return footState{kind: 2, failed: loadErrKey{text: downloadEmptyTitle(m, q.tab)}}
 						}
 						return footState{}
@@ -1234,9 +1288,7 @@ func (a *app) downloadsMoreItems(q *downloads, m locales.Messages) []menuItem {
 
 // The transfer controls describe the queue, never the readable collection.
 func (q *downloads) showQueueControls() bool {
-	return q.loaded && (q.missing || slices.ContainsFunc(q.queue, func(d download) bool {
-		return d.state != backend.DownloadFinished
-	}))
+	return q.loaded && (q.missing || len(q.queue) > q.counts()[backend.DownloadFinished])
 }
 
 func (a *app) downloadToolbar(q *downloads, m locales.Messages) {

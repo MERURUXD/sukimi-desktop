@@ -132,7 +132,7 @@ func (a *app) startSimilarHunt(p *similarPage, m *anilist.Media, custom string, 
 	// Chinese sources need the Chinese title, which the page only looks up for a Chinese interface.
 	var names *bangumi.Store
 	run := a.later
-	if h.custom == "" && data.subjects[m.ID].name == "" && m.Native != "" {
+	if h.custom == "" && data.subjectName(m.ID) == "" && m.Native != "" {
 		if store, err := a.publicBangumiStore(); err == nil {
 			names, run = store, a.bangumiLater
 		}

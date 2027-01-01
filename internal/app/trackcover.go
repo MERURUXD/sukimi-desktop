@@ -290,10 +290,10 @@ func fetchTrackCover(ctx context.Context, client *http.Client, address string, p
 }
 
 // trackHitCover draws a search result's thumbnail. The list builds every row at once, so only rows near the view load theirs.
-func (a *app) trackHitCover(tc *trackCovers, item backend.TrackSearchResult, i int) {
+func (a *app) trackHitCover(tc *trackCovers, m *manga, item backend.TrackSearchResult, i int) {
 	box := ui.Box().Key("hit-cover-"+strconv.Itoa(i)).Style(style.Width(trackCoverW), style.Height(trackCoverH), style.Radius(miniR),
 		style.Overflow(style.Clip), style.Background(fillColor(ui.Untrack(ui.Current().Theme))), style.NoShrink(true))
-	if item.CoverURL == "" {
+	if m == nil || item.CoverURL == "" {
 		return
 	}
 	near := box.InView(ui.InViewOptions{Margin: style.Pad(miniCoverNear)})
@@ -311,7 +311,8 @@ func (a *app) trackHitCover(tc *trackCovers, item backend.TrackSearchResult, i i
 			}
 			return image() != nil
 		}), func() {
-			ui.Image(live(func() ui.ImageSource { return image() })).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
+			img := ui.Image(live(func() ui.ImageSource { return image() })).Fit(ui.Cover).Element
+			a.nsfwImage(img, m, false).Style(style.Width(style.Fill), style.Height(style.Fill))
 		})
 	})
 }

@@ -1,8 +1,6 @@
 package app
 
 import (
-	"cmp"
-	"slices"
 	"strconv"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -37,37 +35,70 @@ func homeDLCols(w float32, rows int) (int, float32) {
 	return n, homeDLColWidth(w, n)
 }
 
+// Unknown server states used to sort alongside failures.
+func homeDownloadRank(state backend.DownloadState) int {
+	switch state {
+	case backend.DownloadDownloading:
+		return 1
+	case backend.DownloadQueued:
+		return 2
+	case backend.DownloadFinished:
+		return 3
+	}
+	return 0
+}
+
+// Home needs only a few rows. Visit each priority in server order, stopping
+// once the visible slots are full, without copying or sorting the queue.
+func (a *app) homeDownloadRows(q *downloads, limit int) []download {
+	if limit <= 0 {
+		return nil
+	}
+	if key := a.homeHideKey(); q.homeHide == nil || q.homeHideKey != key {
+		q.homeHide, q.homeHideKey = map[int]bool{}, key
+	}
+	shown := make([]download, 0, min(limit, len(q.queue)))
+	var present [4]bool
+	for state := range q.counts() {
+		present[homeDownloadRank(state)] = true
+	}
+	for rank, ok := range present {
+		if !ok {
+			continue
+		}
+		for i := range q.queue {
+			d := &q.queue[i]
+			if homeDownloadRank(d.state) != rank {
+				continue
+			}
+			hidden, ok := q.homeHide[d.manga]
+			if !ok {
+				hidden = a.homeHidden(a.strayFrom(a.mangaRef(d.manga, d.title, d.cover), d.source))
+				q.homeHide[d.manga] = hidden
+			}
+			if !hidden {
+				shown = append(shown, *d)
+				if len(shown) == limit {
+					return shown
+				}
+			}
+		}
+	}
+	return shown
+}
+
 func (a *app) downloadsBlock(p *homePage, w float32) (homeBlock, bool) {
 	q := a.downloads
 	if q == nil || !q.loaded {
 		return homeBlock{}, false
 	}
-	rank := map[backend.DownloadState]int{backend.DownloadFailed: 0, backend.DownloadDownloading: 1, backend.DownloadQueued: 2, backend.DownloadFinished: 3}
-	rows := slices.Clone(q.queue)
-	slices.SortStableFunc(rows, func(x, y download) int { return cmp.Compare(rank[x.state], rank[y.state]) })
-	open := len(rows) - q.counts()[backend.DownloadFinished]
+	// A job count does not identify titles, so include all jobs.
+	open := len(q.queue) - q.counts()[backend.DownloadFinished]
 	if open == 0 {
 		return homeBlock{}, false
 	}
-	// A job count does not identify titles, so include all jobs.
-	if key := a.homeHideKey(); q.homeHide == nil || q.homeHideKey != key {
-		q.homeHide, q.homeHideKey = map[int]bool{}, key
-	}
 	fit := homeDLFit(w)
-	var shown []download
-	for _, d := range rows {
-		if len(shown) == fit*homeDLPerCol {
-			break
-		}
-		hidden, ok := q.homeHide[d.manga]
-		if !ok {
-			hidden = a.homeHidden(a.strayFrom(a.mangaRef(d.manga, d.title, d.cover), d.source))
-			q.homeHide[d.manga] = hidden
-		}
-		if !hidden {
-			shown = append(shown, d)
-		}
-	}
+	shown := a.homeDownloadRows(q, fit*homeDLPerCol)
 	if len(shown) == 0 {
 		return homeBlock{}, false
 	}

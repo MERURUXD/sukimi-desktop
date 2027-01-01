@@ -126,7 +126,7 @@ func (w *metaWriter) busy() bool { return w.clearing || len(w.queued) > 0 || len
 
 func (a *app) sendLayout(id int) {
 	w := &a.metaWrites
-	if w.clearing || len(w.flying[id]) > 0 || len(w.queued[id]) == 0 {
+	if w.clearing || a.clearPending() || len(w.flying[id]) > 0 || len(w.queued[id]) == 0 {
 		return
 	}
 	sent := w.queued[id]
