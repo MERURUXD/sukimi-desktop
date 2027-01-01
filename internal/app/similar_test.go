@@ -565,6 +565,65 @@ func TestSimilarFixFollowsNSFWSettings(t *testing.T) {
 	}
 }
 
+func TestSimilarHiddenSwapUpdatesFixAndEntry(t *testing.T) {
+	s := newSimilarHarness(t, 1680, 1000)
+	// A bookmark makes room for thumbnails in the detail strip.
+	act(func() { s.a.detail.chapters[0].pageMarks = []int{0} })()
+	s.settle()
+	s.open()
+	a, step := s.a, s.a.similar.step()
+	first, second := *similarByID(s, 2), *similarByID(s, 3)
+	lib := a.similarEntry(&first)
+	if lib == nil || a.similarEntry(&second) != nil {
+		t.Fatal("expected only the first work in the library")
+	}
+	// Change which work matches the same hidden library entry.
+	match := func(id int64) { a.setSimilarMatch(lib.id, similarMatch{id: id, chosen: true, sure: true}) }
+	act(func() {
+		a.cfg.NSFWHide, a.cfg.NSFWBlur = "on", "off"
+		a.marks.adult = map[string]bool{lib.source: true}
+		a.marks.rev++
+		match(first.ID)
+		step.fix = &similarFix{state: loadState{loaded: true}, hits: []anilist.Media{first, second}}
+	})()
+	checkFix := func(shown, hidden *anilist.Media) {
+		t.Helper()
+		s.settle()
+		if !s.hasNamed(zh.SimilarFixUse(a.similarTitle("zh-Hans", shown))) ||
+			s.hasNamed(zh.SimilarFixUse(a.similarTitle("zh-Hans", hidden))) || !s.tt.HasText(zh.SimilarFixHidden(1)) {
+			t.Errorf("expected choice %d and no choice %d: %q", shown.ID, hidden.ID, s.tt.Texts())
+		}
+	}
+	checkFix(&second, &first)
+	act(func() { match(second.ID) })()
+	checkFix(&first, &second)
+
+	act(func() {
+		step.fix = nil
+		a.similarBack()
+	})()
+	s.settle()
+	d := a.shownDetail()
+	if d == nil {
+		t.Fatal("expected to return to the original detail")
+	}
+	count := a.buildSimilarCell(d).count
+	checkStrip := func(shown, hidden string) {
+		t.Helper()
+		s.settle()
+		c := &d.strip.entryCovers
+		if !s.tt.HasText(zh.SimilarEntryCount(count)) || d.strip.entryURLs[0] != shown || c.byURL[hidden] != nil {
+			t.Fatalf("unexpected visible thumbnails: %v, expected %q first and %q hidden", d.strip.entryURLs, shown, hidden)
+		}
+		s.until("current detail thumbnail", func() bool {
+			return c.byURL[shown] != nil && c.byURL[shown].image != nil
+		})
+	}
+	checkStrip(first.Cover, second.Cover)
+	act(func() { match(first.ID) })()
+	checkStrip(second.Cover, first.Cover)
+}
+
 // Every cover on the page follows the library's marks, also where the work is only a basis or a choice.
 func TestSimilarCoversFollowLibraryMarks(t *testing.T) {
 	s := newSimilarHarness(t, 1280, 900)
@@ -1163,6 +1222,64 @@ func TestSimilarCoversFollowTiles(t *testing.T) {
 	}
 }
 
+func TestSimilarSeedCoverTracksChangingURL(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 900)
+	s.open()
+	a, p := s.a, s.a.similar
+	seed := *similarByID(s, 4)
+	initial := seed.Cover
+	seed.Cover = ""
+	act(func() { a.hopSimilar(p, seed) })()
+	step := p.step()
+	s.settle() // Mount the chip before the full response arrives.
+	c := &a.similarInfo.covers
+	near := func(url string) int {
+		if u := c.use[url]; u != nil {
+			return u.near
+		}
+		return 0
+	}
+	if near(initial) != 0 {
+		t.Fatal("the previous recommendation is still near the viewport")
+	}
+	s.until("full seed response", func() bool { return step.state.loaded })
+	s.settle()
+	if step.seed.Cover != initial || near(initial) != 1 {
+		t.Fatalf("the empty chip did not start tracking %q", initial)
+	}
+
+	replace := func(url string) {
+		media := step.seed
+		media.Cover = url
+		act(func() { a.acceptSimilar(p, step, &anilist.Similar{Media: media}, similarMatch{sure: true}) })()
+		s.settle()
+	}
+	current := s.ani.covers + "/404"
+	replace(current)
+	if near(initial) != 0 || near(current) != 1 {
+		t.Fatalf("after the URL changed: previous=%d current=%d", near(initial), near(current))
+	}
+	s.until("both seed bitmaps", func() bool {
+		return c.byURL[initial] != nil && c.byURL[initial].image != nil && c.byURL[current] != nil && c.byURL[current].image != nil
+	})
+	// Share one bitmap across pinned entries to put the cache under pressure.
+	padding := ui.NewBitmap(image.NewNRGBA(image.Rect(0, 0, 1024, 1024)))
+	for i := range similarCoverBudget / (4 << 20) {
+		url := "fixture-" + strconv.Itoa(i)
+		c.byURL[url] = &trackCover{image: padding}
+		c.near(url, true)
+	}
+	c.trim()
+	if c.byURL[initial] != nil || c.byURL[current] == nil {
+		t.Fatal("trimming failed to keep only the visible seed cover")
+	}
+	replace("")
+	c.trim()
+	if near(current) != 0 || c.byURL[current] != nil {
+		t.Fatal("the empty chip kept the previous URL pinned")
+	}
+}
+
 func TestSimilarInlineFormsInterceptBackAndEscape(t *testing.T) {
 	s := newSimilarHarness(t, 1280, 800)
 	s.conn.browse = func(context.Context, string, string) ([]backend.Manga, error) { return nil, nil }
@@ -1742,7 +1859,6 @@ func TestSimilarCoversCleanupAndDataLRUBounds(t *testing.T) {
 		results:  map[int64]*anilist.Similar{},
 		matched:  map[int]similarMatch{},
 		subjects: map[int64]similarSubject{},
-		keys:     map[int64][]string{},
 	}
 	for i := int64(1); i <= similarMaxResults+10; i++ {
 		d.setResult(i, &anilist.Similar{Media: anilist.Media{ID: i}})
@@ -2292,6 +2408,9 @@ func TestSimilarSubjectsReturnWithCachedResult(t *testing.T) {
 	act(func() {
 		for i := range similarMaxSubjects {
 			d.cacheSubject(int64(500+i), similarSubject{})
+		}
+		if _, ok := d.zhTitles[target.ID]; ok {
+			t.Error("evicted subject kept a cached translation")
 		}
 		if !translated() {
 			t.Error("an evicted subject lost its display title while its result was cached")
@@ -4368,6 +4487,302 @@ func TestSimilarLoadAndFixCancelSuperseded(t *testing.T) {
 		return p.step().fix == nil && rt.canceled.Load() == canceledBeforeBack+1 && rt.inFlight.Load() == 0
 	})
 	releaseBack()
+}
+
+func TestSimilarInvalidatedPageDropsRowsAndFix(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 1100)
+	s.a.cfg.SimilarHidden = []int64{2, 4, 5, 6, 7, 8, 9, 10, 11}
+	s.open()
+	p := s.a.similar
+	act(func() {
+		p.step().fix = &similarFix{state: loadState{loaded: true}, hits: []anilist.Media{{ID: 88, Native: "候选作品"}}}
+	})()
+	s.settle()
+	if !s.hasNamed(zh.SimilarFixUse("候选作品")) || !s.tt.HasText(zh.SimilarShowHidden()) {
+		t.Fatal("expected the correction and footer to be mounted")
+	}
+
+	// Invalidate the owners while the old view is still mounted.
+	act(func() {
+		p.stop()
+		s.a.similarInfo.covers.stop()
+		s.a.similar, s.a.similarInfo = nil, nil
+	})()
+	s.settle()
+	if s.a.similarInfo != nil {
+		t.Error("the retired view recreated the session store")
+	}
+	if s.hasNamed(zh.SimilarFixUse("候选作品")) || s.tt.HasText(zh.SimilarFixFind()) || s.tt.HasText(zh.SimilarShowHidden()) {
+		t.Error("the invalidated list still offered correction or restore actions")
+	}
+}
+
+func TestSimilarCoverArrivalUsesPostCover(t *testing.T) {
+	setForTest(t, &downloadsPoll, time.Hour)
+	setForTest(t, &downloadsIdlePoll, time.Hour)
+	s := newSimilarHarness(t, 1280, 800)
+	s.open()
+	s.until("initial inflight settled", func() bool { return s.a.inflight.Load() == 0 })
+
+	// Evict one visible bitmap without retiring the mounted cover views.
+	d := s.a.similarStore()
+	tc := &d.covers.trackCovers
+	visible := d.results[1].Recommendations[1].Cover
+	if c := tc.byURL[visible]; c == nil || c.image == nil {
+		t.Fatal("expected the visible recommendation to have a cover")
+	}
+	hold := make(chan struct{})
+	s.hold.Store(&hold)
+	tc.deleteEntry(visible)
+	touchCovers()
+	s.tt.Frame()
+	s.tt.Frame()
+	contentBefore := contentEpoch.Peek()
+	epochBefore := epoch.Peek()
+	pending := tc.byURL[visible]
+	close(hold)
+	if pending == nil || pending.image != nil || s.a.inflight.Load() == 0 {
+		t.Fatal("the mounted thumbnail did not request its missing bitmap")
+	}
+	s.until("visible cover landed", func() bool {
+		return s.a.inflight.Load() == 0 && tc.byURL[visible] == pending && pending.image != nil
+	})
+	s.tt.Frame()
+
+	if epoch.Peek() <= epochBefore {
+		t.Fatalf("expected cover arrival to advance epoch (before=%d after=%d)", epochBefore, epoch.Peek())
+	}
+	if contentEpoch.Peek() != contentBefore {
+		t.Fatalf("expected cover arrival to use postCover without advancing contentEpoch (before=%d after=%d)", contentBefore, contentEpoch.Peek())
+	}
+
+	// Session switch (gen change) while a public cover is in flight must drop the stale bitmap and still decrement inflight.
+	hold2 := make(chan struct{})
+	s.hold.Store(&hold2)
+	url := s.ani.covers + "/9999"
+	s.a.wantPublicCover(tc, url, similarCoverPx)
+	s.a.gen++
+	close(hold2)
+	s.until("stale cover settled", func() bool { return s.a.inflight.Load() == 0 })
+	if c := tc.byURL[url]; c != nil && c.image != nil {
+		t.Fatal("stale cover from previous generation should not be applied")
+	}
+}
+
+func TestSimilarChineseTitlesCacheInvalidatesOnSubject(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	s.open()
+	d := s.a.similarStore()
+	media := &anilist.Media{
+		ID:       7777,
+		Native:   "架空の標題",
+		Synonyms: []string{"繁體虛構標題", "简体虚构标题"},
+	}
+	got := d.chineseTitles(media)
+	if len(got) != 2 || got[0] != "简体虚构标题" || got[1] != "繁體虛構標題" {
+		t.Fatalf("unexpected chineseTitles: %v", got)
+	}
+	if allocs := testing.AllocsPerRun(20, func() { _ = d.chineseTitles(media) }); allocs != 0 {
+		t.Fatalf("expected 0 allocs on cached chineseTitles hit, got %v", allocs)
+	}
+
+	// Updating Bangumi subject must invalidate the cache so the new Chinese title takes precedence.
+	d.setSubject(s.a.similar, media.ID, similarSubject{name: "虚构译名", ids: []int64{8888}})
+	got = d.chineseTitles(media)
+	if len(got) == 0 || got[0] != "虚构译名" {
+		t.Fatalf("expected chineseTitles cache to invalidate after setSubject, got %v", got)
+	}
+
+	// Also verify a live tile updates its displayed title after setSubject + touch().
+	act(func() {
+		d.setSubject(s.a.similar, 3, similarSubject{name: "灯塔守的新译名", ids: []int64{300}})
+	})()
+	s.settle()
+	if !s.tt.HasText("灯塔守的新译名") {
+		t.Fatal("expected Similar page to display updated Bangumi Chinese title after setSubject")
+	}
+}
+
+func TestSimilarChineseTitlesAcrossFixAndHunt(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 900)
+	s.open()
+	p := s.a.similar
+	d := s.a.similarStore()
+	work := &d.results[1].Recommendations[1]
+	choice := *work
+	choice.Synonyms = []string{"守灯人的信"}
+	act(func() {
+		p.step().fix = &similarFix{state: loadState{loaded: true}, hits: []anilist.Media{choice}}
+	})()
+	s.settle()
+	if !s.hasNamed(zh.SimilarFixUse("守灯人的信")) || !s.tt.HasText("灯塔守的信") {
+		t.Errorf("the correction and the recommendation shared a stale translation: %q", s.tt.Texts())
+	}
+	act(func() {
+		// Let the correction be the last lookup before searching for the recommendation.
+		d.similarKeys(&choice)
+		s.a.startSimilarHunt(p, work, "", false)
+	})()
+	s.until("source queries", func() bool {
+		h := p.hunts[work.ID]
+		return h.srcState.loaded && h.count().waiting == 0
+	})
+	if keys := p.hunts[work.ID].keys; !slices.Contains(keys, titleKey("灯塔守的信")) || slices.Contains(keys, titleKey("守灯人的信")) {
+		t.Errorf("the source matcher used the correction's aliases: %q", keys)
+	}
+	if queries := s.conn.searches(); !slices.Contains(queries, "1:灯塔守的信") || slices.Contains(queries, "1:守灯人的信") {
+		t.Errorf("the source search used the correction's title: %q", queries)
+	}
+	if got := s.a.similarTitle("zh-Hans", &choice); got != "守灯人的信" {
+		t.Fatalf("the recommendation overrode the correction: %q", got)
+	}
+	choice.Native = choice.Synonyms[0]
+	if got := d.chineseTitles(&choice); len(got) != 0 {
+		t.Errorf("the native title is not a translation: %q", got)
+	}
+
+	// A late Bangumi match updates the mounted correction as well as the recommendation.
+	act(func() {
+		d.setSubject(p, work.ID, similarSubject{name: "灯塔来信", ids: []int64{300}})
+	})()
+	s.settle()
+	if !s.hasNamed(zh.SimilarFixUse("灯塔来信")) || s.hasNamed(zh.SimilarFixUse("守灯人的信")) {
+		t.Error("the correction kept its old title after the Bangumi match")
+	}
+}
+
+func TestSimilarKeysFollowResponseTitles(t *testing.T) {
+	lib := &manga{id: 1, title: "守灯人的信"}
+	a := &app{cfg: &config{}, mangas: []*manga{lib}, anilistClient: offlineAniList(t)}
+	d := a.similarStore()
+	work := anilist.Media{ID: 42, Native: "灯台守の手紙", Synonyms: []string{"灯塔守的信"}}
+	choice := work
+	choice.Synonyms = []string{lib.title}
+	if a.similarEntry(&work) != nil || a.similarEntry(&choice) != lib || a.similarEntry(&work) != nil {
+		t.Fatal("the correction and recommendation shared one set of library matches")
+	}
+	d.similarKeys(&choice)
+	choice.Synonyms[0] = "灯塔来信"
+	if a.similarEntry(&choice) != nil || !slices.Contains(d.similarKeys(&choice), titleKey("灯塔来信")) {
+		t.Fatal("the normalized titles did not follow an in-place synonym change")
+	}
+	for _, change := range []func(*anilist.Media){
+		func(m *anilist.Media) { m.Native = lib.title },
+		func(m *anilist.Media) { m.English = lib.title },
+		func(m *anilist.Media) { m.Romaji = lib.title },
+	} {
+		updated := work
+		change(&updated)
+		if a.similarEntry(&work) != nil || a.similarEntry(&updated) != lib {
+			t.Fatalf("missed a changed title in %q", updated.Titles())
+		}
+	}
+	if len(d.keys) != 1 || len(d.keysLRU.order) != 1 {
+		t.Fatal("responses for the same work consumed extra cache slots")
+	}
+}
+
+func TestSimilarChineseTitlesBounded(t *testing.T) {
+	d := &similarData{}
+	work := &anilist.Media{ID: 1, Synonyms: []string{"灯塔守的信"}}
+	d.chineseTitles(work)
+	work.Synonyms[0] = "守灯人的信"
+	if got := d.chineseTitles(work); !slices.Equal(got, work.Synonyms) {
+		t.Fatalf("a changed synonym reused the earlier translation: %q", got)
+	}
+	for id := int64(2); id <= similarMaxKeys+1; id++ {
+		d.chineseTitles(work)
+		d.chineseTitles(&anilist.Media{ID: id, Synonyms: []string{"候选译名"}})
+	}
+	if len(d.zhTitlesLRU.order) != similarMaxKeys || len(d.zhTitles) != similarMaxKeys || d.zhTitles[work.ID] == nil || d.zhTitles[2] != nil {
+		t.Fatal("the translation cache failed to bound entries while keeping the active work")
+	}
+}
+
+func TestSimilarSelectionSwitchKeepsListRows(t *testing.T) {
+	setForTest(t, &downloadsPoll, time.Hour)
+	setForTest(t, &downloadsIdlePoll, time.Hour)
+	s := newSimilarHarness(t, 1280, 800)
+	s.open()
+	step := s.a.similar.step()
+	before := len(s.tt.Remakes())
+	act(func() { step.sel = 4 })()
+	s.tt.Frame()
+	if !s.tt.HasText("Strangers share one bench.") {
+		t.Fatal("expected preview to switch to selected work 4")
+	}
+	// Only the preview pane (similarBar) should remake; the list rows, filters, foot, and tiles must stay mounted.
+	remadePreview := 0
+	for _, r := range s.tt.Remakes()[before:] {
+		if !r.Remade() {
+			continue
+		}
+		if strings.Contains(r.At, "similarview.go") {
+			remadePreview++
+		}
+	}
+	if remadePreview > 1 {
+		t.Fatalf("expected at most 1 remake in similarview.go (preview switch), got %d", remadePreview)
+	}
+}
+
+func TestSimilarBlurStaysBlurredDuringResetSession(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		reveal bool
+	}{{"blurred", false}, {"revealed", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			resetEpoch()
+			t.Cleanup(resetEpoch)
+			a := newApp(&config{NSFWHide: "off", NSFWBlur: "on"}, nil, nil)
+			t.Cleanup(a.stopSession)
+			a.anilistClient = offlineAniList(t)
+			adult := &anilist.Media{ID: 9001, Cover: "fixture", Adult: true}
+			data := a.similarStore()
+			var blur *ui.Animated
+			// A detail thumbnail can remain mounted without a Similar page.
+			tt := ui.NewTester(func() {
+				a.similarCover(adult, 90, 120, 0)
+				blur = a.similarBlur(adult)
+			}, 90, 120)
+			t.Cleanup(tt.Close)
+			tt.Frame()
+			empty := bytes.Clone(tt.Image().Pix)
+			data.covers.byURL = map[string]*trackCover{adult.Cover: {image: splitColorBitmap(90, 120)}}
+			touchCovers()
+			tt.Frame()
+			tt.Advance(time.Second)
+			if bytes.Equal(tt.Image().Pix, empty) || blur.Peek() != 1 {
+				t.Fatal("the adult thumbnail did not arrive blurred")
+			}
+			if tc.reveal {
+				act(func() { a.nsfwRevealed = true })()
+				tt.Advance(time.Second)
+				if blur.Peek() != 0 {
+					t.Fatal("the active session could not reveal the cover")
+				}
+			}
+
+			act(a.resetSession)()
+			tt.Frame()
+			if !bytes.Equal(tt.Image().Pix, empty) || blur.Peek() != 1 {
+				t.Error("the old thumbnail was exposed on the first frame after reset")
+			}
+			tt.Advance(time.Second)
+			if blur.Peek() != 1 || a.similarInfo != nil {
+				t.Fatal("the retired view lost its blur or recreated the store")
+			}
+			act(func() {
+				a.similarStore()
+				a.nsfwRevealed = true
+			})()
+			tt.Advance(time.Second)
+			if !bytes.Equal(tt.Image().Pix, empty) || blur.Peek() != 1 {
+				t.Fatal("a reveal in the next session reached the previous thumbnail")
+			}
+			checkReactiveInvariants(t, tt)
+		})
+	}
 }
 
 type similarMigrationConn struct {

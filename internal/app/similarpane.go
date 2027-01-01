@@ -73,7 +73,13 @@ func (a *app) similarFacts(media *anilist.Media, lines int) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	muted := panelMuted()
-	ui.Text(live(func() string { return a.similarTitle(c.Locale(), media) })).ContentTransition(similarRename).Role(ui.RoleHeading).Level(2).TooltipTruncated().
+	ui.Text(func() string {
+		contentEpoch.Get()
+		if a.similarInfo == nil {
+			return ""
+		}
+		return a.similarTitle(c.Locale(), media)
+	}).ContentTransition(similarRename).Role(ui.RoleHeading).Level(2).TooltipTruncated().
 		Style(style.FontSize(fontTitle), style.FontWeight(600), style.LineHeight(1.35), style.Wrap(true), style.MaxLines(lines))
 	line := func(s string) {
 		if s != "" {
@@ -140,7 +146,8 @@ func (a *app) similarActions(p *similarPage, step *similarStep, it similarItem, 
 		}
 	}
 	lib := a.similarLib(it.media)
-	ui.DynamicOn(live(func() similarAct {
+	ui.DynamicOn(func() similarAct {
+		contentEpoch.Get()
 		if m := lib(); m != nil {
 			return similarAct{lib: m}
 		}
@@ -153,7 +160,7 @@ func (a *app) similarActions(p *similarPage, step *similarStep, it similarItem, 
 			s.best = same[0].m
 		}
 		return s
-	}), func(s similarAct) {
+	}, func(s similarAct) {
 		switch h := s.hunt; {
 		case s.lib != nil:
 			resume := a.resumeItem(s.lib, func() *detail {
@@ -214,7 +221,8 @@ func (a *app) similarHuntView(p *similarPage, it similarItem) {
 	muted := func(s string) ui.Element {
 		return ui.Text(s).Style(style.FontSize(fontSmall), style.TextColor(panelMuted()), style.Wrap(true), style.MinWidth(0), style.Shrink(1))
 	}
-	ui.DynamicOn(live(func() face {
+	ui.DynamicOn(func() face {
+		contentEpoch.Get()
 		h := p.hunts[it.media.ID]
 		if h == nil || lib() != nil {
 			return face{}
@@ -225,7 +233,7 @@ func (a *app) similarHuntView(p *similarPage, it similarItem) {
 			f.failure = h.srcState.err(m)
 		}
 		return f
-	}), func(f face) {
+	}, func(f face) {
 		h := f.h
 		if h == nil {
 			return

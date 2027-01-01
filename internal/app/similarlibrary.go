@@ -452,14 +452,26 @@ func (a *app) similarEntry(m *anilist.Media) *manga {
 	return nil
 }
 
+// The same AniList ID can have different titles in a recommendation and a search hit.
+type similarTitleKeys struct {
+	native, romaji, english, subject string
+	synonyms, aliases, normalized    []string
+}
+
+func (k *similarTitleKeys) matches(m *anilist.Media, s similarSubject) bool {
+	return k.native == m.Native && k.romaji == m.Romaji && k.english == m.English && k.subject == s.name &&
+		slices.Equal(k.synonyms, m.Synonyms) && slices.Equal(k.aliases, s.aliases)
+}
+
 // similarKeys are the normalized titles of a work, for comparison with library entries and source results.
 func (d *similarData) similarKeys(m *anilist.Media) []string {
-	if keys, ok := d.keys[m.ID]; ok {
+	subject := d.subjects[m.ID]
+	if cached := d.keys[m.ID]; cached != nil && cached.matches(m, subject) {
 		d.keysLRU.touch(m.ID)
-		return keys
+		return cached.normalized
 	}
 	keys := []string{}
-	for _, t := range slices.Concat(m.Titles(), d.subjects[m.ID].titles()) {
+	for _, t := range slices.Concat(m.Titles(), subject.titles()) {
 		if key := titleKey(t); key != "" && !slices.Contains(keys, key) {
 			keys = append(keys, key)
 		}
@@ -471,7 +483,16 @@ func (d *similarData) similarKeys(m *anilist.Media) []string {
 			}
 		}
 	}
-	d.keys[m.ID] = keys
+	if m.ID <= 0 {
+		return keys
+	}
+	if d.keys == nil {
+		d.keys = make(map[int64]*similarTitleKeys)
+	}
+	d.keys[m.ID] = &similarTitleKeys{
+		native: m.Native, romaji: m.Romaji, english: m.English, subject: subject.name,
+		synonyms: slices.Clone(m.Synonyms), aliases: slices.Clone(subject.aliases), normalized: keys,
+	}
 	d.keysLRU.touch(m.ID)
 	evictSimilarLRU(d.keys, &d.keysLRU, similarMaxKeys, nil)
 	return keys
@@ -679,6 +700,8 @@ func (a *app) recheckSimilarMatch(manga int, records []backend.Track, trackers [
 }
 
 func (d *similarData) forgetTitles(id int64) {
+	delete(d.zhTitles, id)
+	d.zhTitlesLRU.remove(id)
 	delete(d.keys, id)
 	d.keysLRU.remove(id)
 }
