@@ -531,46 +531,109 @@ func printHeavyHint(results []shardResult) {
 	}
 }
 
-// staticChecks runs the checks concurrently and returns their failure output.
-func staticChecks(env []string) []string {
+// Leave room for the executable and options under Windows' 32,767 UTF-16 unit limit.
+const windowsArgLimit = 30000
+
+// commandGroups preserves argument order. For Git paths and test names, UTF-8
+// bytes plus a separator and optional quotes bound the Windows command line.
+func commandGroups(args []string, limit int) [][]string {
+	var groups [][]string
+	start, size := 0, 0
+	for i, arg := range args {
+		n := len(arg) + 3
+		if i > start && size+n > limit {
+			groups = append(groups, args[start:i])
+			start, size = i, 0
+		}
+		size += n
+	}
+	if start < len(args) {
+		groups = append(groups, args[start:])
+	}
+	return groups
+}
+
+func gofmtChecks(env []string, limit int) []string {
 	// Include new Go files, not ignored local copies. Skip deleted files that
 	// have not yet been removed from the index.
-	ls, err := exec.Command("git", "ls-files", "--cached", "--others", "--exclude-standard", "*.go").Output()
+	cmd := exec.Command("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.go")
+	var stderr bytes.Buffer
+	cmd.Env, cmd.Stderr = env, &stderr
+	ls, err := cmd.Output()
 	if err != nil {
-		return []string{fmt.Sprintf("gofmt: could not list Go files: %v", err)}
+		return []string{fmt.Sprintf("gofmt: could not list Go files: %v\n%s", err, bytes.TrimSpace(stderr.Bytes()))}
 	}
-	files := slices.DeleteFunc(strings.Fields(string(ls)), func(p string) bool {
-		_, err := os.Stat(p)
-		return err != nil
+	var files []string
+	for path := range strings.SplitSeq(string(ls), "\x00") {
+		if path == "" {
+			continue
+		}
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			files = append(files, path)
+		}
+	}
+	// gofmt does not expand response files. It processes files concurrently
+	// within a batch and exits successfully even when -l lists files.
+	var fails []string
+	for _, group := range commandGroups(files, limit) {
+		cmd := exec.Command("gofmt", append([]string{"-l", "--"}, group...)...)
+		cmd.Env = env
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			fails = append(fails, fmt.Sprintf("gofmt -l failed: %v\n%s", err, bytes.TrimSuffix(out, []byte("\n"))))
+		} else if len(out) > 0 {
+			fails = append(fails, "gofmt -l failed:\n"+strings.TrimSuffix(string(out), "\n"))
+		}
+	}
+	return fails
+}
+
+// staticChecks runs the checks concurrently and returns their failure output.
+func staticChecks(env []string) []string {
+	return runStaticChecks(func() []string {
+		limit := 128 << 10
+		if runtime.GOOS == "windows" {
+			limit = windowsArgLimit
+		}
+		return gofmtChecks(env, limit)
+	}, func(args ...string) ([]byte, error) {
+		cmd := exec.Command(args[0], args[1:]...)
+		cmd.Env = env
+		return cmd.CombinedOutput()
 	})
+}
+
+func runStaticChecks(format func() []string, run func(...string) ([]byte, error)) []string {
 	const checkCatalog = "go tool mygo i18n check -generated"
-	cmds := []struct {
-		name string
-		args []string
-	}{
-		{"gofmt -l", append([]string{"gofmt", "-l"}, files...)},
-		{"go vet ./...", []string{"go", "vet", "./..."}},
-		{"go tool mygo vet .", []string{"go", "tool", "mygo", "vet", "."}},
-		{checkCatalog, strings.Fields(checkCatalog)},
+	check := func(name string) string {
+		out, err := run(strings.Fields(name)...)
+		out = bytes.TrimSpace(out)
+		// Missing translations only warn and fall back to the source language.
+		missing := name == checkCatalog && bytes.Contains(out, []byte("warning:"))
+		if err == nil && !missing {
+			return ""
+		}
+		if len(out) == 0 {
+			return fmt.Sprintf("%s failed: %v", name, err)
+		}
+		return fmt.Sprintf("%s failed:\n%s", name, out)
 	}
-	fails := make([]string, len(cmds))
+
+	var fails []string
+	var vet, mygo string
 	var wg sync.WaitGroup
-	for i, c := range cmds {
-		wg.Go(func() {
-			cmd := exec.Command(c.args[0], c.args[1:]...)
-			cmd.Env = env
-			out, err := cmd.CombinedOutput()
-			// gofmt -l exits successfully even when it lists files.
-			// Missing translations also only warn; they would fall back to the source language.
-			bad := c.name == "gofmt -l" && len(bytes.TrimSpace(out)) > 0 ||
-				c.name == checkCatalog && bytes.Contains(out, []byte("warning:"))
-			if err != nil || bad {
-				fails[i] = fmt.Sprintf("%s failed:\n%s", c.name, bytes.TrimSpace(out))
-			}
-		})
-	}
+	wg.Go(func() { fails = format() })
+	wg.Go(func() {
+		// MyGo runs go vet ./... before its UI checks. Keep standalone
+		// diagnostics if the tool failed before it could run Go vet.
+		mygo = check("go tool mygo vet .")
+		if mygo != "" {
+			vet = check("go vet ./...")
+		}
+	})
+	catalog := check(checkCatalog)
 	wg.Wait()
-	return slices.DeleteFunc(fails, func(s string) bool { return s == "" })
+	return slices.DeleteFunc(append(fails, vet, mygo, catalog), func(s string) bool { return s == "" })
 }
 
 func printChecks(fails []string) {

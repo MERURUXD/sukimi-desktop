@@ -3,14 +3,154 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
+
+func TestCommandGroupsKeepAllPaths(t *testing.T) {
+	var paths []string
+	for i := range 1192 {
+		paths = append(paths, fmt.Sprintf("internal/app/书库 卡片 %04d.go", i))
+	}
+	groups := commandGroups(paths, windowsArgLimit)
+	if len(groups) < 2 || !slices.Equal(slices.Concat(groups...), paths) {
+		t.Fatal("long command must split without dropping or reordering files")
+	}
+	for _, group := range groups {
+		size := 0
+		for _, p := range group {
+			size += len(p) + 3
+		}
+		if size == 0 || size > windowsArgLimit {
+			t.Fatalf("invalid argument batch size %d", size)
+		}
+	}
+	if len(commandGroups(nil, windowsArgLimit)) != 0 {
+		t.Error("empty input would make gofmt read standard input")
+	}
+	// A path longer than the budget must still reach gofmt for a diagnostic.
+	got := commandGroups([]string{"a.go", "b.go", "longer than the budget.go"}, 14)
+	if len(got) != 2 || len(got[0]) != 2 || len(got[1]) != 1 {
+		t.Errorf("exact fit and oversized argument grouped as %q", got)
+	}
+}
+
+func TestGofmtChecksPreservePathsAndDiagnostics(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	t.Setenv("GIT_DIR", filepath.Join(dir, ".git"))
+	t.Setenv("GIT_WORK_TREE", dir)
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(dir, ".git", "index"))
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("init", "--quiet")
+	for name, src := range map[string]string{
+		".gitignore": "ignored.go\n",
+		"ignored.go": "package ignored\nvar X=1\n",
+		"deleted.go": "package removed\n",
+		"clean.go":   "package clean\n",
+		"-bad.go":    "package {\n",
+		"已跟踪 文件.go":  "package p\nvar X=1\n",
+		"新增 文件.go":   "package p\nvar Y=2\n",
+	} {
+		if err := os.WriteFile(name, []byte(src), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("add", "--", "已跟踪 文件.go", "deleted.go")
+	if err := os.Remove("deleted.go"); err != nil {
+		t.Fatal(err)
+	}
+	// Force one file per invocation. A syntax error in the first batch must
+	// not hide later formatting diagnostics, including for untracked files.
+	fails := gofmtChecks(nil, 1)
+	out := strings.Join(fails, "\n")
+	if len(fails) != 3 || !strings.Contains(out, "-bad.go:1:") ||
+		!strings.Contains(out, "已跟踪 文件.go") || !strings.Contains(out, "新增 文件.go") {
+		t.Fatalf("unexpected gofmt diagnostics:\n%s", out)
+	}
+}
+
+func TestStaticChecks(t *testing.T) {
+	const (
+		vet     = "go vet ./..."
+		mygo    = "go tool mygo vet ."
+		catalog = "go tool mygo i18n check -generated"
+	)
+	type result struct {
+		out string
+		err error
+	}
+	failed := errors.New("exit status 1")
+	for _, tc := range []struct {
+		name     string
+		format   []string
+		commands map[string]result
+		want     []string
+	}{
+		{
+			name:     "MyGo covers Go vet",
+			commands: map[string]result{mygo: {}, catalog: {"10 messages\n", nil}},
+		},
+		{
+			name: "native UI and generated catalog",
+			commands: map[string]result{
+				mygo: {"1 native UI issue\n", failed}, vet: {},
+				catalog: {"catalog_gen.go is out of date\n", failed},
+			},
+			want: []string{mygo + " failed:\n1 native UI issue", catalog + " failed:\ncatalog_gen.go is out of date"},
+		},
+		{
+			name:   "standalone diagnostics when MyGo cannot start",
+			format: []string{"gofmt -l failed:\nmain.go"},
+			commands: map[string]result{
+				mygo:    {"", errors.New("cannot start")},
+				vet:     {"self-assignment of x to x\n", failed},
+				catalog: {"en.json: warning: missing message\n", nil},
+			},
+			want: []string{
+				"gofmt -l failed:\nmain.go",
+				vet + " failed:\nself-assignment of x to x",
+				mygo + " failed: cannot start",
+				catalog + " failed:\nen.json: warning: missing message",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var mu sync.Mutex
+			got := runStaticChecks(func() []string { return tc.format }, func(args ...string) ([]byte, error) {
+				mu.Lock()
+				defer mu.Unlock()
+				name := strings.Join(args, " ")
+				res, ok := tc.commands[name]
+				if !ok {
+					t.Errorf("unexpected or repeated command %q", name)
+				}
+				delete(tc.commands, name)
+				return []byte(res.out), res.err
+			})
+			if len(tc.commands) > 0 {
+				t.Errorf("missing commands: %v", tc.commands)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("failures = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
 
 // The go command ignores -gcflags patterns that match nothing, so a package
 // moved by a dependency update would silently make race runs slow again.
