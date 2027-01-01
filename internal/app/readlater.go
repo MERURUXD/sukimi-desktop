@@ -115,8 +115,12 @@ func (a *app) laterItems() []*manga {
 		return nil
 	}
 	times := a.markTimes(marks.Later)
-	var out []*manga
-	at := make(map[int]int)
+	n := min(len(times), len(a.laterList.items))
+	if n == 0 {
+		return nil
+	}
+	out := make([]*manga, 0, n)
+	at := make(map[int]int, n)
 	for _, m := range a.laterList.items {
 		if _, ok := times[m.id]; !ok {
 			continue
