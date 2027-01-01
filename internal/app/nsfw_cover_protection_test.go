@@ -1,7 +1,12 @@
 package app
 
 import (
+	"bytes"
 	"image"
+	"image/color"
+	"image/png"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"testing"
 	"time"
@@ -354,6 +359,147 @@ func TestNSFWOfflineDetailCoverRespectsPendingRevealBlurOffAndReset(t *testing.T
 	assertSplitCoverBlurred(t, h.tt.Image(), coverRect, true, "offline detail cover (re-blurred after session reset)")
 }
 
+func newSplitCoverHost(t *testing.T, h *harness) *httptest.Server {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 120, 160))
+	for y := range 160 {
+		for x := range 120 {
+			if x < 60 {
+				img.SetRGBA(x, y, color.RGBA{R: 255, G: 0, B: 0, A: 255})
+			} else {
+				img.SetRGBA(x, y, color.RGBA{R: 0, G: 0, B: 255, A: 255})
+			}
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	pngBytes := buf.Bytes()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
+			t.Error("a cover request carried credentials")
+		}
+		_, _ = w.Write(pngBytes)
+	}))
+	t.Cleanup(srv.Close)
+	h.a.trackCoverClient = srv.Client()
+	return srv
+}
+
+func setupTrackerSearchNSFWFixture(t *testing.T, metas map[string]string, mangaID int) (*harness, *httptest.Server, string) {
+	t.Helper()
+	h := newHarness(t, "NONE", nil, "")
+	for k, v := range metas {
+		h.fake.SetGlobalMeta(k, v)
+	}
+	h.fake.Chapters = 3
+	h.fake.SetTrackers(fakeTrackers)
+	fakePublicBangumi(t, h, nil)
+	h.tt.SetLocale("zh-Hans")
+	h.tt.Resize(float32(1400), float32(900))
+	h.connect()
+	h.until("library and marks", func() bool { return len(h.a.mangas) == 3 && h.a.marksReady(marks.NSFW) })
+
+	host := newSplitCoverHost(t, h)
+	m := h.a.mangaByID(mangaID)
+	if m == nil {
+		t.Fatalf("missing manga %d", mangaID)
+	}
+	h.click(m.title)
+	h.until("manga details and trackers", func() bool {
+		return h.a.detail != nil && h.a.detail.m.id == mangaID && !h.a.detail.loading && h.a.trackingData().loaded
+	})
+
+	coverURL := host.URL + "/hit-0.png"
+	h.fake.SetTrackSearch(2, "FictionalTrack", []apitest.TrackSearch{
+		{ID: 101, RemoteID: "101", Title: "虚构追踪条目 1", PublishingType: "Manga", CoverURL: coverURL},
+	})
+	h.post(act(func() {
+		h.a.openTrackerSearch(h.a.detail, 2)
+		h.a.trackSheet.query = "FictionalTrack"
+		h.a.searchTracker(mangaID, 2, "FictionalTrack")
+	}))
+	h.until("tracker search cover decoded", func() bool {
+		st := h.a.mangaTracking(mangaID).searches[2]
+		if st == nil || st.loading || len(st.items) == 0 {
+			return false
+		}
+		c := st.covers.byURL[coverURL]
+		return c != nil && c.image != nil && h.tt.HasText("虚构追踪条目 1")
+	})
+	// Click the result row so focus is not trapped in the search text input before shortcut tests.
+	rowLabel := joinNonEmpty(zh.LibraryListSeparator(), "虚构追踪条目 1", "Manga")
+	h.click(rowLabel)
+	h.tt.Advance(time.Second)
+	return h, host, rowLabel
+}
+
+func TestNSFWTrackerSearchCoversRespectBlurPendingRevealAndReset(t *testing.T) {
+	u := apitest.UserID
+	h, _, rowLabel := setupTrackerSearchNSFWFixture(t, map[string]string{
+		apitest.AccountKey(u, marks.NSFWMangaKey(1)): "1",
+	}, 1)
+
+	rowRect, ok := h.tt.Find(rowLabel)
+	if !ok {
+		t.Fatalf("could not find tracker search hit row %q in %q", rowLabel, h.tt.Texts())
+	}
+	hitCover := coverRectInRow(rowRect, rowPadX, trackCoverW, trackCoverH)
+
+	// 1. NSFW work with blur enabled must blur tracker search result covers.
+	assertSplitCoverBlurred(t, h.tt.Image(), hitCover, true, "tracker search hit (NSFW blur)")
+
+	// 2. Shift+H temporarily reveals the tracker search cover.
+	h.tt.Key(ui.Shift, ui.KeyH)
+	h.tt.Advance(time.Second)
+	if !h.a.nsfwRevealed {
+		t.Fatal("Shift+H did not set nsfwRevealed")
+	}
+	assertSplitCoverBlurred(t, h.tt.Image(), hitCover, false, "tracker search hit (Shift+H reveal)")
+
+	// 3. Shift+H again restores blur.
+	h.tt.Key(ui.Shift, ui.KeyH)
+	h.tt.Advance(time.Second)
+	if h.a.nsfwRevealed {
+		t.Fatal("second Shift+H did not clear nsfwRevealed")
+	}
+	assertSplitCoverBlurred(t, h.tt.Image(), hitCover, true, "tracker search hit (Shift+H restore)")
+
+	// 4. Turning blur mode off clears the cover.
+	act(func() { h.a.cfg.setNSFWBlur(false) })()
+	h.tt.Advance(time.Second)
+	assertSplitCoverBlurred(t, h.tt.Image(), hitCover, false, "tracker search hit (blur off)")
+
+	// 5. Re-enabling blur + nsfwPending locks blur immediately even if explicit marks are cleared.
+	act(func() {
+		h.a.cfg.setNSFWBlur(true)
+		h.a.marks.values = map[string]string{}
+		h.a.marks.rev++
+		h.a.marks.loads[marks.NSFW].ok = false
+	})()
+	h.tt.Frame()
+	assertSplitCoverBlurred(t, h.tt.Image(), hitCover, true, "tracker search hit (nsfwPending)")
+
+	// 6. Once marks are known and work is not NSFW, the cover becomes clear.
+	act(func() {
+		h.a.marks.loads[marks.NSFW].ok = true
+	})()
+	h.tt.Advance(time.Second)
+	assertSplitCoverBlurred(t, h.tt.Image(), hitCover, false, "tracker search hit (non-NSFW clear)")
+
+	// 7. Shift+H reveal followed by resetSession clears nsfwRevealed so it cannot leak across sessions.
+	h.tt.Key(ui.Shift, ui.KeyH)
+	h.tt.Advance(time.Second)
+	if !h.a.nsfwRevealed {
+		t.Fatal("Shift+H did not set nsfwRevealed before resetSession")
+	}
+	h.a.resetSession()
+	if h.a.nsfwRevealed {
+		t.Fatal("resetSession leaked nsfwRevealed across account switch")
+	}
+}
+
 // Export Before / After comparison screenshots for PR Evidence:
 // SUKIMI_UI_ARTIFACTS=/tmp/nsfw-before go test ./internal/app -run '^TestNSFWCoverProtectionVisual$' -count=1
 func TestNSFWCoverProtectionVisual(t *testing.T) {
@@ -453,5 +599,16 @@ func TestNSFWCoverProtectionVisual(t *testing.T) {
 		h.a.openOfflineWork(h.a.off.shelf[0])
 		touch()
 		saveShot(t, h, "offline-detail.png")
+	}
+
+	// 4. Tracker search sheet for an NSFW work
+	{
+		u := apitest.UserID
+		h, _, _ := setupTrackerSearchNSFWFixture(t, map[string]string{
+			apitest.AccountKey(u, marks.NSFWMangaKey(1)): "1",
+		}, 1)
+		h.tt.SetDark(true)
+		touch()
+		saveShot(t, h, "tracker-search.png")
 	}
 }
