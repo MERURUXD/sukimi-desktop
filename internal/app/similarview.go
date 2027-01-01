@@ -101,11 +101,25 @@ func (a *app) similarView() {
 	size := c.Size()
 	room, rowW, colCount := a.similarGrid(size)
 	cells, deal := glides[int64]{}, a.newSimilarDeal(c)
+	// Rows and selection use the same filtered works. A selection can
+	// change without the rows changing, including on return to a step.
+	visible := ui.NewMemoFunc(func() []similarItem {
+		contentEpoch.Get()
+		step := p.step()
+		shown, _ := similarFiltered(a.similarItems(step), step)
+		return shown
+	}, slices.Equal)
+	selection := ui.NewMemo(func() int64 {
+		contentEpoch.Get()
+		if it, ok := similarSelected(visible.Get(), p.step()); ok {
+			return it.media.ID
+		}
+		return 0
+	})
+	selected := ui.NewSelector[int64](selection)
 	var last []similarRow
 	rows := ui.NewMemoFunc(func() []similarRow {
-		epoch.Get()
-		step, cols := p.step(), colCount(room())
-		shown, _ := similarFiltered(a.similarItems(step), step)
+		shown, cols := visible.Get(), colCount(room())
 		deal.deal(cols)
 		deal.show(shown)
 		var top []string
@@ -132,7 +146,7 @@ func (a *app) similarView() {
 						if it.media == nil {
 							ui.Box().Style(style.Grow(1), style.Basis(0))
 						} else {
-							cells.glide(deal.moving(), a.dealMotion(), it.media.ID, a.similarTile(p, it))
+							cells.glide(deal.moving(), a.dealMotion(), it.media.ID, a.similarTile(p, it, selected))
 						}
 					}
 				})
@@ -549,16 +563,11 @@ func (a *app) similarBlur(media *anilist.Media) *ui.Animated {
 	return k
 }
 
-func (a *app) similarTile(p *similarPage, it similarItem) ui.Element {
+func (a *app) similarTile(p *similarPage, it similarItem, selection *ui.Selector[int64]) ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	title := live(func() string { return a.similarTitle(c.Locale(), it.media) })
-	selected := live(func() bool {
-		step := p.step()
-		shown, _ := similarFiltered(a.similarItems(step), step)
-		sel, ok := similarSelected(shown, step)
-		return ok && sel.media.ID == it.media.ID
-	})
+	selected := func() bool { return selection.Is(it.media.ID) }
 	lib := a.similarLib(it.media)
 	hov := ui.NewSignal(false)
 	card := accessibleWorkCard(func() string {
