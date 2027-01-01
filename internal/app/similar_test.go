@@ -179,9 +179,10 @@ func (c *similarConn) searches() []string {
 
 type similarHarness struct {
 	*harness
-	ani  *fakeAniList
-	conn *similarConn
-	hold atomic.Pointer[chan struct{}] // Covers wait for it.
+	ani           *fakeAniList
+	conn          *similarConn
+	hold          atomic.Pointer[chan struct{}] // Covers wait for it.
+	coverRequests atomic.Int32
 }
 
 func newSimilarHarness(t *testing.T, width, height float32) *similarHarness {
@@ -192,6 +193,7 @@ func newSimilarHarness(t *testing.T, width, height float32) *similarHarness {
 		if r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
 			t.Error("a cover request carried credentials")
 		}
+		s.coverRequests.Add(1)
 		if hold := s.hold.Load(); hold != nil {
 			select {
 			case <-*hold:
@@ -1562,10 +1564,10 @@ func TestSimilarSidebarNavAndCloseDetailClearsActiveState(t *testing.T) {
 				s.a.trackCoverClient.CloseIdleConnections()
 			}
 			http.DefaultClient.CloseIdleConnections()
-			for range 5 {
+			s.until("cancelled source searches and released detail", func() bool {
 				runtime.GC()
-				time.Sleep(10 * time.Millisecond)
-			}
+				return activeHunts.Load() == 0 && originWeak.Value() == nil && runtime.NumGoroutine() <= baseGoroutines+4
+			})
 			s.settle()
 
 			coversDecoded, coversBytes := decodedCoverStats(&s.a.similarInfo.covers)
@@ -1665,10 +1667,7 @@ func TestSimilarRepeatedOpenBackBoundsCoversAndSessionCaches(t *testing.T) {
 		act(s.a.closeDetail)()
 		s.settle()
 	}
-	for range 5 {
-		runtime.GC()
-		time.Sleep(10 * time.Millisecond)
-	}
+	runtime.GC()
 	var afterMem runtime.MemStats
 	runtime.ReadMemStats(&afterMem)
 	heapDelta := int64(afterMem.HeapAlloc) - int64(beforeMem.HeapAlloc)
@@ -1701,13 +1700,16 @@ func TestSimilarRepeatedOpenBackBoundsCoversAndSessionCaches(t *testing.T) {
 }
 
 func TestSimilarCoversCleanupAndDataLRUBounds(t *testing.T) {
-	// 1. similarCovers: stop drops uncached use entries; clear resets use/tick; delayed near(false) is ignored.
+	// 1. clear releases both pending and decoded covers, including visibility records.
 	c := &similarCovers{trackCovers: trackCovers{byURL: map[string]*trackCover{}}}
 	c.byURL["https://covers.invalid/failed"] = &trackCover{}
 	c.near("https://covers.invalid/failed", true)
-	c.stop()
-	if len(c.use) != 0 || c.tick != 0 {
-		t.Fatalf("after stop with no decoded covers: use=%d tick=%d, want 0/0", len(c.use), c.tick)
+	pending, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	c.byURL["https://covers.invalid/failed"].cancel = cancel
+	c.clear()
+	if pending.Err() == nil || len(c.use) != 0 || c.tick != 0 {
+		t.Fatalf("after clearing pending cover: err=%v use=%d tick=%d", pending.Err(), len(c.use), c.tick)
 	}
 	img := image.NewNRGBA(image.Rect(0, 0, 16, 16))
 	c.byURL = map[string]*trackCover{"https://covers.invalid/ok": {image: ui.NewBitmap(img)}}
@@ -1742,9 +1744,10 @@ func TestSimilarCoversCleanupAndDataLRUBounds(t *testing.T) {
 		t.Error("expected oldest result (ID 2) to be evicted")
 	}
 
+	a := &app{similarInfo: d}
 	matchesBeforeEvict := d.matches
 	for i := 1; i <= similarMaxMatched+5; i++ {
-		d.setMatch(i, similarMatch{id: int64(i), sure: true})
+		a.setSimilarMatch(i, similarMatch{id: int64(i), sure: true})
 	}
 	if len(d.matched) != similarMaxMatched {
 		t.Fatalf("matched len=%d, want %d", len(d.matched), similarMaxMatched)
@@ -1759,23 +1762,11 @@ func TestSimilarCoversCleanupAndDataLRUBounds(t *testing.T) {
 
 	p := &similarPage{hunts: map[int64]*similarHunt{}}
 	for i := int64(1); i <= similarMaxSubjects+10; i++ {
-		d.markSubjectAsked(i)
 		d.setSubject(p, i, similarSubject{name: fmt.Sprintf("作品 %d", i), ids: []int64{i}})
 	}
 	if len(d.subjects) != similarMaxSubjects {
 		t.Fatalf("subjects len=%d, want %d", len(d.subjects), similarMaxSubjects)
 	}
-	// forgetSubject must not delete a populated subject, only an empty placeholder.
-	d.forgetSubject(similarMaxSubjects + 10)
-	if _, ok := d.subjects[similarMaxSubjects+10]; !ok {
-		t.Error("forgetSubject deleted a populated subject")
-	}
-	d.markSubjectAsked(99999)
-	d.forgetSubject(99999)
-	if _, ok := d.subjects[99999]; ok {
-		t.Error("forgetSubject did not remove empty placeholder")
-	}
-
 	for i := int64(1); i <= similarMaxKeys+10; i++ {
 		m := &anilist.Media{ID: i, Native: fmt.Sprintf("原題 %d", i)}
 		_ = d.similarKeys(m)
@@ -1785,5 +1776,209 @@ func TestSimilarCoversCleanupAndDataLRUBounds(t *testing.T) {
 	}
 	if _, ok := d.keys[1]; ok {
 		t.Error("expected oldest keys entry (ID 1) to be evicted")
+	}
+}
+
+func TestSimilarNavigationOwnership(t *testing.T) {
+	s := newSimilarHarness(t, 1440, 900)
+	s.open()
+	s.click("灯塔守的信")
+	s.settle()
+	p := s.a.similar
+	act(func() { s.a.goTo(sectionSettings) })()
+	s.settle()
+	act(s.a.leaveSettings)()
+	s.settle()
+	if s.a.section != sectionSimilar || s.a.similar != p || s.selected() != "灯塔守的信" {
+		t.Fatal("leaving settings lost the selected recommendation")
+	}
+
+	s.click("虚构作品 2")
+	s.settle()
+	s.click(zh.SimilarDetails())
+	s.until("recommended detail", func() bool { return s.a.shownDetail() != nil && !s.a.detail.loading })
+	act(func() {
+		s.a.searchInput = "灯塔"
+		s.a.startSearch()
+	})()
+	s.settle()
+	act(s.a.clearSearch)()
+	s.settle()
+	if s.a.section != sectionSimilar || s.a.similar != p || p.ctx.Err() != nil {
+		t.Fatal("clearing search did not return to recommendations")
+	}
+
+	s.click(zh.SimilarDetails())
+	s.until("another detail", func() bool { return s.a.shownDetail() != nil && !s.a.detail.loading })
+	// The detail's source link switches sections directly.
+	act(func() {
+		s.a.dropDetail()
+		s.a.section = sectionBrowse
+	})()
+	s.settle()
+	if s.a.similar != nil || p.ctx.Err() == nil {
+		t.Fatal("opening the source left the old recommendation page running")
+	}
+}
+
+func TestSimilarBackAfterCacheTurnover(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	s.open()
+	s.click("灯塔守的信")
+	s.settle()
+	s.click(zh.SimilarHop())
+	p, d := s.a.similar, s.a.similarInfo
+	s.until("next step", func() bool { return len(p.trail) == 2 && p.step().state.loaded })
+	origin := p.origin.m.id
+	act(func() {
+		for id := int64(100); id < 100+similarMaxResults; id++ {
+			d.setResult(id, &anilist.Similar{Media: anilist.Media{ID: id}})
+		}
+		s.a.recheckSimilarMatch(origin, []backend.Track{{TrackerID: 2, RemoteID: "101"}},
+			[]backend.Tracker{{ID: 2, Name: "MyAnimeList"}})
+	})()
+	if _, ok := d.matched[origin]; !ok {
+		t.Error("a matching MyAnimeList binding was forgotten when its result expired")
+	}
+	act(func() { s.a.similarBackTo(p, 0) })()
+	s.settle()
+	if !p.step().state.loading && !s.tt.HasText("灯塔守的信") {
+		t.Fatal("the evicted step came back empty without reloading")
+	}
+	s.until("original selection", func() bool { return s.tt.HasText("灯塔守的信") && p.step().state.loaded })
+	if s.selected() != "灯塔守的信" {
+		t.Fatal("returning to a reloaded step lost its selection")
+	}
+}
+
+func TestSimilarEntryCoversAfterBack(t *testing.T) {
+	s := newSimilarHarness(t, 1680, 900)
+	// With just the Similar action the detail uses a text-only pill. A page
+	// bookmark puts the action on the strip with room for its thumbnails.
+	act(func() { s.a.detail.chapters[0].pageMarks = []int{0} })()
+	s.settle()
+	s.open()
+	s.until("all page covers", func() bool {
+		c := &s.a.similarInfo.covers
+		n, _ := decodedCoverStats(c)
+		return n >= 5 && n == len(c.byURL)
+	})
+	s.settle()
+	before := s.coverRequests.Load()
+	act(s.a.similarBack)()
+	s.settle()
+	if s.a.shownDetail() == nil || !s.tt.HasText(zh.SimilarEntryCount(9)) {
+		t.Fatal("recommendations missing from detail")
+	}
+	face := s.a.buildStripFace(s.a.detail, 1680-s.a.pageLeft()-32, zh)
+	if face.form == stripPill || face.bmKey.count != 1 || face.sim.covers != similarEntryCovers {
+		t.Fatalf("unexpected strip layout: form=%v bookmarks=%d covers=%d", face.form, face.bmKey.count, face.sim.covers)
+	}
+	c := &s.a.detail.strip.entryCovers
+	s.until("detail strip decoded all thumbnails", func() bool {
+		n, _ := decodedCoverStats(c)
+		return n == similarEntryCovers && s.coverRequests.Load()-before >= similarEntryCovers
+	})
+	s.settle()
+	if len(s.a.similarInfo.covers.byURL) != 0 {
+		t.Fatal("detail thumbnails recreated the page cache")
+	}
+	requests := s.coverRequests.Load()
+	s.tt.SetDark(true)
+	s.settle()
+	if n, _ := decodedCoverStats(c); n != similarEntryCovers || s.coverRequests.Load() != requests {
+		t.Fatalf("theme change discarded thumbnails: decoded=%d extra requests=%d", n, s.coverRequests.Load()-requests)
+	}
+	act(s.a.closeDetail)()
+	s.settle()
+	if len(c.byURL) != 0 || len(c.use) != 0 {
+		t.Fatal("closing the detail retained its thumbnails")
+	}
+}
+
+func TestSimilarLibraryMatchesSurviveBrowsing(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	s.open()
+	a, d := s.a, s.a.similarInfo
+	origin := a.similar.origin.m.id
+	for i := 0; i < similarMaxMatched+len(a.mangas)+2; i++ {
+		a.setSimilarMatch(500+i, similarMatch{id: int64(500 + i), sure: true})
+	}
+	if len(d.matched) != similarMaxMatched+1 {
+		t.Errorf("got %d matches, want one library match and %d temporary ones", len(d.matched), similarMaxMatched)
+	}
+	if got := a.similarEntry(&anilist.Media{ID: 1}); got == nil || got.id != origin {
+		t.Fatal("browsing unrelated titles removed an identified library match")
+	}
+	if len(d.matched) > similarMaxMatched+len(a.mangas) {
+		t.Fatalf("kept %d matches for %d library titles", len(d.matched), len(a.mangas))
+	}
+	a.recheckSimilarMatch(origin, []backend.Track{{TrackerID: 2, RemoteID: "102"}},
+		[]backend.Tracker{{ID: 2, Name: "MyAnimeList"}})
+	if a.similarEntry(&anilist.Media{ID: 1}) != nil {
+		t.Fatal("a different tracker binding did not clear the match")
+	}
+}
+
+func TestSimilarSubjectsReturnWithCachedResult(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	fakePublicBangumi(t, s.harness, func(w http.ResponseWriter, r *http.Request) {
+		var req struct{ Keyword string }
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if req.Keyword == "灯台守の手紙" {
+			_, _ = io.WriteString(w, `{"data":[`+subjectJSON(61, req.Keyword, "灯塔来信")+`]}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"data":[]}`)
+	})
+	s.a.bangumiStore = nil
+	act(func() { s.a.openSimilar(s.a.detail) })()
+	s.until("first result", func() bool { return s.a.similar != nil && s.a.similar.step().state.loaded })
+	d, p := s.a.similarInfo, s.a.similar
+	target := *similarByID(s, 3)
+	translated := func() bool { return s.a.similarTitle("zh-Hans", &target) == "灯塔来信" }
+	s.until("Bangumi translation", translated)
+	act(func() { s.a.hopSimilar(p, target) })()
+	s.until("second result", func() bool { return p.step().state.loaded })
+	s.a.bangumiWork.Wait()
+	s.drain("names", func() bool { return true })
+	act(func() {
+		for i := range similarMaxSubjects {
+			d.cacheSubject(int64(500+i), similarSubject{})
+		}
+		s.a.similarBackTo(p, 0)
+	})()
+	s.until("restored Bangumi translation", translated)
+}
+
+func TestSimilarReopenRetriesCanceledSubject(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	fakePublicBangumi(t, s.harness, func(w http.ResponseWriter, r *http.Request) {
+		var req struct{ Keyword string }
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if req.Keyword == "港の花" {
+			_, _ = io.WriteString(w, `{"data":[`+subjectJSON(62, req.Keyword, "港口之花")+`]}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"data":[]}`)
+	})
+	a := s.a
+	a.bangumiStore = nil
+	act(func() { a.openSimilar(a.detail) })()
+	s.until("first result", func() bool { return a.similar != nil && a.similar.step().state.loaded })
+	got := &anilist.Similar{Media: anilist.Media{ID: 900, Native: "港の花"}}
+	act(func() {
+		// Hold the first lookup before dispatch. Reopen before its canceled
+		// callback can run, as when navigating twice in the same frame.
+		a.similar.names = nil
+		a.nameSimilar(a.similar, got)
+		a.similarBack()
+		a.openSimilar(a.detail)
+		a.nameSimilar(a.similar, got)
+	})()
+	a.bangumiWork.Wait()
+	s.drain("reopened subject", func() bool { return true })
+	if name := a.similarTitle("zh-Hans", &got.Media); name != "港口之花" {
+		t.Fatalf("reopen kept the canceled lookup: %q", name)
 	}
 }

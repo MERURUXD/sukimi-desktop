@@ -86,7 +86,7 @@ type similarData struct {
 	client      *anilist.Client
 	results     map[int64]*anilist.Similar // By AniList ID.
 	resultsLRU  similarLRU[int64]
-	matched     map[int]similarMatch // By manga ID. Change it through setMatch.
+	matched     map[int]similarMatch // By manga ID. Change it through setSimilarMatch.
 	matchedLRU  similarLRU[int]
 	matches     int                      // Counts the changes of matched.
 	subjects    map[int64]similarSubject // By AniList ID; empty when Bangumi was asked in vain.
@@ -104,21 +104,9 @@ func (d *similarData) setResult(id int64, got *anilist.Similar) {
 	evictSimilarLRU(d.results, &d.resultsLRU, similarMaxResults, nil)
 }
 
-func (d *similarData) markSubjectAsked(id int64) {
-	d.subjects[id] = similarSubject{} // Asked.
-	d.subjectsLRU.touch(id)
-	evictSimilarLRU(d.subjects, &d.subjectsLRU, similarMaxSubjects, nil)
-}
-
-func (d *similarData) forgetSubject(id int64) {
-	if s, ok := d.subjects[id]; ok && s.name == "" && len(s.ids) == 0 && len(s.aliases) == 0 {
-		delete(d.subjects, id)
-		d.subjectsLRU.remove(id)
-	}
-}
-
 type similarMatch struct {
 	id     int64
+	mal    int64
 	sure   bool // By a tracker binding, the user's choice, or an equal title.
 	chosen bool // By the user, which no binding or title overrules.
 }
@@ -135,8 +123,9 @@ type similarPage struct {
 
 	ctx    context.Context
 	cancel context.CancelFunc
-	names  chan struct{} // Slots for Bangumi.
-	slots  chan struct{} // Slots for sources.
+	names  chan struct{}  // Slots for Bangumi.
+	naming map[int64]bool // Requests belong to the page, not the session cache.
+	slots  chan struct{}  // Slots for sources.
 }
 
 // similarStep is one work that recommendations are based on: the manga the page was opened for, or a recommended work.
@@ -195,11 +184,21 @@ func (a *app) clearSimilar() {
 	if a.similar == nil {
 		return
 	}
-	a.similar.stop()
+	p := a.similar
+	p.stop()
+	if a.settingsBack == sectionSimilar {
+		a.settingsBack = p.origin.host()
+	}
+	if a.search != nil && a.search.back == sectionSimilar {
+		a.search.back = p.origin.host()
+	}
 	if a.similarInfo != nil {
 		a.similarInfo.covers.clear()
 	}
 	a.similar = nil
+	if d := a.detail; d != nil && d.from == sectionSimilar {
+		a.dropDetail()
+	}
 	a.pruneStrays()
 }
 
@@ -224,6 +223,7 @@ func (a *app) openSimilar(d *detail) {
 		a.section = sectionSimilar
 		p.entries++
 		a.loadSimilarLinks()
+		a.resumeSimilarStep(p)
 		return
 	default:
 		a.clearSimilar()
@@ -237,9 +237,7 @@ func (a *app) openSimilar(d *detail) {
 	p.entries++
 	p.list.ScrollTo(0, style.Start)
 	a.loadSimilarLinks()
-	if !step.state.loaded {
-		a.loadSimilar(p, step)
-	}
+	a.resumeSimilarStep(p)
 }
 
 // hopSimilar bases the page on a recommended work.
@@ -257,9 +255,22 @@ func (a *app) hopSimilar(p *similarPage, media anilist.Media) {
 func (a *app) similarBackTo(p *similarPage, i int) {
 	p.trail = p.trail[:i+1]
 	p.list.ScrollTo(0, style.Start)
-	if s := p.step(); !s.state.loaded && !s.state.loading && !s.missing {
-		a.loadSimilar(p, s)
+	a.resumeSimilarStep(p)
+}
+
+// A trail step keeps selection and filters longer than the result and name caches.
+func (a *app) resumeSimilarStep(p *similarPage) {
+	s := p.step()
+	if s.state.loading || s.missing {
+		return
 	}
+	d := a.similarStore()
+	if got := d.results[s.seed.ID]; s.state.loaded && got != nil {
+		d.resultsLRU.touch(s.seed.ID)
+		a.nameSimilar(p, got)
+		return
+	}
+	a.loadSimilar(p, s)
 }
 
 // similarBack dismisses a visible active inline form first, then returns to the previous work of the trail, then to the detail that the page was opened from.
@@ -471,7 +482,8 @@ func (a *app) acceptSimilar(p *similarPage, step *similarStep, got *anilist.Simi
 	if step.m != nil {
 		id := got.Media.ID
 		old := data.matched[step.m.id]
-		data.setMatch(step.m.id, similarMatch{id, sure, old.chosen && old.id == id || a.cfg.SimilarWorks[a.similarKey(step.m)] == id})
+		a.setSimilarMatch(step.m.id, similarMatch{id: id, mal: got.Media.MALID, sure: sure,
+			chosen: old.chosen && old.id == id || a.cfg.SimilarWorks[a.similarKey(step.m)] == id})
 	}
 	step.seed, step.sure, step.state, step.missing, step.fix = got.Media, sure, loadState{loaded: true}, false, nil
 	a.nameSimilar(p, got)
@@ -489,26 +501,37 @@ func (a *app) nameSimilar(p *similarPage, got *anilist.Similar) {
 	}
 	data, ctx, slots := a.similarStore(), p.ctx, p.names
 	for _, media := range slices.Concat([]anilist.Media{got.Media}, got.Recommendations, got.Series) {
-		if _, known := data.subjects[media.ID]; known || media.Native == "" {
-			if known {
-				data.subjectsLRU.touch(media.ID)
-			}
+		if _, known := data.subjects[media.ID]; known {
+			data.subjectsLRU.touch(media.ID)
 			continue
 		}
-		data.markSubjectAsked(media.ID)
+		if media.Native == "" || p.naming[media.ID] {
+			continue
+		}
+		if p.naming == nil {
+			p.naming = make(map[int64]bool)
+		}
+		p.naming[media.ID] = true
 		a.bangumiLater(func() func() {
-			forget := func() { data.forgetSubject(media.ID) }
 			select {
 			case slots <- struct{}{}:
 				defer func() { <-slots }()
 			case <-ctx.Done():
-				return forget
+				return nil
 			}
 			subject, err := bangumiSubject(ctx, store, media.Native)
-			if err != nil {
-				return forget
+			return func() {
+				delete(p.naming, media.ID)
+				if err != nil || ctx.Err() != nil || a.similar != p {
+					return
+				}
+				if len(subject.ids) > 0 {
+					data.setSubject(p, media.ID, subject)
+				} else if _, ok := data.subjects[media.ID]; !ok {
+					// Keep a completed miss, but never overwrite a match from a source search.
+					data.cacheSubject(media.ID, similarSubject{})
+				}
 			}
-			return func() { data.setSubject(p, media.ID, subject) }
 		})
 	}
 }
@@ -755,7 +778,7 @@ func (a *app) fixSimilar(p *similarPage, step *similarStep, media anilist.Media)
 	if !a.saveConfig() {
 		a.cfg.SimilarWorks = old
 	}
-	a.similarStore().setMatch(step.m.id, similarMatch{media.ID, true, true})
+	a.setSimilarMatch(step.m.id, similarMatch{id: media.ID, mal: media.MALID, sure: true, chosen: true})
 	step.seed, step.sure, step.sel, step.tags, step.shelf, step.fix = media, true, 0, nil, similarAll, nil
 	a.loadSimilar(p, step)
 }

@@ -16,8 +16,9 @@ const (
 // similarCovers are AniList's covers. They have no manga, so the budget of the library's covers does not see them.
 type similarCovers struct {
 	trackCovers
-	use  map[string]*similarCoverUse
-	tick int
+	generation int
+	use        map[string]*similarCoverUse
+	tick       int
 }
 
 type similarCoverUse struct {
@@ -52,22 +53,9 @@ func (c *similarCovers) near(address string, on bool) {
 	u.seen = c.tick
 }
 
-// stop cancels in-flight downloads and drops visibility records for covers no longer cached.
-func (c *similarCovers) stop() {
-	c.trackCovers.stop()
-	for address := range c.use {
-		if c.byURL[address] == nil {
-			delete(c.use, address)
-		}
-	}
-	if len(c.use) == 0 {
-		c.use = nil
-		c.tick = 0
-	}
-}
-
 // clear cancels in-flight downloads and releases all decoded covers and visibility records.
 func (c *similarCovers) clear() {
+	c.generation++
 	c.trackCovers.clear()
 	clear(c.use)
 	c.use = nil
@@ -114,15 +102,11 @@ func (c *similarCovers) trim() {
 	}
 }
 
-func (a *app) wantSimilarCover(data *similarData, address string) {
-	a.wantPublicCoverThen(&data.covers.trackCovers, address, similarCoverPx, data.covers.trim)
-}
-
 // trackNear follows an element's visibility for as long as it is mounted.
 func (c *similarCovers) trackNear(address string, near func() bool) {
-	on := false
+	on, generation := false, c.generation
 	set := func(now bool) {
-		if now != on {
+		if generation == c.generation && now != on {
 			on = now
 			c.near(address, now)
 		}

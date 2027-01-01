@@ -468,6 +468,7 @@ func (a *app) resetSession() {
 		a.search.cancel = nil
 	}
 	if a.detail != nil {
+		a.detail.strip.entryCovers.clear()
 		a.detail.cancelLoad()
 		a.detail.cancelWorkDetail()
 	}
@@ -921,7 +922,7 @@ func (a *app) mainView() {
 		section       string
 		tab           string
 		page          string
-		detailOpen    bool
+		detail        *detail
 		bookmarksOpen bool
 	}
 	ui.Watch(live(func() navState {
@@ -933,7 +934,7 @@ func (a *app) mainView() {
 			section:       a.section,
 			tab:           a.shownSettingsTab().id,
 			page:          page,
-			detailOpen:    a.shownDetail() != nil,
+			detail:        a.shownDetail(),
 			bookmarksOpen: a.bookmarksOpen(),
 		}
 	}), func(st, prev navState) {
@@ -945,6 +946,18 @@ func (a *app) mainView() {
 				a.clearSettingsPageInline(prev.page)
 			}
 		}
+		if a.similar != nil {
+			to := st.section
+			if to == sectionSettings {
+				to = a.settingsBack
+			}
+			if to == sectionSearch && a.search != nil {
+				to = a.search.back
+			}
+			if to != sectionSimilar {
+				a.clearSimilar()
+			}
+		}
 		if st.section != sectionSettings {
 			a.settingsBack = st.section
 			a.settingsSeen = ""
@@ -952,7 +965,10 @@ func (a *app) mainView() {
 		if st.section != sectionSettings || st.tab != tabServer {
 			a.askOut = false
 		}
-		if p := a.homePage; p != nil && (st.section != sectionHome || st.detailOpen) {
+		if prev.detail != nil && prev.detail != st.detail {
+			prev.detail.strip.entryCovers.clear()
+		}
+		if p := a.homePage; p != nil && (st.section != sectionHome || st.detail != nil) {
 			p.editing, p.sheet = false, ""
 		}
 		if prev.bookmarksOpen && !st.bookmarksOpen {

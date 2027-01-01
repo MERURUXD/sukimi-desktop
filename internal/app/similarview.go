@@ -496,6 +496,10 @@ func (a *app) similarSkeleton(m locales.Messages) {
 // similarCover draws AniList's cover. It asks for the image only once it is near the view, and fades it in if it arrives
 // after the box.
 func (a *app) similarCover(media *anilist.Media, w, h, radius float32) ui.Element {
+	return a.similarCoverIn(&a.similarStore().covers, media, w, h, radius)
+}
+
+func (a *app) similarCoverIn(covers *similarCovers, media *anilist.Media, w, h, radius float32) ui.Element {
 	box := ui.Box().Style(style.Radius(radius), style.Overflow(style.Clip), style.Background(style.Palette.Surface), style.NoShrink(true))
 	if w > 0 {
 		box.Style(style.Width(w), style.Height(h))
@@ -507,17 +511,18 @@ func (a *app) similarCover(media *anilist.Media, w, h, radius float32) ui.Elemen
 	}
 	data := a.similarStore()
 	near := box.InView(ui.InViewOptions{Margin: style.Pad(miniCoverNear)})
-	data.covers.trackNear(media.Cover, near.Get)
+	generation := covers.generation
+	covers.trackNear(media.Cover, near.Get)
 	image := func() *ui.Bitmap {
-		if cover := data.covers.byURL[media.Cover]; cover != nil {
+		if cover := covers.byURL[media.Cover]; cover != nil {
 			return cover.image
 		}
 		return nil
 	}
 	box.Children(func() {
 		ui.Show(live(func() bool {
-			if near.Get() && a.section == sectionSimilar && a.shownDetail() == nil && a.similar != nil && a.similarInfo == data {
-				a.wantSimilarCover(data, media.Cover)
+			if near.Get() && a.similarInfo == data && generation == covers.generation {
+				a.wantPublicCoverThen(&covers.trackCovers, media.Cover, similarCoverPx, covers.trim)
 			}
 			return image() != nil
 		}), func() {

@@ -56,10 +56,21 @@ func stripSimilarWidthWith(measure func(string, stripMeasureAttr) float32, cell 
 	return float32(math.Ceil(float64(24 + text)))
 }
 
-func (a *app) similarEntryArt(cell similarCell) {
+// The strip can rebuild for a theme or layout change. Keep only its visible
+// set of thumbnails until the detail leaves the screen or the set changes.
+func (a *app) similarEntryArt(d *detail, cell similarCell) {
 	items := a.similarEntryItems(cell.art)
-	for _, it := range items[:min(cell.covers, len(items))] {
-		a.similarCover(it.media, similarEntryCoverW, similarEntryCoverH, radiusSM-2)
+	items = items[:min(cell.covers, len(items))]
+	var urls [similarEntryCovers]string
+	for i, it := range items {
+		urls[i] = it.media.Cover
+	}
+	if d.strip.entryURLs != urls {
+		d.strip.entryCovers.clear()
+		d.strip.entryURLs = urls
+	}
+	for _, it := range items {
+		a.similarCoverIn(&d.strip.entryCovers, it.media, similarEntryCoverW, similarEntryCoverH, radiusSM-2)
 	}
 }
 
@@ -87,7 +98,7 @@ func (a *app) stripSimilarCell(d *detail, cell similarCell, m locales.Messages, 
 			})
 		})
 		if cell.covers > 0 {
-			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() { a.similarEntryArt(cell) })
+			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() { a.similarEntryArt(d, cell) })
 		}
 	})
 }

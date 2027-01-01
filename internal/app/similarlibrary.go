@@ -233,14 +233,38 @@ func (d *similarData) similarKeys(m *anilist.Media) []string {
 
 func (s similarSubject) titles() []string { return append([]string{s.name}, s.aliases...) }
 
-// setMatch records the AniList entry of a manga.
-func (d *similarData) setMatch(manga int, m similarMatch) {
-	d.matchedLRU.touch(manga)
+// Library matches determine membership, even after their recommendation results expire.
+// Only the matches of temporary entries compete for the session budget.
+func (a *app) setSimilarMatch(manga int, m similarMatch) {
+	d := a.similarStore()
 	if old, ok := d.matched[manga]; !ok || old != m {
 		d.matched[manga] = m
 		d.matches++
 	}
-	evictSimilarLRU(d.matched, &d.matchedLRU, similarMaxMatched, func(int) { d.matches++ })
+	d.matchedLRU.touch(manga)
+	a.trimSimilarMatches()
+}
+
+func (a *app) trimSimilarMatches() {
+	d := a.similarInfo
+	if d == nil || len(d.matched) <= similarMaxMatched {
+		return
+	}
+	// Retain the newest temporary matches, even when library membership changes.
+	keep := similarMaxMatched
+	for i := len(d.matchedLRU.order) - 1; i >= 0; i-- {
+		id := d.matchedLRU.order[i]
+		if a.mangaByID(id) != nil {
+			continue
+		}
+		if keep > 0 {
+			keep--
+			continue
+		}
+		delete(d.matched, id)
+		d.matchedLRU.order = slices.Delete(d.matchedLRU.order, i, i+1)
+		d.matches++
+	}
 }
 
 // similarChoice is the AniList entry that the user chose for a manga or another source of its work, or 0.
@@ -280,16 +304,23 @@ func (a *app) recheckSimilarMatch(manga int, records []backend.Track, trackers [
 	if !ok || match.chosen {
 		return
 	}
-	var mal int64
-	if got := d.results[match.id]; got != nil {
-		mal = got.Media.MALID
-	}
 	id, malID := similarTracked(records, trackers)
-	if id > 0 && id != match.id || id == 0 && malID > 0 && malID != mal {
+	if id > 0 && id != match.id || id == 0 && malID > 0 && malID != match.mal {
 		delete(d.matched, manga)
 		d.matchedLRU.remove(manga)
 		d.matches++
 	}
+}
+
+func (d *similarData) forgetTitles(id int64) {
+	delete(d.keys, id)
+	d.keysLRU.remove(id)
+}
+
+func (d *similarData) cacheSubject(id int64, s similarSubject) {
+	d.subjects[id] = s
+	d.subjectsLRU.touch(id)
+	evictSimilarLRU(d.subjects, &d.subjectsLRU, similarMaxSubjects, d.forgetTitles)
 }
 
 // setSubject takes what Bangumi said of a work into the page's comparisons, a running source search included.
@@ -297,11 +328,8 @@ func (d *similarData) setSubject(p *similarPage, id int64, s similarSubject) {
 	if len(s.ids) == 0 {
 		return
 	}
-	d.subjects[id] = s
-	d.subjectsLRU.touch(id)
-	evictSimilarLRU(d.subjects, &d.subjectsLRU, similarMaxSubjects, nil)
-	delete(d.keys, id)
-	d.keysLRU.remove(id)
+	d.cacheSubject(id, s)
+	d.forgetTitles(id)
 	if h := p.hunts[id]; h != nil {
 		for _, t := range s.titles() {
 			if key := titleKey(t); key != "" {
