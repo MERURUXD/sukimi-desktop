@@ -106,38 +106,22 @@ func workChapters(ctx context.Context, s backend.Conn, sc trackScope) (workch.Un
 // unifyMembers returns the unified view and original chapter versions. It must fetch every member's current chapters:
 // unifying only some members could mistake a source-only chapter for a gap or count the same chapter twice.
 func unifyMembers(ctx context.Context, s backend.Books, primary int, members []int) (workch.Unified, map[workch.Ref]backend.Chapter, error) {
-	return unifyMembersWithSources(ctx, s, primary, members, nil)
-}
-
-func unifyMembersWithSources(ctx context.Context, s backend.Books, primary int, members []int, managed map[int]bool) (workch.Unified, map[workch.Ref]backend.Chapter, error) {
-	switch len(members) {
-	case 0:
-		return workch.Unify(primary, nil, nil), map[workch.Ref]backend.Chapter{}, nil
-	case 1:
-		if err := ctx.Err(); err != nil {
-			return workch.Unified{}, nil, err
-		}
-		d, err := s.MangaDetail(ctx, members[0], false)
-		if err != nil {
-			return workch.Unified{}, nil, err
-		}
-		details := [1]backend.MangaDetail{d}
-		u, chs := unifyFetchedMembers(primary, members, details[:], managed)
-		return u, chs, nil
-	}
-	details := make([]backend.MangaDetail, len(members))
-	if err := runWorkBounded(ctx, len(members), workFetchConcurrency, func(reqCtx context.Context, i int) error {
-		d, err := s.MangaDetail(reqCtx, members[i], false)
-		if err != nil {
-			return err
-		}
-		details[i] = d
-		return nil
-	}); err != nil {
+	details, err := fetchMemberDetails(ctx, s, members)
+	if err != nil {
 		return workch.Unified{}, nil, err
 	}
-	u, chs := unifyFetchedMembers(primary, members, details, managed)
+	u, chs := unifyFetchedMembers(primary, members, details, nil)
 	return u, chs, nil
+}
+
+func fetchMemberDetails(ctx context.Context, s backend.Books, members []int) ([]backend.MangaDetail, error) {
+	details := make([]backend.MangaDetail, len(members))
+	err := runWorkBounded(ctx, len(members), workFetchConcurrency, func(ctx context.Context, i int) error {
+		d, err := s.MangaDetail(ctx, members[i], false)
+		details[i] = d
+		return err
+	})
+	return details, err
 }
 
 // unifyFetchedMembers assembles unified chapters in the original members order so concurrent fetches remain deterministic.
@@ -174,7 +158,7 @@ func runWorkBounded(ctx context.Context, n, limit int, fn func(context.Context, 
 				return err
 			}
 		}
-		return nil
+		return ctx.Err()
 	}
 	if err := ctx.Err(); err != nil {
 		return err

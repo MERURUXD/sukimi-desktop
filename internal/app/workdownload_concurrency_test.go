@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -237,6 +238,62 @@ func TestWorkUnreadEquivalence(t *testing.T) {
 				t.Fatalf("owners mismatch: got %d entries, want %d entries", len(gotOwners), len(wantOwners))
 			}
 		})
+	}
+}
+
+func TestWorkUnreadBoundedReadAhead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		conn, works, skip := newSyntheticWorkDataset(40, 1, 0)
+		wantOwners := make(map[int]int)
+		want, err := serialWorkUnreadReference(t.Context(), conn, works, skip, wantOwners)
+		if err != nil {
+			t.Fatal(err)
+		}
+		held := make(chan struct{})
+		var started atomic.Int32
+		conn.onEnter = func(ctx context.Context, kind string, id int) {
+			if kind == "detail" {
+				started.Add(1)
+				if id == works[0] {
+					<-held
+				}
+			}
+		}
+		owners := make(map[int]int)
+		var got []int
+		go func() {
+			got, err = workUnreadChapters(t.Context(), conn, works, skip, owners)
+		}()
+		synctest.Wait()
+		if n := started.Load(); n < 2 || n > 16 {
+			t.Errorf("started %d details while the first was blocked, want 2..16", n)
+		}
+		close(held)
+		synctest.Wait()
+		if err != nil || !slices.Equal(got, want) || !maps.Equal(owners, wantOwners) {
+			t.Fatalf("late first result changed chapter order or owners: %v", err)
+		}
+	})
+}
+
+func TestWorkUnreadCanceledBeforeLookup(t *testing.T) {
+	conn, works, _ := newSyntheticWorkDataset(1, 1, 0)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := workUnreadChapters(ctx, conn, works, nil, nil); !errors.Is(err, context.Canceled) || conn.calls.Load() != 0 {
+		t.Fatalf("already canceled lookup: got %v and %d calls, want canceled without a request", err, conn.calls.Load())
+	}
+}
+
+func TestWorkUnreadCancellationDuringLastRequest(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	err := runWorkBounded(ctx, 1, workFetchConcurrency, func(context.Context, int) error {
+		cancel()
+		return nil
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("last request returned success after cancellation: %v", err)
 	}
 }
 
