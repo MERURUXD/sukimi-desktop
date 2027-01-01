@@ -32,6 +32,7 @@ type statsWorksPage struct {
 	origin string
 	filter int
 	sort   int
+	order  *rsWorkOrder
 	list   legacyListState
 	bar    pageBar
 	// from records each work's visible row position and opacity at at, when the filter, sort, or period changes.
@@ -79,12 +80,49 @@ func (a *app) closeStatsWorks() {
 	}
 }
 
-func (a *app) rsWorksShown(p *readStatsPage) []statsWork {
+// Share one immutable ordering between the list, its controls, footer and move animation.
+// Its identity changes only when the underlying rollup, filter or sort changes.
+type rsWorkOrder struct {
+	key          statsWorksKey
+	filter, sort int
+	shown        []statsWork
+	counts       [statsShowCount]int
+	untimed      bool
+}
+
+func (a *app) rsWorksOrder(p *readStatsPage) *rsWorkOrder {
 	wp := p.works
 	if wp == nil {
 		return nil
 	}
-	return statsSorted(a.statsWorks(p), wp.filter, wp.sort)
+	rows := a.statsWorks(p)
+	if rows == nil {
+		// The previous rollup may still be cached while a replacement log loads.
+		wp.order = nil
+		return nil
+	}
+	if o := wp.order; o != nil && o.key == p.wrows.key && o.filter == wp.filter && o.sort == wp.sort {
+		return o
+	}
+	o := &rsWorkOrder{key: p.wrows.key, filter: wp.filter, sort: wp.sort}
+	o.shown = statsSorted(rows, o.filter, o.sort)
+	o.untimed = slices.ContainsFunc(o.shown, func(w statsWork) bool { return w.duration <= 0 })
+	for _, w := range rows {
+		for i := range statsShowCount {
+			if w.shows(i) {
+				o.counts[i]++
+			}
+		}
+	}
+	wp.order = o
+	return o
+}
+
+func (a *app) rsWorksShown(p *readStatsPage) []statsWork {
+	if order := a.rsWorksOrder(p); order != nil {
+		return order.shown
+	}
+	return nil
 }
 
 // rsWorksMove captures the currently visible row positions before changing the list.
@@ -177,18 +215,32 @@ func (a *app) rsWorksView(p *readStatsPage) {
 		return max(a.pageRoom(w), 200)
 	}
 	cells := a.rsWorkCellsOf(cw)
-	items := live(func() []rsWorkItem {
-		out := []rsWorkItem{{kind: rsWorkHead}, {kind: rsWorkTools, timed: p.timed}}
-		shown := a.rsWorksShown(p)
-		if len(shown) > 0 {
-			out = append(out, rsWorkItem{kind: rsWorkCols, timed: p.timed})
+	// Cover art tracks its own updates. Keep unrelated content changes from rebuilding list items.
+	type listState struct {
+		order *rsWorkOrder
+		timed bool
+	}
+	state := ui.NewMemo(func() listState {
+		contentEpoch.Get()
+		return listState{a.rsWorksOrder(p), p.timed}
+	})
+	items := func() []rsWorkItem {
+		s := state.Get()
+		var shown []statsWork
+		if s.order != nil {
+			shown = s.order.shown
 		}
-		fracs := rsWorkFracs(shown, p.timed && wp.sort != statsByChapters)
+		out := make([]rsWorkItem, 0, len(shown)+4)
+		out = append(out, rsWorkItem{kind: rsWorkHead}, rsWorkItem{kind: rsWorkTools, timed: s.timed})
+		if len(shown) > 0 {
+			out = append(out, rsWorkItem{kind: rsWorkCols, timed: s.timed})
+		}
+		fracs := rsWorkFracs(shown, s.timed && wp.sort != statsByChapters)
 		for i, x := range shown {
-			out = append(out, rsWorkItem{kind: rsWorkRow, w: x, rank: i + 1, timed: p.timed, frac: fracs[i]})
+			out = append(out, rsWorkItem{kind: rsWorkRow, w: x, rank: i + 1, timed: s.timed, frac: fracs[i]})
 		}
 		return append(out, rsWorkItem{kind: rsWorkFoot})
-	})
+	}
 	box.Children(func() {
 		list := ui.List(items, func(it rsWorkItem) string { return it.id() }, func(it rsWorkItem, _ ui.ListRow) {
 			switch it.kind {
@@ -248,23 +300,39 @@ func (a *app) rsWorksHead(p *readStatsPage) {
 				Style(style.NoShrink(true)).OnClick(act(a.closeStatsWorks))
 			// Match the title alone. With the summary in the box, the short entry label would stretch to the width of both.
 			ui.Text(m.StatsWorks()).Style(a.rsWorksLink(p, wp.origin), style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true), style.NoShrink(true))
-			ui.Text(live(func() string { return a.rsWorksSummary(m, p) })).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted),
+			ui.Text(a.rsWorksSummary(m, p)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted),
 				style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0), style.Shrink(1), style.Margin(6, 0, 0, 0))
 		})
 		wp.bar.inFlow(&wp.list, "stats-works-ctrl", func() { a.rsRangeTabs(p) }, func() { a.rsStepper(p) })
 	})
 }
 
-func (a *app) rsWorksSummary(m locales.Messages, p *readStatsPage) string {
-	if p.book == nil || p.log == nil || p.log.log == nil {
-		return ""
+// Summarize visits every day in the period. Only run it when the summary inputs change.
+func (a *app) rsWorksSummary(m locales.Messages, p *readStatsPage) func() string {
+	type summary struct {
+		book   *readstats.Book
+		period readstats.Period
+		timed  bool
+		works  int
 	}
-	n := len(a.statsWorks(p))
-	s := p.book.Summarize(p.period.Start, p.period.End)
-	if p.timed && s.Duration > 0 {
-		return m.StatsWorksSummaryTimed(n, rsDuration(m, s.Duration), s.Chapters)
+	input := ui.NewMemo(func() summary {
+		contentEpoch.Get()
+		if p.book == nil || p.log == nil || p.log.log == nil {
+			return summary{}
+		}
+		return summary{p.book, p.period, p.timed, len(a.statsWorks(p))}
+	})
+	return func() string {
+		k := input.Get()
+		if k.book == nil {
+			return ""
+		}
+		s := k.book.Summarize(k.period.Start, k.period.End)
+		if k.timed && s.Duration > 0 {
+			return m.StatsWorksSummaryTimed(k.works, rsDuration(m, s.Duration), s.Chapters)
+		}
+		return m.StatsWorksSummary(k.works, s.Chapters)
 	}
-	return m.StatsWorksSummary(n, s.Chapters)
 }
 
 func (a *app) rsWorksCard(top, right, bottom, left float32) style.Attr {
@@ -288,18 +356,14 @@ func (a *app) rsWorksTools(p *readStatsPage, timed bool) {
 			all    bool
 			filter int
 		}
-		ui.DynamicOn(live(func() chips {
-			var k chips
-			for _, w := range a.statsWorks(p) {
-				for i := range statsShowCount {
-					if w.shows(i) {
-						k.n[i]++
-					}
-				}
+		ui.DynamicOn(func() chips {
+			contentEpoch.Get()
+			k := chips{all: p.rng == readstats.All, filter: wp.filter}
+			if order := a.rsWorksOrder(p); order != nil {
+				k.n = order.counts
 			}
-			k.all, k.filter = p.rng == readstats.All, wp.filter
 			return k
-		}), func(k chips) {
+		}, func(k chips) {
 			rsWrapBox(func() ui.Element {
 				return ui.Row().Role(ui.RoleGroup).Label(m.StatsWorksFilter()).Style(style.Gap(6), style.Wrap(true), style.NoShrink(true))
 			}, func() {
@@ -537,22 +601,18 @@ func (a *app) rsWorksFoot(p *readStatsPage) {
 			rows, shown     int
 			untimed, merged bool
 		}
-		ui.DynamicOn(live(func() foot {
-			var f foot
+		ui.DynamicOn(func() foot {
+			contentEpoch.Get()
+			f := foot{loading: p.log == nil, merged: a.personalMarksActive()}
 			if p.log != nil {
 				f.loading, f.failed = p.log.log == nil && p.log.loading, p.log.err != nil
 			}
-			rows := a.statsWorks(p)
-			shown := a.rsWorksShown(p)
-			f.rows, f.shown = len(rows), len(shown)
-			f.merged = a.personalMarksActive()
-			for _, w := range shown {
-				if p.timed && w.duration <= 0 {
-					f.untimed = true
-				}
+			if order := a.rsWorksOrder(p); order != nil {
+				f.rows, f.shown = order.counts[statsShowAll], len(order.shown)
+				f.untimed = p.timed && order.untimed
 			}
 			return f
-		}), func(f foot) {
+		}, func(f foot) {
 			muted := func(text string) {
 				ui.Text(text).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
 			}
@@ -562,7 +622,7 @@ func (a *app) rsWorksFoot(p *readStatsPage) {
 					cardProblem(homeStatsErrorMessage(m, p.log.err), m.HomeRetryStats(), func() { a.retryStats(p) })
 				})
 				return
-			case f.loading || p.log == nil:
+			case f.loading:
 				ui.Row().Style(style.Height(rsWorkRowH), style.Justify(style.Center), style.Align(style.Center)).Children(func() { spinner() })
 				return
 			case f.rows == 0:

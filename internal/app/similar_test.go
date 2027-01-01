@@ -2912,6 +2912,58 @@ func TestSimilarLinksUnbindSupersedesPendingRead(t *testing.T) {
 	}
 }
 
+func TestSimilarLinksPartialRemoval(t *testing.T) {
+	for _, migrate := range []bool{false, true} {
+		t.Run(fmt.Sprintf("migration=%v", migrate), func(t *testing.T) {
+			conn := &similarBindingConn{
+				track: backend.Track{TrackerID: 2, MangaID: 11, RemoteID: "31"},
+				other: []backend.Track{{TrackerID: 1, MangaID: 12, RemoteID: "32"}},
+			}
+			a, next := newQueuedSimilarApp(t, conn)
+			a.mangas = []*manga{{id: 11}, {id: 12}}
+			a.loadSimilarLinks()
+			next()()
+			if !a.similarInfo.links.bangumi || a.similarIndex().first == nil {
+				t.Fatal("missing initial bindings")
+			}
+			a.similar.stop()
+			a.similar = nil
+			if migrate {
+				m := &migrationState{pair: migrationPair{from: 11, to: 13}}
+				a.applyMigrationResult(m, migrationResult{added: &manga{id: 13}, removed: true}, 0, 0)
+			} else {
+				a.droppedFromLibrary([]int{11})
+			}
+			d := a.similarInfo
+			if d.links.bangumi || len(d.links.of[11]) != 0 || len(d.links.of[12]) != 1 || d.library.at != nil {
+				t.Fatalf("partial removal left stale library data: %+v, %+v", d.links, d.library)
+			}
+			if a.inflight.Load() != 0 {
+				t.Fatal("closed page started a binding query")
+			}
+		})
+	}
+}
+
+func TestSimilarLinksMigrationReplacesPendingRead(t *testing.T) {
+	conn := &similarBindingConn{track: backend.Track{TrackerID: 1, MangaID: 11, RemoteID: "31"}}
+	a, next := newQueuedSimilarApp(t, conn)
+	a.mangas = []*manga{{id: 11}, {id: 12}}
+	m := &migrationState{pair: migrationPair{from: 11, to: 12}}
+	a.loadSimilarLinks()
+	old := next()
+	conn.track.MangaID = 12
+	a.applyMigrationResult(m, migrationResult{tracksAttempted: true}, 0, 0)
+	if a.similarInfo.links.asked != 2 {
+		t.Fatal("migration copied tracks but kept the old binding query")
+	}
+	next()()
+	old()
+	if a.similarEntry(&anilist.Media{ID: 31}) != a.mangas[1] {
+		t.Fatal("migration did not take precedence over the earlier read")
+	}
+}
+
 func TestSimilarLinksReplaceAndEmptyLibrary(t *testing.T) {
 	conn := &similarBindingConn{track: backend.Track{TrackerID: 1, MangaID: 12, RemoteID: "31"}}
 	a, next := newQueuedSimilarApp(t, conn)
@@ -2973,6 +3025,8 @@ func TestSimilarLinksSnapshotReusesMatchingRead(t *testing.T) {
 			t.Fatal("same-ID snapshot did not refresh the in-memory title index")
 		}
 
+		// Reordering the same membership does not alter a binding keyed by ID.
+		a.acceptLibrarySnapshot([]*manga{{id: 12, title: "改名书"}, {id: 11, title: "虚构系列"}}, nil, nil, 0, 0)
 		// Callers such as showLibrarySnap and migration bump libraryRev after acceptLibrarySnapshot.
 		a.libraryRev++
 		a.loadSimilarLinks()
@@ -2981,7 +3035,7 @@ func TestSimilarLinksSnapshotReusesMatchingRead(t *testing.T) {
 		}
 
 		first()
-		if a.similar.linkRequest != nil || a.similarEntry(&anilist.Media{ID: 31}) != a.mangas[1] {
+		if a.similar.linkRequest != nil || a.similarEntry(&anilist.Media{ID: 31}) != a.mangas[0] {
 			t.Fatal("reused read did not apply bindings on completion")
 		}
 	})
@@ -3124,7 +3178,7 @@ func (c *gatedTracksConn) TracksOf(ctx context.Context, mangaIDs []int) ([]backe
 
 func TestSimilarLinksSingleflightAndSnapshotCancel(t *testing.T) {
 	s := newSimilarHarness(t, 1280, 800)
-	// Indexing tags can advance libraryRev after the marks are ready.
+	// Let startup finish before counting requests from the six opens.
 	s.until("marks loaded", func() bool { return !s.a.nsfwPending() })
 	s.settle()
 	s.drain("initial library updates", func() bool { return s.a.inflight.Load() == 0 })
@@ -3205,9 +3259,8 @@ func TestSimilarLinksSingleflightAndSnapshotCancel(t *testing.T) {
 	t.Cleanup(release3)
 	gated.setGate(gate3, nil)
 	act(func() {
-		s.a.mangas = append(slices.Clone(s.a.mangas), &manga{id: 9999, title: "新入库作品"})
-		s.a.libraryRev++
-		s.a.loadSimilarLinks()
+		fresh := append(slices.Clone(s.a.mangas), &manga{id: 9999, title: "新入库作品"})
+		s.a.acceptLibrarySnapshot(fresh, s.a.categories, nil, 0, 0)
 	})()
 	s.until("snapshot TracksOf #2 entered", func() bool { return gated.started.Load() == beforeSnapStart+2 })
 	s.until("superseded snapshot TracksOf canceled", func() bool { return gated.canceled.Load() > beforeSnapCancel })

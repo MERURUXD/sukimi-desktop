@@ -282,6 +282,11 @@ type searchListRow struct {
 	gen   int  // Scope result rows to one search round.
 }
 
+type searchResults struct {
+	groups, none []*searchHit
+	waiting      int
+}
+
 func (a *app) searchView() {
 	s := a.search
 	if s == nil {
@@ -293,9 +298,19 @@ func (a *app) searchView() {
 	a.searchSources(s)
 	scroll := s.list.state()
 
+	// Share a single pass over sources and library hits across the mounted
+	// rows. Only the individual covers need to react to image arrivals.
+	results := ui.NewMemoFunc(func() searchResults {
+		contentEpoch.Get()
+		groups, waiting, none := s.shownHits()
+		return searchResults{groups, none, waiting}
+	}, nil) // A hit can change state without changing its pointer.
+	library := ui.NewMemoFunc(func() []*manga {
+		contentEpoch.Get()
+		return a.libraryHits(s.q, searchLibraryMax+1) // One extra hit detects truncation.
+	}, slices.Equal)
 	rowsMemo := ui.NewMemoFunc(func() []searchListRow {
-		epoch.Get()
-		groups, _, _ := s.shown()
+		groups := results.Get().groups
 		out := make([]searchListRow, 0, 3+len(groups))
 		out = append(out, searchListRow{key: "head", kind: 0})
 		out = append(out, searchListRow{key: "lib", kind: 1, gen: s.gen})
@@ -323,31 +338,42 @@ func (a *app) searchView() {
 			case 0:
 				ui.Column().Style(style.Padding(a.pagePad(shelfTop, shelfRight, 12, 0)), style.Gap(14)).Children(func() {
 					ui.Text(live(func() string { return m.BrowseSearchTitle(s.q) })).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true))
-					s.bar.inFlow(&s.list, "search-ctrl", func() { a.searchStatus(s) }, func() { a.searchLang(s, false) })
+					s.bar.inFlow(&s.list, "search-ctrl", func() { a.searchStatus(s, results.Get) }, func() { a.searchLang(s, false) })
 				})
 			case 1:
-				ui.DynamicOn(live(func() bool { return len(a.libraryHits(s.q, 1)) > 0 }), func(found bool) {
+				ui.DynamicOn(func() bool { return len(library.Get()) > 0 }, func(found bool) {
 					if found {
-						a.searchGroup(s, nil)
+						a.searchGroup(s, nil, library.Get)
 					}
 				})
 			case 3:
 				ui.Column().Style(style.Padding(a.pagePad(20, shelfRight, 64, 0))).Children(func() {
-					ui.Dynamic(func() {
-						epoch.Get()
-						groups, _, noneHits := s.shownHits()
+					type footer struct {
+						text                 string
+						failed, empty, admin bool
+					}
+					ui.DynamicOn(func() footer {
+						r := results.Get()
 						switch {
-						case len(noneHits) > 0:
-							none := make([]string, len(noneHits))
-							for i, h := range noneHits {
+						case len(r.none) > 0:
+							none := make([]string, len(r.none))
+							for i, h := range r.none {
 								none[i] = h.src.displayName(m)
 							}
-							ui.Text(m.BrowseNoResults(strings.Join(none, m.BrowseListSeparator()))).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Wrap(true))
+							return footer{text: m.BrowseNoResults(strings.Join(none, m.BrowseListSeparator()))}
 						case a.sourcesFailed(s):
-							failBlock(a.browse.srcState.err(m), act(a.loadSources)).Style(style.Margin(12, 0, 0, 0))
-						case a.browse != nil && a.browse.srcState.loaded && len(a.browse.sources) == 0 && len(groups) == 0 && len(a.libraryHits(s.q, 1)) == 0:
+							return footer{failed: true, text: a.browse.srcState.err(m)}
+						case a.browse != nil && a.browse.srcState.loaded && len(a.browse.sources) == 0 && len(r.groups) == 0 && len(library.Get()) == 0:
+							return footer{empty: true, admin: a.admin()}
+						}
+						return footer{}
+					}, func(f footer) {
+						switch {
+						case f.failed:
+							failBlock(f.text, act(a.loadSources)).Style(style.Margin(12, 0, 0, 0))
+						case f.empty:
 							ui.Column().Style(style.Gap(12), style.Align(style.Start)).Children(func() {
-								if !a.admin() {
+								if !f.admin {
 									emptyBlock(m.BrowseSearchNoSources(), m.BrowseNoSourcesBodyUser())
 									return
 								}
@@ -360,13 +386,15 @@ func (a *app) searchView() {
 									}
 								}))
 							})
+						case f.text != "":
+							ui.Text(f.text).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Wrap(true))
 						}
 					})
 				})
 			case 4:
 				a.searchFailedRow(s, r.hit, r.first)
 			default:
-				a.searchGroup(s, r.hit)
+				a.searchGroup(s, r.hit, func() []*manga { return r.hit.items })
 			}
 		}).Style(style.Width(style.Fill), style.Height(style.Fill))
 		list.MoveAnimation(ui.Animation{Duration: 300 * time.Millisecond, Ease: kitEaseOut})
@@ -377,21 +405,12 @@ func (a *app) searchView() {
 
 // searchGroup shows a result strip, with h == nil for library hits. The header stays in place above the horizontal list.
 // The header, strip, and cards bind their own data. Other sources returning or unrelated notifications need not disturb this group's focus.
-func (a *app) searchGroup(s *search, h *searchHit) {
+func (a *app) searchGroup(s *search, h *searchHit, items func() []*manga) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	strip, slot, name := &s.lib, "search:lib", m.BrowseLibrary()
-	items := func() []*manga { return nil }
-	if h == nil {
-		// Collect one extra hit to detect truncation; share one library scan across all cards in this strip.
-		hits := ui.NewMemoFunc(func() []*manga {
-			epoch.Get()
-			return a.libraryHits(s.q, searchLibraryMax+1)
-		}, slices.Equal)
-		items = hits.Get
-	} else {
+	if h != nil {
 		strip, slot, name = &h.stripState, "search:"+h.src.id, h.src.displayName(m)
-		items = func() []*manga { return h.items }
 	}
 	type head struct {
 		sub string
@@ -522,23 +541,29 @@ func (a *app) searchFailedRow(s *search, h *searchHit, first bool) {
 	})
 }
 
-func (a *app) searchStatus(s *search) {
+func (a *app) searchStatus(s *search, results func() searchResults) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	ui.Row().Style(style.MinWidth(0), style.Height(ctrlH), style.Gap(8), style.Align(style.Center), style.Overflow(style.Clip)).Children(func() {
-		ui.Dynamic(func() {
-			epoch.Get()
-			groups, waiting, none := s.shown()
-			total := len(groups) + len(none)
-			text := m.BrowseSearchComplete(total)
+		type status struct {
+			text string
+			busy bool
+		}
+		ui.DynamicOn(func() status {
+			r := results()
+			total := len(r.groups) + len(r.none)
 			switch {
 			case a.sourcesFailed(s):
-				text = m.BrowseSearchSourcesFailed()
-			case waiting > 0 || s.pending:
-				spinner().Style(style.Width(13), style.Height(13))
-				text = m.BrowseSearchProgress(total, waiting)
+				return status{text: m.BrowseSearchSourcesFailed()}
+			case r.waiting > 0 || s.pending:
+				return status{text: m.BrowseSearchProgress(total, r.waiting), busy: true}
 			}
-			ui.Text(text).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+			return status{text: m.BrowseSearchComplete(total)}
+		}, func(st status) {
+			if st.busy {
+				spinner().Style(style.Width(13), style.Height(13))
+			}
+			ui.Text(st.text).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
 		})
 	})
 }
@@ -578,10 +603,11 @@ func (a *app) searchIsland(s *search) {
 	m := locales.In(c.Locale())
 	ui.Row().Style(style.Height(barBtn), style.Padding(0, 8, 0, 14), style.Gap(8), style.Align(style.Center)).Children(func() {
 		ui.Text(live(func() string { return m.BrowseSearchTitle(s.q) })).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MaxWidth(220))
-		ui.Show(live(func() bool {
-			_, waiting, _ := s.shown()
+		ui.Show(func() bool {
+			contentEpoch.Get()
+			_, waiting, _ := s.shownHits()
 			return waiting > 0 || s.pending
-		}), func() {
+		}, func() {
 			spinner().Style(style.Width(13), style.Height(13))
 		})
 	})

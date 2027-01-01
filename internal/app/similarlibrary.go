@@ -47,7 +47,16 @@ type similarLinkRequest struct {
 }
 
 func (r *similarLinkRequest) matches(a *app) bool {
-	return r.conn == a.conn && slices.EqualFunc(r.ids, a.mangas, func(id int, m *manga) bool { return id == m.id })
+	// TracksOf is keyed by member ID. Titles, categories, order and reading progress can change independently.
+	if r.conn != a.conn || len(r.ids) != len(a.mangas) {
+		return false
+	}
+	for i, id := range r.ids {
+		if a.mangas[i].id != id && a.mangaByID(id) == nil {
+			return false
+		}
+	}
+	return true
 }
 
 func (p *similarPage) cancelLinks() {

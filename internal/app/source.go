@@ -246,7 +246,7 @@ func (a *app) sourceView(p *sourcePage) {
 	cells, deal := glides[int]{}, a.newGridDeal(c)
 
 	rowsMemo := ui.NewMemoFunc(func() []sourceListRow {
-		epoch.Get()
+		contentEpoch.Get()
 		if w := room(); w > 0 {
 			p.cols = tileCols(w)
 		}

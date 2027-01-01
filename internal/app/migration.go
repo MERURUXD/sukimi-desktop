@@ -400,7 +400,8 @@ func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, pro
 		target := a.mangaRef(r.added.id, r.added.title, r.added.path)
 		a.acceptLibraryManga(r.added, target, dl)
 	}
-	if r.removed || r.from != nil && !r.from.InLibrary {
+	left := r.removed || r.from != nil && !r.from.InLibrary
+	if left {
 		if a.removedLibrary == nil {
 			a.removedLibrary = map[int]bool{}
 		}
@@ -412,15 +413,18 @@ func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, pro
 			a.strays[old.id] = old
 			a.mangas = slices.DeleteFunc(a.mangas, func(x *manga) bool { return x.id == old.id })
 			a.indexTags()
-			if len(a.mangas) == 0 {
-				a.clearSimilarLinks()
-			}
 		}
+	}
+	if r.tracksAttempted {
+		a.cancelSimilarLinks()
 	}
 	if r.library != nil {
 		cats, books := libraryOf(*r.library)
 		a.acceptLibrarySnapshot(books, cats, r.library.AdultSources, dl, progress)
 		a.startCoverWorkers()
+	} else if left || r.added != nil || r.tracksAttempted {
+		a.trimSimilarMatches()
+		a.syncSimilarLinks()
 	}
 	a.savedDownloads(r.deleted)
 	for _, book := range []*backend.MigrationBook{r.from, r.to} {
