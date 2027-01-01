@@ -229,10 +229,15 @@ func (a *app) pinRowView(m locales.Messages, b *browse, s *source) {
 						loading bool
 					}
 					ui.DynamicOn(live(func() shape { return shape{len(r.items), r.loading} }), func(sh shape) {
+						var sweep coverSweep
 						if sh.loading && sh.n == 0 {
 							for range 8 {
 								sk := ui.Box().Style(style.Width(stripTileW), style.Height(stripCoverH), style.NoShrink(true), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
-								sk.Children(func() { a.coverShimmer(sk) })
+								sk.Children(func() {
+									if !a.reduceMotion {
+										sweep.shimmer(nil)
+									}
+								})
 							}
 							return
 						}
@@ -240,7 +245,6 @@ func (a *app) pinRowView(m locales.Messages, b *browse, s *source) {
 							item *manga
 							mark cardMark
 						}
-						var sweep coverSweep
 						stripList(joinDot(srcName, listing), func() {
 							for i := range sh.n {
 								stripTile(func() {

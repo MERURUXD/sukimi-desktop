@@ -46,7 +46,7 @@ func (a *app) coverLoading(m *manga) bool {
 }
 
 // Keep the sweep aligned across a strip as loading cards scroll in and
-// out. Only mounted shimmers need the timer, one per strip.
+// out. Only visible strip covers need the timer, one per strip.
 type coverSweep struct {
 	phase *ui.Signal[float32]
 	users int
@@ -89,27 +89,60 @@ func (s *coverSweep) join() func() float32 {
 
 // coverShimmer draws the loading sweep inside an already clipped box.
 func (a *app) coverShimmer(box ui.Element) {
-	a.coverShimmerWith(box, nil)
-}
-
-func (a *app) coverShimmerWith(box ui.Element, sweep *coverSweep) {
 	if a.reduceMotion {
 		return
 	}
-	if sweep == nil {
-		sweep = &coverSweep{}
-	}
-	phase := sweep.join()
+	phase := new(coverSweep).join()
 	size := box.Size()
-	glow := style.Palette.Text
 	ui.Box().Style(
 		style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Left(0),
 		style.Width(func() style.Length { return style.Px(2.2 * size.Get().Width) }),
 		style.X(func() float32 { return lerp(-1.92, 0.72, phase()) * size.Get().Width }),
-		ui.GradientFill(ui.LinearGradient{Angle: 105, Stops: []ui.GradientStop{
-			{Color: glow.Alpha(0), At: 0.3}, {Color: glow.Alpha(0.07), At: 0.5}, {Color: glow.Alpha(0), At: 0.7},
-		}}),
+		ui.GradientFill(shimmerGlow()),
 	)
+}
+
+func shimmerGlow() ui.LinearGradient {
+	glow := style.Palette.Text
+	return ui.LinearGradient{Angle: 105, Stops: []ui.GradientStop{
+		{Color: glow.Alpha(0), At: 0.3}, {Color: glow.Alpha(0.07), At: 0.5}, {Color: glow.Alpha(0), At: 0.7},
+	}}
+}
+
+// Observe a stationary box while loading. Only draw the sweep near the
+// viewport, and keep its clock running only while a cover is visible.
+func (s *coverSweep) shimmer(near ui.Reader[bool]) {
+	box := func() ui.Element {
+		return ui.Box().IgnoreInput(true).Style(
+			style.Position(style.Absolute), style.Top(0), style.Right(0), style.Bottom(0), style.Left(0),
+		)
+	}
+	layer := box()
+	visible := layer.InView(ui.InViewOptions{})
+	draw := func(ink ui.Element) {
+		glow := shimmerGlow()
+		var phase float32
+		ink.Draw(func(p *ui.Painter, r ui.Rect) {
+			r.X += lerp(-1.92, 0.72, phase) * r.W
+			r.W *= 2.2
+			p.FillGradient(r, glow, 0)
+		})
+		ui.Watch(visible.Get, func(on, _ bool) {
+			if on {
+				ui.Watch(s.join(), func(v, _ float32) {
+					phase = v
+					ink.Repaint()
+				})
+			}
+		})
+	}
+	if near == nil {
+		draw(layer)
+		return
+	}
+	layer.Children(func() {
+		ui.Show(near.Get, func() { draw(box()) })
+	})
 }
 
 // coverArt renders the image if available, with arrival fade and NSFW blur as appropriate, or shimmers while loading.
@@ -177,8 +210,15 @@ func (a *app) coverArtIn(box ui.Element, m *manga, show func() bool, label strin
 		return style.Of()
 	}))
 	var near ui.Reader[bool]
+	var missing func()
 	if viewport.strip != nil {
 		near = box.InView(ui.InViewOptions{Margin: style.Pad(miniCoverNear)})
+		if !viewport.byRow && !a.reduceMotion {
+			// Loaded cards need only the prefetch check for cache retention.
+			missing = func() {
+				ui.Show(live(func() bool { return a.coverLoading(m) }), func() { viewport.strip.shimmer(near) })
+			}
+		}
 	}
 	var out ui.Element
 	ui.Show(live(func() bool {
@@ -195,16 +235,10 @@ func (a *app) coverArtIn(box ui.Element, m *manga, show func() bool, label strin
 		if plain != nil {
 			out.Style(style.When(bare, style.Radius(coverR)))
 		}
-	})
+	}, missing)
 	// Local shelf covers have no online loading indicator.
-	if !viewport.byRow {
-		ui.Show(func() bool {
-			if near != nil && !near.Get() {
-				return false
-			}
-			epoch.Get()
-			return a.coverLoading(m)
-		}, func() { a.coverShimmerWith(box, viewport.strip) })
+	if !viewport.byRow && viewport.strip == nil {
+		ui.Show(live(func() bool { return a.coverLoading(m) }), func() { a.coverShimmer(box) })
 	}
 	return out
 }

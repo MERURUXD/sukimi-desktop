@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -166,33 +167,143 @@ func TestPinnedCoversFollowHorizontalScroll(t *testing.T) {
 	}
 }
 
+func TestPinnedSkeletonSleepsOffscreen(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		t.Run(fmt.Sprintf("reduced=%t", reduced), func(t *testing.T) {
+			resetEpoch()
+			// Hold the first two listings empty and loading. Ordinary sources
+			// below them give the real Browse list room to scroll.
+			b := &browse{srcState: loadState{loaded: true}, pins: map[string]*pinRow{}}
+			a := &app{cfg: &config{}, section: sectionBrowse, browse: b, stripsUnder: ui.NewSignal(0), reduceMotion: reduced}
+			for i := range 24 {
+				b.sources = append(b.sources, source{id: fmt.Sprint(i + 1), name: fmt.Sprintf("虚构图源 %02d", i+1), lang: "zh"})
+			}
+			pins := b.sources[:2]
+			for _, src := range pins {
+				a.cfg.PinnedSources = append(a.cfg.PinnedSources, src.id)
+				b.pins[src.id] = &pinRow{loading: true}
+			}
+			const height = 800
+			show := ui.NewSignal(false)
+			tt := ui.NewTesterWith(func() { ui.Show(show.Get, a.browseView) }, 1280, height, ui.TesterOptions{
+				Preferences: ui.Preferences{TextScale: 1, ReduceMotion: reduced},
+			})
+			defer tt.Close()
+			tt.SetLocale("zh-Hans")
+			show.Set(true)
+			check := func(hidden int) {
+				t.Helper()
+				tt.Frame()
+				tt.Advance(2 * time.Second)
+				for i, src := range pins {
+					// Find must still see the whole strip in overscan. An
+					// unmounted row would stop its timer even without InView.
+					r, ok := tt.Find(joinDot(src.name, zh.BrowseActionPopular()))
+					above, inside := r.Y+r.H <= 0, r.Y >= 0 && r.Y+r.H <= height
+					if !ok || r.Empty() || i < hidden && !above || i >= hidden && !inside {
+						t.Fatalf("%d hidden: unexpected strip %s bounds %v, mounted=%t", hidden, src.name, r, ok)
+					}
+				}
+				want := len(pins) - hidden
+				if reduced {
+					want = 0
+				}
+				timers, before := tt.Timers(), tt.Stats()
+				tt.Advance(shimmerPeriod)
+				after := tt.Stats()
+				bindings, frames := after.Bindings-before.Bindings, after.Frames-before.Frames
+				if timers != want || tt.Timers() != want {
+					t.Errorf("%d hidden: want %d timers, got %d then %d", hidden, want, timers, tt.Timers())
+				}
+				if want == 0 && (bindings != 0 || frames != 0) {
+					t.Errorf("idle placeholders ran %d bindings and %d frames", bindings, frames)
+				}
+				if want > 0 && (bindings == 0 || frames == 0) {
+					t.Errorf("%d visible loading strips stopped animating", want)
+				}
+			}
+			check(0)
+			for hidden := 1; hidden <= len(pins); hidden++ {
+				// The toolbar and pinned heading precede the strips.
+				b.list.ScrollTo(2+hidden, style.Start)
+				check(hidden)
+			}
+			b.list.ScrollTo(0, style.Start)
+			check(0)
+			checkReactiveInvariants(t, tt)
+		})
+	}
+}
+
 func TestStripShimmerSleepsOffscreen(t *testing.T) {
 	jobs := make(chan coverJob, searchLibraryMax)
 	a, tt := pendingSearchCovers(t, jobs, false)
 	active := tt.Timers()
-	// The remaining covers to the right are still missing.
-	for i, m := range a.mangas[:12] {
-		m.image, m.coverPending = makeSyntheticThumbBitmap(byte(i+1)), 0
+	// At scale one the strip spans the window. Deliver the visible cards
+	// but leave the first request beyond the right edge in flight.
+	width := float32(tt.Image().Bounds().Dx())
+	var edge ui.Rect
+	var label string
+	for _, m := range a.mangas {
+		if !m.requested || m.coverPending != 1 {
+			continue
+		}
+		name := zh.BrowseCardOpenLabel(m.title)
+		r, ok := tt.Find(name)
+		if !ok || r.Empty() {
+			t.Fatalf("missing requested card %d", m.id)
+		}
+		if r.X >= width {
+			edge, label = r, name
+			break
+		}
+		m.image, m.coverPending = makeSyntheticThumbBitmap(byte(m.id)), 0
+	}
+	if edge.Empty() {
+		t.Fatal("expected a prefetched card beyond the right edge")
 	}
 	touchCovers()
-	tt.Advance(coverFadeIn + time.Second)
-	idle := tt.Timers()
-	before := tt.Stats()
-	tt.Advance(shimmerPeriod)
-	if n := tt.Stats().Bindings - before.Bindings; n > 0 {
-		t.Errorf("offscreen cover animations ran %d bindings", n)
+	checkIdle := func() {
+		t.Helper()
+		tt.Advance(coverFadeIn + time.Second)
+		if r, ok := tt.Find(label); !ok || r.X < width {
+			t.Fatalf("expected the pending card outside the window, got %v", r)
+		}
+		before := tt.Stats()
+		tt.Advance(shimmerPeriod)
+		after := tt.Stats()
+		if tt.Timers() != 0 || after.Bindings != before.Bindings || after.Frames != before.Frames {
+			t.Errorf("offscreen loading ran %d bindings and %d frames with %d timers", after.Bindings-before.Bindings, after.Frames-before.Frames, tt.Timers())
+		}
 	}
-	scroll := a.search.lib.scroll
-	scroll.ScrollTo(scroll.MaxX(), 0)
-	tt.Advance(200 * time.Millisecond)
-	visible := tt.Image()
-	tt.Advance(shimmerPeriod / 3)
-	if changedPixels(visible, tt.Image()) < 100 {
+	checkSweep := func() {
+		t.Helper()
+		// A partially exposed card shows the sweep for only part of its cycle.
+		visible := tt.Image()
+		for range 8 {
+			tt.Advance(shimmerPeriod / 8)
+			if changedPixels(visible, tt.Image()) >= 100 {
+				if resumed := tt.Timers(); active != 1 || resumed != active {
+					t.Errorf("expected one shared timer, got %d initially and %d on return", active, resumed)
+				}
+				return
+			}
+		}
 		t.Error("visible loading covers did not shimmer again")
 	}
-	if resumed := tt.Timers(); active != idle+1 || resumed != active {
-		t.Errorf("expected one shared timer only while visible, got %d active, %d idle, %d resumed", active, idle, resumed)
+	checkIdle()
+	scroll := a.search.lib.scroll
+	scroll.ScrollTo(edge.X+edge.W/2-width, 0)
+	tt.Advance(200 * time.Millisecond)
+	if r, ok := tt.Find(label); !ok || r.X >= width || r.X+r.W <= width {
+		t.Fatalf("expected a partially visible pending card, got %v", r)
 	}
+	checkSweep()
+	scroll.ScrollTo(0, 0)
+	checkIdle()
+	scroll.ScrollTo(scroll.MaxX(), 0)
+	tt.Advance(200 * time.Millisecond)
+	checkSweep()
 	checkReactiveInvariants(t, tt)
 }
 
