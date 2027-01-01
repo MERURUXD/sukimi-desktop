@@ -100,16 +100,16 @@ func (a *app) updatesSupported() bool {
 }
 
 func (a *app) setUpdateChannel(v string) {
-	if a.cfg.updateChannel() == v {
+	u := a.updater()
+	// A menu opened during a retry check can still be open when the
+	// download starts. Its selection must not hide Cancel or Restart.
+	if u.phase == updDownloading || u.phase == updReady || a.cfg.updateChannel() == v {
 		return
 	}
 	a.cfg.UpdateChannel = v
 	a.saveConfig()
-	u := a.updater()
 	u.stopCheck()
-	if u.phase != updDownloading && u.phase != updReady {
-		u.phase, u.offer, u.err = updIdle, nil, nil
-	}
+	u.phase, u.offer, u.err, u.refresh = updIdle, nil, nil, false
 	a.scheduleUpdateCheck(updateFirstCheck)
 }
 

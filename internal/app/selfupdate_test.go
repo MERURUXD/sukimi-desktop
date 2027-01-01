@@ -399,6 +399,10 @@ func TestCancelDuringSigningKeepsTheStagedUpdate(t *testing.T) {
 	if h.a.updater().phase != updReady {
 		t.Fatalf("a staged update was reported as cancelled: phase=%d", h.a.updater().phase)
 	}
+	h.a.setUpdateChannel(updateChannelOff)
+	if !h.a.devUpdates() {
+		t.Fatal("a late channel choice hid the staged update")
+	}
 }
 
 func TestPilotUpdateChannelPickerFollowsState(t *testing.T) {
@@ -430,6 +434,29 @@ func TestPilotUpdateChannelPickerFollowsState(t *testing.T) {
 	}
 	h.a.cancelDevUpdate()
 	h.until("cancelled", tt.Frame, func() bool { return !h.a.updater().running })
+
+	// Open the picker before processing the retry's check result, then
+	// choose Off after the same build has started downloading again.
+	h.a.installDevUpdate()
+	tt.Frame()
+	if err := tt.Click(m.SettingsPickerAria(m.SettingsUpdateChannel(), m.SettingsUpdateChannelDev())); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	h.until("download resumed", tt.Frame, func() bool { return h.a.updater().running })
+	off, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, m.SettingsUpdateChannelOff())
+	if !ok {
+		t.Fatal("missing channel choice")
+	}
+	tt.ClickAt(off.Bounds.Center())
+	tt.Advance(time.Second)
+	if !h.a.devUpdates() || !tt.HasText(m.CommonCancel()) {
+		t.Fatal("a late channel choice hid the active download")
+	}
+	if err := tt.Click(m.CommonCancel()); err != nil {
+		t.Fatal(err)
+	}
+	h.until("cancelled again", tt.Frame, func() bool { return !h.a.updater().running })
 	act(func() { h.a.setUpdateChannel(updateChannelOff) })()
 	tt.Frame()
 	picker(m.SettingsUpdateChannelOff())
