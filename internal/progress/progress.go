@@ -125,6 +125,17 @@ func (s *Syncer) Absorb(w Write) bool {
 	return found
 }
 
+// Resend submits a failed write without flushing a cancelable page turn.
+// A newer turn for the same chapter takes precedence. Only an unsent turn
+// can still inherit the failed write's completion flag.
+func (s *Syncer) Resend(w Write) bool {
+	if s.Absorb(w) || s.writing && s.queue[0].Chapter == w.Chapter {
+		return false
+	}
+	s.enqueue(w)
+	return true
+}
+
 func (s *Syncer) Flush() {
 	s.stopTimer()
 	if s.pending == nil {
