@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -227,6 +228,39 @@ func TestRaceSetupKeepsCallerSettings(t *testing.T) {
 	}
 }
 
+// -test.list never runs a test body. Let the child report its environment
+// as a test name so the test need not measure process startup time.
+func init() {
+	if want := os.Getenv("SUKIMI_TESTALL_LIST_GORACE"); want != "" && os.Getenv("GORACE") == want {
+		fmt.Println("TestListedWithExpectedRaceSettings")
+	}
+}
+
+func TestListTestsUsesRaceEnvironment(t *testing.T) {
+	t.Setenv("GORACE", "halt_on_error=1 atexit_sleep_ms=1")
+	_, env := raceSetup(os.Environ())
+	env = append(env, "SUKIMI_TESTALL_LIST_GORACE=atexit_sleep_ms=0 halt_on_error=1 atexit_sleep_ms=1")
+	if names := listTests(os.Args[0], "^TestListedWithExpectedRaceSettings$", env); len(names) != 1 {
+		t.Error("test discovery did not receive the race defaults followed by the caller's settings")
+	}
+}
+
+func TestTimesFileByMode(t *testing.T) {
+	for _, tc := range []struct {
+		race, short bool
+		want        string
+	}{
+		{false, false, "test-times.json"},
+		{false, true, "test-times-quick.json"},
+		{true, true, "test-times-race.json"},
+		{true, false, "test-times-race-heavy.json"},
+	} {
+		if got := timesFile(tc.race, tc.short); got != tc.want {
+			t.Errorf("race=%v short=%v: got %q, want %q", tc.race, tc.short, got, tc.want)
+		}
+	}
+}
+
 func TestBalanceTaperingCoversAllTests(t *testing.T) {
 	var names []string
 	times := map[string]float64{}
@@ -263,5 +297,70 @@ func TestBalanceTaperingCoversAllTests(t *testing.T) {
 	// First batch should be heavier than the tail batch so fast cores finish tail work cleanly.
 	if loads[0] <= loads[len(loads)-1]*2 {
 		t.Errorf("expected tapering batch loads, got first=%.2fs last=%.2fs", loads[0], loads[len(loads)-1])
+	}
+}
+
+func TestBalanceSpreadsZeroTimes(t *testing.T) {
+	names := make([]string, 3600)
+	times := make(map[string]float64)
+	for i := range names {
+		names[i] = fmt.Sprintf("TestCase%04d", i)
+		if i < 2700 {
+			times[names[i]] = float64(i%10+1) / 100
+		} else {
+			times[names[i]] = 0
+		}
+	}
+	timed := balance(names[:2700], times, 3)
+	got := balance(names, times, 3)
+	if len(got) != 9 || len(timed) != len(got) {
+		t.Fatalf("expected nine batches, got %d timed and %d total", len(timed), len(got))
+	}
+	var fast []string
+	for i, group := range got {
+		n := len(timed[i])
+		if len(group) != n+100 || !slices.Equal(group[:n], timed[i]) {
+			t.Fatalf("batch %d should keep %d timed tests and add 100 zero-time tests", i, n)
+		}
+		fast = append(fast, group[n:]...)
+	}
+	slices.Sort(fast)
+	if !slices.Equal(fast, names[2700:]) {
+		t.Fatal("missing or repeated zero-time test")
+	}
+}
+
+func TestBalanceKeepsZeroTimeFilterTogether(t *testing.T) {
+	names := []string{"TestA", "TestB", "TestC", "TestD"}
+	times := map[string]float64{"TestA": 0, "TestB": 0, "TestC": 0, "TestD": 0, "TestUnselected": 1}
+	if got := balance(names, times, 4); len(got) != 1 || !slices.Equal(got[0], names) {
+		t.Fatalf("expected one batch for a small zero-time selection, got %v", got)
+	}
+}
+
+func TestBalanceSplitsLongCommands(t *testing.T) {
+	names := make([]string, 3600)
+	prefix := strings.Repeat("LongName", 17)
+	zeros := make(map[string]float64)
+	for i := range names {
+		names[i] = fmt.Sprintf("Test%s%04d", prefix, i)
+		zeros[names[i]] = 0
+	}
+	for _, tc := range []struct {
+		workers int
+		times   map[string]float64
+	}{{1, nil}, {2, nil}, {3, zeros}} {
+		groups := balance(names, tc.times, tc.workers)
+		for _, group := range groups {
+			size := len("^(" + strings.Join(group, "|") + ")$")
+			if size >= 128<<10 || runtime.GOOS == "windows" && size >= 32767 {
+				t.Fatalf("%d workers: -test.run argument has %d bytes", tc.workers, size)
+			}
+		}
+		got := slices.Concat(groups...)
+		slices.Sort(got)
+		if !slices.Equal(got, names) {
+			t.Fatalf("%d workers: missing or repeated test", tc.workers)
+		}
 	}
 }
