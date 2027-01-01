@@ -60,35 +60,58 @@ func workUnreadChapters(ctx context.Context, s downloadConn, works []int, skip m
 		return nil, errors.ErrUnsupported
 	}
 	var out []int
-	for _, manga := range works {
-		w, err := ws.WorkForManga(ctx, manga)
-		switch {
-		case errors.Is(err, backend.ErrNotFound):
-			w = backend.Work{PrimaryMangaID: manga, MangaIDs: []int{manga}}
-		case err != nil:
+	// Limit how many works' chapter lists we retain while a slow member catches up.
+	for batch := range slices.Chunk(works, 16) {
+		resolved := make([]backend.Work, len(batch))
+		if err := runWorkBounded(ctx, len(batch), workFetchConcurrency, func(ctx context.Context, i int) error {
+			id := batch[i]
+			w, err := ws.WorkForManga(ctx, id)
+			if errors.Is(err, backend.ErrNotFound) {
+				w, err = backend.Work{PrimaryMangaID: id, MangaIDs: []int{id}}, nil
+			}
+			resolved[i] = w
+			return err
+		}); err != nil {
 			return nil, err
 		}
-		managed := make(map[int]bool)
-		u, chs, err := unifyMembersWithSources(ctx, s, w.PrimaryMangaID, w.MangaIDs, managed)
+
+		var members []int
+		for _, w := range resolved {
+			members = append(members, w.MangaIDs...)
+		}
+		details, err := fetchMemberDetails(ctx, s, members)
 		if err != nil {
 			return nil, err
 		}
-		for ref, ch := range chs {
-			if owners != nil {
-				owners[ch.ID] = ref.Manga
+		for _, w := range resolved {
+			if err := ctx.Err(); err != nil {
+				return nil, err
 			}
-			if skip[ch.ID] {
-				ch.Downloaded = true
-			}
-			// Keep the original for alignment and read state, but never select it as a job.
-			if managed[ref.Manga] {
-				ch.Missing = true
-			}
-			chs[ref] = ch
+			n := len(w.MangaIDs)
+			managed := make(map[int]bool)
+			u, chs := unifyFetchedMembers(w.PrimaryMangaID, w.MangaIDs, details[:n], managed)
+			out = append(out, unreadWorkResult(u, chs, w.PrimaryMangaID, managed, skip, owners)...)
+			details = details[n:]
 		}
-		out = append(out, unreadVersions(u, chs, recentMember(chs, w.PrimaryMangaID))...)
 	}
 	return out, nil
+}
+
+func unreadWorkResult(u workch.Unified, chs map[workch.Ref]backend.Chapter, primary int, managed, skip map[int]bool, owners map[int]int) []int {
+	for ref, ch := range chs {
+		if owners != nil {
+			owners[ch.ID] = ref.Manga
+		}
+		if skip[ch.ID] {
+			ch.Downloaded = true
+		}
+		// Keep the original for alignment and read state, but never select it as a job.
+		if managed[ref.Manga] {
+			ch.Missing = true
+		}
+		chs[ref] = ch
+	}
+	return unreadVersions(u, chs, recentMember(chs, primary))
 }
 
 // recentMember follows the latest chapter read across all members, even those outside the library, as resume does.

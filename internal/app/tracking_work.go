@@ -4,11 +4,17 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
+	"sync/atomic"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/workch"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
+
+// workFetchConcurrency caps concurrent WorkForManga and MangaDetail RPCs per batch so multi-source
+// unread downloads and tracking syncs overlap network RTT without saturating Shiki or Suwayomi.
+const workFetchConcurrency = 6
 
 // trackScope targets a multi-source work when the server supports work-level tracking, and a single manga otherwise.
 type trackScope struct {
@@ -100,20 +106,30 @@ func workChapters(ctx context.Context, s backend.Conn, sc trackScope) (workch.Un
 // unifyMembers returns the unified view and original chapter versions. It must fetch every member's current chapters:
 // unifying only some members could mistake a source-only chapter for a gap or count the same chapter twice.
 func unifyMembers(ctx context.Context, s backend.Books, primary int, members []int) (workch.Unified, map[workch.Ref]backend.Chapter, error) {
-	return unifyMembersWithSources(ctx, s, primary, members, nil)
+	details, err := fetchMemberDetails(ctx, s, members)
+	if err != nil {
+		return workch.Unified{}, nil, err
+	}
+	u, chs := unifyFetchedMembers(primary, members, details, nil)
+	return u, chs, nil
 }
 
-func unifyMembersWithSources(ctx context.Context, s backend.Books, primary int, members []int, managed map[int]bool) (workch.Unified, map[workch.Ref]backend.Chapter, error) {
-	var sources []workch.Source
+func fetchMemberDetails(ctx context.Context, s backend.Books, members []int) ([]backend.MangaDetail, error) {
+	details := make([]backend.MangaDetail, len(members))
+	err := runWorkBounded(ctx, len(members), workFetchConcurrency, func(ctx context.Context, i int) error {
+		d, err := s.MangaDetail(ctx, members[i], false)
+		details[i] = d
+		return err
+	})
+	return details, err
+}
+
+// unifyFetchedMembers assembles unified chapters in the original members order so concurrent fetches remain deterministic.
+func unifyFetchedMembers(primary int, members []int, details []backend.MangaDetail, managed map[int]bool) (workch.Unified, map[workch.Ref]backend.Chapter) {
+	sources := make([]workch.Source, len(members))
 	chs := map[workch.Ref]backend.Chapter{}
-	for _, id := range members {
-		if err := ctx.Err(); err != nil {
-			return workch.Unified{}, nil, err
-		}
-		d, err := s.MangaDetail(ctx, id, false)
-		if err != nil {
-			return workch.Unified{}, nil, err
-		}
+	for idx, id := range members {
+		d := details[idx]
 		if managed != nil && d.Local {
 			managed[id] = true
 		}
@@ -122,9 +138,74 @@ func unifyMembersWithSources(ctx context.Context, s backend.Books, primary int, 
 			src.Chapters[i] = workch.Chapter{ID: c.ID, Name: c.Name, Scanlator: c.Scanlator, Missing: c.Missing}
 			chs[workch.Ref{Manga: id, Chapter: c.ID}] = c
 		}
-		sources = append(sources, src)
+		sources[idx] = src
 	}
-	return workch.Unify(primary, sources, nil), chs, nil
+	return workch.Unify(primary, sources, nil), chs
+}
+
+// runWorkBounded executes fn for indices [0, n) with at most limit concurrent workers.
+// On the first non-nil error it records the error before canceling reqCtx so in-flight siblings abort without masking the root error.
+func runWorkBounded(ctx context.Context, n, limit int, fn func(context.Context, int) error) error {
+	if n <= 0 {
+		return nil
+	}
+	if n == 1 || limit <= 1 {
+		for i := range n {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := fn(ctx, i); err != nil {
+				return err
+			}
+		}
+		return ctx.Err()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	reqCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	var (
+		next     atomic.Int64
+		errMu    sync.Mutex
+		firstErr error
+		wg       sync.WaitGroup
+	)
+	recordErr := func(err error) {
+		errMu.Lock()
+		if firstErr == nil {
+			firstErr = err
+		}
+		errMu.Unlock()
+		cancel()
+	}
+
+	workers := min(n, limit)
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			for {
+				if reqCtx.Err() != nil {
+					return
+				}
+				i := int(next.Add(1) - 1)
+				if i >= n {
+					return
+				}
+				if err := fn(reqCtx, i); err != nil {
+					recordErr(err)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if firstErr != nil {
+		return firstErr
+	}
+	return ctx.Err()
 }
 
 // trackableEntries keeps unambiguous, non-conflicting chapters and parts from the continuously numbered main sequence.
