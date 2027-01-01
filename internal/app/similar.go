@@ -39,6 +39,7 @@ type similarData struct {
 	matches  int                        // Counts the changes of matched.
 	subjects map[int64]similarSubject   // By AniList ID; empty when Bangumi was asked in vain.
 	keys     map[int64][]string         // Normalized titles by AniList ID.
+	zhTitles map[int64][]string         // Chinese titles by AniList ID.
 	covers   similarCovers
 	links    similarLinks
 	library  similarLibrary
@@ -99,7 +100,7 @@ func (a *app) similarStore() *similarData {
 	if a.similarInfo == nil {
 		a.similarInfo = &similarData{
 			client: a.anilistClient, results: map[int64]*anilist.Similar{}, matched: map[int]similarMatch{},
-			subjects: map[int64]similarSubject{}, keys: map[int64][]string{},
+			subjects: map[int64]similarSubject{}, keys: map[int64][]string{}, zhTitles: map[int64][]string{},
 		}
 		if a.similarInfo.client == nil {
 			a.similarInfo.client, _ = anilist.NewClient("", nil) // The default address is valid.
@@ -429,6 +430,11 @@ func (a *app) nameSimilar(p *similarPage, got *anilist.Similar) {
 // chineseTitles are the known Chinese titles of a work, whatever the language of the interface: Bangumi's first, then
 // AniList's synonyms with the Simplified ones ahead.
 func (d *similarData) chineseTitles(m *anilist.Media) []string {
+	if m.ID != 0 {
+		if titles, ok := d.zhTitles[m.ID]; ok {
+			return titles
+		}
+	}
 	var simplified, other []string
 	for _, s := range m.Synonyms {
 		if s = strings.TrimSpace(s); !translatedQuery(s) || s == m.Native {
@@ -443,6 +449,12 @@ func (d *similarData) chineseTitles(m *anilist.Media) []string {
 	out := append(simplified, other...)
 	if name := d.subjects[m.ID].name; name != "" {
 		out = slices.Insert(out, 0, name)
+	}
+	if m.ID != 0 {
+		if d.zhTitles == nil {
+			d.zhTitles = map[int64][]string{}
+		}
+		d.zhTitles[m.ID] = out
 	}
 	return out
 }

@@ -1466,3 +1466,116 @@ func TestSimilarOffscreenInlineFormsDoNotSwallowBack(t *testing.T) {
 		}
 	})
 }
+
+func TestSimilarCoverArrivalUsesPostCover(t *testing.T) {
+	setForTest(t, &downloadsPoll, time.Hour)
+	setForTest(t, &downloadsIdlePoll, time.Hour)
+	s := newSimilarHarness(t, 1280, 800)
+	s.open()
+	s.until("initial inflight settled", func() bool { return s.a.inflight.Load() == 0 })
+
+	// Drop all loaded covers and re-request them while held so only cover arrivals are in flight.
+	hold := make(chan struct{})
+	s.hold.Store(&hold)
+	s.a.similarStore().covers.clear()
+	touchCovers()
+	s.tt.Frame()
+	s.tt.Frame()
+	contentBefore := contentEpoch.Peek()
+	epochBefore := epoch.Peek()
+
+	close(hold)
+	s.until("covers landed", func() bool {
+		if s.a.inflight.Load() != 0 {
+			return false
+		}
+		for _, c := range s.a.similarStore().covers.byURL {
+			if c != nil && c.image != nil {
+				return true
+			}
+		}
+		return false
+	})
+	s.tt.Frame()
+
+	if epoch.Peek() <= epochBefore {
+		t.Fatalf("expected cover arrival to advance epoch (before=%d after=%d)", epochBefore, epoch.Peek())
+	}
+	if contentEpoch.Peek() != contentBefore {
+		t.Fatalf("expected cover arrival to use postCover without advancing contentEpoch (before=%d after=%d)", contentBefore, contentEpoch.Peek())
+	}
+
+	// Session switch (gen change) while a public cover is in flight must drop the stale bitmap and still decrement inflight.
+	hold2 := make(chan struct{})
+	s.hold.Store(&hold2)
+	url := s.ani.covers + "/9999"
+	tc := &s.a.similarStore().covers.trackCovers
+	s.a.wantPublicCover(tc, url, similarCoverPx)
+	s.a.gen++
+	close(hold2)
+	s.until("stale cover settled", func() bool { return s.a.inflight.Load() == 0 })
+	if c := tc.byURL[url]; c != nil && c.image != nil {
+		t.Fatal("stale cover from previous generation should not be applied")
+	}
+}
+
+func TestSimilarChineseTitlesCacheInvalidatesOnSubject(t *testing.T) {
+	s := newSimilarHarness(t, 1280, 800)
+	s.open()
+	d := s.a.similarStore()
+	media := &anilist.Media{
+		ID:       7777,
+		Native:   "架空の標題",
+		Synonyms: []string{"繁體虛構標題", "简体虚构标题"},
+	}
+	got := d.chineseTitles(media)
+	if len(got) != 2 || got[0] != "简体虚构标题" || got[1] != "繁體虛構標題" {
+		t.Fatalf("unexpected chineseTitles: %v", got)
+	}
+	if allocs := testing.AllocsPerRun(20, func() { _ = d.chineseTitles(media) }); allocs != 0 {
+		t.Fatalf("expected 0 allocs on cached chineseTitles hit, got %v", allocs)
+	}
+
+	// Updating Bangumi subject must invalidate the cache so the new Chinese title takes precedence.
+	d.setSubject(s.a.similar, media.ID, similarSubject{name: "虚构译名", ids: []int64{8888}})
+	got = d.chineseTitles(media)
+	if len(got) == 0 || got[0] != "虚构译名" {
+		t.Fatalf("expected chineseTitles cache to invalidate after setSubject, got %v", got)
+	}
+
+	// Also verify a live tile updates its displayed title after setSubject + touch().
+	act(func() {
+		d.setSubject(s.a.similar, 3, similarSubject{name: "灯塔守的新译名", ids: []int64{300}})
+	})()
+	s.settle()
+	if !s.tt.HasText("灯塔守的新译名") {
+		t.Fatal("expected Similar page to display updated Bangumi Chinese title after setSubject")
+	}
+}
+
+func TestSimilarSelectionSwitchKeepsListRows(t *testing.T) {
+	setForTest(t, &downloadsPoll, time.Hour)
+	setForTest(t, &downloadsIdlePoll, time.Hour)
+	s := newSimilarHarness(t, 1280, 800)
+	s.open()
+	step := s.a.similar.step()
+	before := len(s.tt.Remakes())
+	act(func() { step.sel = 4 })()
+	s.tt.Frame()
+	if !s.tt.HasText("Strangers share one bench.") {
+		t.Fatal("expected preview to switch to selected work 4")
+	}
+	// Only the preview pane (similarBar) should remake; the list rows, filters, foot, and tiles must stay mounted.
+	remadePreview := 0
+	for _, r := range s.tt.Remakes()[before:] {
+		if !r.Remade() {
+			continue
+		}
+		if strings.Contains(r.At, "similarview.go") {
+			remadePreview++
+		}
+	}
+	if remadePreview > 1 {
+		t.Fatalf("expected at most 1 remake in similarview.go (preview switch), got %d", remadePreview)
+	}
+}

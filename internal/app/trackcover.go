@@ -237,23 +237,26 @@ func (a *app) wantPublicCoverThen(tc *trackCovers, address string, px int, done 
 	cover := &trackCover{order: tc.seq, cancel: reqCancel}
 	tc.byURL[address] = cover
 	slots, client := tc.slots, a.trackCoverClient
-	a.later(func() func() {
+	post := a.postCover
+	if post == nil {
+		post = a.post
+	}
+	gen := a.gen
+	a.inflight.Add(1)
+	go func() {
 		defer reqCancel()
+		var bmp *ui.Bitmap
 		select {
 		case slots <- struct{}{}:
-			defer func() { <-slots }()
+			if reqCtx.Err() == nil {
+				bmp, _ = fetchTrackCover(reqCtx, client, address, px)
+			}
+			<-slots
 		case <-reqCtx.Done():
-			return nil
 		}
-		if reqCtx.Err() != nil {
-			return nil
-		}
-		bmp, err := fetchTrackCover(reqCtx, client, address, px)
-		if err != nil {
-			return nil
-		}
-		return func() {
-			if tc.byURL[address] != cover {
+		post(func() {
+			a.inflight.Add(-1)
+			if gen != a.gen || bmp == nil || tc.byURL[address] != cover {
 				return
 			}
 			cover.cancel = nil
@@ -261,8 +264,8 @@ func (a *app) wantPublicCoverThen(tc *trackCovers, address string, px int, done 
 			if done != nil {
 				done()
 			}
-		}
-	})
+		})
+	}()
 }
 
 func fetchTrackCover(ctx context.Context, client *http.Client, address string, px int) (*ui.Bitmap, error) {

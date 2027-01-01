@@ -293,6 +293,7 @@ func (d *similarData) setSubject(p *similarPage, id int64, s similarSubject) {
 	}
 	d.subjects[id] = s
 	delete(d.keys, id)
+	delete(d.zhTitles, id)
 	if h := p.hunts[id]; h != nil {
 		for _, t := range s.titles() {
 			if key := titleKey(t); key != "" {
