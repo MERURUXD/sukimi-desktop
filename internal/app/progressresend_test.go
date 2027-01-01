@@ -613,3 +613,251 @@ func TestProgressRetryCallbackLibraryWritingOverlapRecoversOnEndLibraryWrite(t *
 		return !h.a.libraryWriting && !h.a.writesPending() && h.fake.ChapterState(ch1).Read && len(h.a.unsaved.writes) == 0
 	})
 }
+
+// Reconnecting while an in-flight MangaDetail fails transiently must queue a follow-up resend
+// so quitFlushing waits for the second round and saves chapter 1 before exiting.
+func TestProgressRetryReconnectWhileSendingResumesAndSavesBeforeQuit(t *testing.T) {
+	h, ch1 := finishWhileFailing(t)
+	act(h.a.leaveReader)()
+	h.until("reader closed", func() bool { return h.a.reader == nil && !h.a.progress().Pending() })
+	h.fake.SetFailWrites(false)
+
+	gate := &gatedProgressConn{Conn: h.a.conn}
+	gate.setDetailErr(errors.New("transient detail failure"))
+	h.a.conn = gate
+	started, release := gate.gateDetail(2)
+	var releaseOnce sync.Once
+	unlock := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(unlock)
+
+	act(func() { h.a.resendProgress(false) })()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for first-round MangaDetail")
+	}
+
+	// Server recovers and event stream reconnects while round 1 is still in flight.
+	gate.setDetailErr(nil)
+	act(func() { h.a.resendProgress(true) })()
+
+	f := &fakeShell{}
+	f.install(h.a)
+	setForTest(t, &quitWait, time.Hour)
+	var ready bool
+	act(func() { ready = h.a.readyToQuit() })()
+	if ready || h.a.quitting != quitFlushing {
+		t.Fatalf("expected quitFlushing while resend is in flight: ready=%v quitting=%v", ready, h.a.quitting)
+	}
+
+	unlock()
+	h.until("second round saved chapter 1 and finished quit", func() bool {
+		return f.quits == 1 && h.a.quitting == quitDone && h.fake.ChapterState(ch1).Read && len(h.a.unsaved.writes) == 0
+	})
+	if got := gate.detailCallCount(); got < 2 {
+		t.Fatalf("expected a second MangaDetail round after reconnect, got %d call(s)", got)
+	}
+}
+
+// Clicking manual Retry while an in-flight resend is settling an already-synced chapter must resume
+// and save an earlier chapter that was previously marked in u.resent.
+func TestProgressRetryManualRetryWhileSendingAlreadySyncedChapterResumesResentChapter(t *testing.T) {
+	h, ch1 := finishWhileFailing(t)
+	act(h.a.leaveReader)()
+	h.until("reader closed", func() bool { return h.a.reader == nil && !h.a.progress().Pending() })
+
+	// First resend attempt for ch1 fails while writes still fail, marking ch1 in u.resent.
+	act(func() { h.a.resendProgress(false) })()
+	h.until("ch1 marked resent after failed retry", func() bool {
+		return h.a.unsaved.resent[ch1] && h.a.unsaved.has(ch1) && !h.a.unsaved.sending && !h.a.progress().Pending()
+	})
+
+	// ch2 is already further ahead on the server, so round 1 settles ch2 without issuing SaveProgress.
+	ch2 := apitest.ChapterID(2, 2)
+	c2 := h.fake.ChapterState(ch2)
+	c2.LastPage = 2
+	h.fake.SetChapter(ch2, c2)
+	h.fake.SetFailWrites(false)
+
+	gate := &gatedProgressConn{Conn: h.a.conn}
+	h.a.conn = gate
+	started, release := gate.gateDetail(2)
+	var releaseOnce sync.Once
+	unlock := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(unlock)
+
+	act(func() {
+		h.a.unsaved.add(progress.Write{Manga: 2, Chapter: ch2, Page: 1, At: 200}, errors.New("offline"))
+		h.a.resendProgress(false)
+	})()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for round 1 MangaDetail")
+	}
+
+	// User clicks manual Retry on the completion screen while round 1 is in flight.
+	act(h.a.retryProgress)()
+	unlock()
+
+	h.until("manual retry resumed and saved ch1", func() bool {
+		return h.fake.ChapterState(ch1).Read && len(h.a.unsaved.writes) == 0 && !h.a.writesPending()
+	})
+}
+
+// A chapter that fails while a resend is already in flight, followed by a concurrent resendProgress(true),
+// must not be dropped when readyToQuit enters quitFlushing.
+func TestProgressRetryNewFailureWhileSendingResumesBeforeQuit(t *testing.T) {
+	h, ch1 := finishWhileFailing(t)
+	act(h.a.leaveReader)()
+	h.until("reader closed", func() bool { return h.a.reader == nil && !h.a.progress().Pending() })
+	h.fake.SetFailWrites(false)
+
+	// Mark ch1 already synced on the server so round 1 settles ch1 without queuing a SaveProgress write.
+	c1 := h.fake.ChapterState(ch1)
+	c1.Read, c1.LastPage = true, 2
+	h.fake.SetChapter(ch1, c1)
+	ch2 := apitest.ChapterID(2, 2)
+
+	gate := &gatedProgressConn{Conn: h.a.conn}
+	h.a.conn = gate
+	started, release := gate.gateDetail(2)
+	var releaseOnce sync.Once
+	unlock := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(unlock)
+
+	act(func() { h.a.resendProgress(false) })()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for round 1 MangaDetail")
+	}
+
+	// Another chapter fails while round 1 is in flight, and a concurrent reconnect/retry arrives.
+	act(func() {
+		h.a.unsaved.add(progress.Write{Manga: 2, Chapter: ch2, Page: 2, Read: true, At: 250}, errors.New("offline"))
+		h.a.resendProgress(true)
+	})()
+
+	f := &fakeShell{}
+	f.install(h.a)
+	setForTest(t, &quitWait, time.Hour)
+	var ready bool
+	act(func() { ready = h.a.readyToQuit() })()
+	if ready || h.a.quitting != quitFlushing {
+		t.Fatalf("expected quitFlushing while resend is in flight: ready=%v quitting=%v", ready, h.a.quitting)
+	}
+
+	unlock()
+	h.until("newly failed ch2 saved before quit", func() bool {
+		return f.quits == 1 && h.a.quitting == quitDone && h.fake.ChapterState(ch2).Read && len(h.a.unsaved.writes) == 0
+	})
+}
+
+// Liveness: if a queued second round also fails MangaDetail, pendingResend stays cleared so it does not
+// loop forever and does not block quit or subsequent library writes.
+func TestProgressRetryQueuedSecondRoundFailureDoesNotLoopOrBlockQuit(t *testing.T) {
+	h, ch1 := finishWhileFailing(t)
+	act(h.a.leaveReader)()
+	h.until("reader closed", func() bool { return h.a.reader == nil && !h.a.progress().Pending() })
+	h.fake.SetFailWrites(false)
+
+	gate := &gatedProgressConn{Conn: h.a.conn}
+	gate.setDetailErr(errors.New("server still offline"))
+	h.a.conn = gate
+	started, release := gate.gateDetail(2)
+	var releaseOnce sync.Once
+	unlock := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(unlock)
+
+	act(h.a.retryProgress)()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for round 1 MangaDetail")
+	}
+
+	// Queue a second round while round 1 is in flight.
+	act(func() { h.a.resendProgress(true) })()
+
+	f := &fakeShell{}
+	f.install(h.a)
+	setForTest(t, &quitWait, time.Hour)
+	var ready bool
+	act(func() { ready = h.a.readyToQuit() })()
+	if ready || h.a.quitting != quitFlushing {
+		t.Fatalf("expected quitFlushing while resend is in flight: ready=%v quitting=%v", ready, h.a.quitting)
+	}
+
+	unlock()
+	h.until("second failed round cleared pendingResend and finished quit promptly", func() bool {
+		return f.quits == 1 && h.a.quitting == quitDone && !h.a.unsaved.sending && !h.a.unsaved.pendingResend
+	})
+	h.settle()
+	if got := gate.detailCallCount(); got != 2 {
+		t.Fatalf("expected exactly 2 MangaDetail attempts without looping, got %d", got)
+	}
+	if !h.a.unsaved.has(ch1) {
+		t.Fatal("expected ch1 to remain in unsaved writes after failed second round")
+	}
+}
+
+// Verify concurrent reconnect during a transient in-flight MangaDetail failure recovers on the real in-process Shiki backend.
+func TestProgressRetryReconnectWhileSendingOnShiki(t *testing.T) {
+	s := shikitest.Start(t)
+	s.Import(s.Admin(), shikiBook())
+
+	h := newHarness(t, "NONE", nil, "")
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	if h.a.conn.Kind() != backend.Shiki {
+		t.Fatalf("expected Shiki backend, got %v", h.a.conn.Kind())
+	}
+
+	lib, err := s.Admin().Library(context.Background())
+	if err != nil || len(lib.Entries) == 0 {
+		t.Fatalf("unexpected Shiki library: %+v, %v", lib, err)
+	}
+	targetManga := int(lib.Entries[0].Manga.ID)
+	d, err := s.Admin().Manga(context.Background(), int64(targetManga))
+	if err != nil || len(d.Chapters) == 0 {
+		t.Fatalf("unexpected Shiki manga detail: %+v, %v", d, err)
+	}
+	ch1 := int(d.Chapters[len(d.Chapters)-1].ID)
+
+	gate := &gatedProgressConn{Conn: h.a.conn}
+	gate.setDetailErr(errors.New("transient Shiki detail failure"))
+	h.a.conn = gate
+	started, release := gate.gateDetail(targetManga)
+	var releaseOnce sync.Once
+	unlock := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(unlock)
+
+	act(func() {
+		h.a.unsaved.add(progress.Write{Manga: targetManga, Chapter: ch1, Page: 2, Read: true, At: 100}, errors.New("offline"))
+		h.a.resendProgress(false)
+	})()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for Shiki round 1 MangaDetail")
+	}
+
+	gate.setDetailErr(nil)
+	act(func() { h.a.resendProgress(true) })()
+
+	f := &fakeShell{}
+	f.install(h.a)
+	setForTest(t, &quitWait, time.Hour)
+	var ready bool
+	act(func() { ready = h.a.readyToQuit() })()
+	if ready || h.a.quitting != quitFlushing {
+		t.Fatalf("expected quitFlushing while Shiki resend is in flight: ready=%v quitting=%v", ready, h.a.quitting)
+	}
+
+	unlock()
+	h.until("Shiki second round saved chapter 1 and finished quit", func() bool {
+		return f.quits == 1 && h.a.quitting == quitDone && len(h.a.unsaved.writes) == 0 && shikiRead(t, s.Admin(), targetManga, ch1)
+	})
+}

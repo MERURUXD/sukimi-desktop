@@ -333,7 +333,7 @@ type unsavedProgress struct {
 	writes        []progress.Write
 	err           error // Most recent write error.
 	sending       bool  // resendProgress is reading the server's state.
-	pendingResend bool  // resendProgress was deferred while libraryWriting was active.
+	pendingResend bool  // resendProgress was deferred while libraryWriting or sending was active.
 	pendingAgain  bool  // A deferred resend requested a fresh attempt (again == true).
 	// resent lists chapters already resent after another write succeeded. If that failed too, the next reconnect
 	// or an explicit retry tries again, not every page turn.
@@ -388,12 +388,9 @@ func (a *app) resendProgress(again bool) {
 	if a.conn == nil || !slices.ContainsFunc(u.writes, func(w progress.Write) bool { return !u.resent[w.Chapter] }) {
 		return
 	}
-	if a.libraryWriting {
+	if a.libraryWriting || u.sending {
 		u.pendingResend = true
 		u.pendingAgain = u.pendingAgain || again
-		return
-	}
-	if u.sending {
 		return
 	}
 	u.sending = true
@@ -451,6 +448,10 @@ func (a *app) resendProgress(again bool) {
 				sync.Set(w)
 			}
 			sync.Flush()
+			if u.pendingResend {
+				a.resumeDeferredResend()
+				return
+			}
 			a.settleQuit()
 		}
 	})
