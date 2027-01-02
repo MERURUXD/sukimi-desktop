@@ -1872,3 +1872,540 @@ func TestOfflineMoveUnblocksWhenSyncCancelledBySessionReset(t *testing.T) {
 		t.Errorf("moved store pending queue = %+v; want 1 preserved item after cancelled sync", pending)
 	}
 }
+
+// When returnOfflineRoot falls back to a cross-volume copy (confirm != nil), confirm() must keep
+// offlineMoving/offlineDirLocked/quitBlocked active without reopening the store prematurely, and
+// removeOld() must keep offlineCleaning/inflight/offlineDirLocked/quitBlocked active so concurrent
+// moves to the original target are blocked and deferred quit waits until cleanup finishes.
+func TestReturnOfflineRootCrossVolumeConfirmAndCleanupGateQuit(t *testing.T) {
+	from, to := t.TempDir(), t.TempDir()
+	addr := "https://offline.example"
+	acct := suwayomiAccount(addr)
+	st, err := offline.Open(from, acct, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutManga(offline.Manga{ID: 7, Title: "雨巷", Chapters: []offline.Chapter{{ID: 71, Order: 1, Name: "第 1 话"}}}, 1); err != nil {
+		t.Fatal(err)
+	}
+	w, err := st.Begin(7, 71)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Add([]byte("rollback-page-0")); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Commit(10); err != nil {
+		t.Fatal(err)
+	}
+
+	cleaned := make(chan struct{}, 1)
+	baseCrossMove := simulateCrossVolumeMove(t, cleaned)
+	confirmStarted := make(chan struct{}, 1)
+	releaseConfirm := make(chan struct{})
+	removeStarted := make(chan struct{}, 1)
+	releaseRemove := make(chan struct{})
+	confirmClosed := false
+	removeClosed := false
+	t.Cleanup(func() {
+		if !confirmClosed {
+			close(releaseConfirm)
+		}
+		if !removeClosed {
+			close(releaseRemove)
+		}
+	})
+
+	var moveCalls atomic.Int32
+	var rollbackToken string
+	moveOfflineRoot = func(srcRoot, dstRoot string) (func() (func() error, error), string, error) {
+		if moveCalls.Add(1) == 1 {
+			// First move (from -> to): simulate same-volume rename succeeding so saveConfig() failure triggers returnOfflineRoot.
+			if err := os.Rename(filepath.Join(srcRoot, "offline"), filepath.Join(dstRoot, "offline")); err != nil {
+				return nil, "", err
+			}
+			return nil, "", nil
+		}
+		// Rollback move (to -> from): simulate cross-volume copy fallback returning two-phase confirm/removeOld.
+		confirm, tok, err := baseCrossMove(srcRoot, dstRoot)
+		if err != nil {
+			return nil, "", err
+		}
+		rollbackToken = tok
+		return func() (func() error, error) {
+			confirmStarted <- struct{}{}
+			<-releaseConfirm
+			removeOld, err := confirm()
+			if err != nil || removeOld == nil {
+				return removeOld, err
+			}
+			return func() error {
+				removeStarted <- struct{}{}
+				<-releaseRemove
+				return removeOld()
+			}, nil
+		}, tok, nil
+	}
+	t.Cleanup(func() { moveOfflineRoot = offline.MoveRootOwned })
+
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	post := make(chan func(), 16)
+	var pickerCalls atomic.Int32
+	quitCalled := false
+	a := &app{
+		offlineRoot: from,
+		cfg:         &config{path: filepath.Join(blocker, "config.json"), Server: addr, OfflineDir: from},
+		off:         &offlineState{store: st},
+		post:        func(apply func()) { post <- apply },
+		shell: shell{
+			openFile: func(mygo.OpenDialogOptions) ([]string, error) {
+				pickerCalls.Add(1)
+				return []string{to}, nil
+			},
+			quit: func() { quitCalled = true },
+		},
+	}
+	if err := a.pickOfflineDir(); err != nil {
+		t.Fatal(err)
+	}
+	runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
+
+	// Advance until returnOfflineRoot enters phase 1 (confirm) and blocks there.
+	for started := false; !started; {
+		select {
+		case apply := <-post:
+			apply()
+		case <-confirmStarted:
+			started = true
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for returnOfflineRoot confirm() to start")
+		}
+	}
+
+	// Phase 1 assertions: offlineMoving, offlineDirLocked, quitBlocked, inflight must stay active and store must not reopen yet.
+	if !a.offlineMoving {
+		t.Fatal("expected offlineMoving == true while returnOfflineRoot confirm() is blocked")
+	}
+	if !a.offlineDirLocked() {
+		t.Fatal("expected offlineDirLocked() == true while returnOfflineRoot confirm() is blocked")
+	}
+	if !a.quitBlocked() {
+		t.Fatal("expected quitBlocked() == true while returnOfflineRoot confirm() is blocked")
+	}
+	if a.inflight.Load() <= 0 {
+		t.Fatalf("expected inflight > 0 while returnOfflineRoot confirm() is blocked; got %d", a.inflight.Load())
+	}
+	if a.off != nil || a.downloadJournal.reopening != nil {
+		t.Fatalf("store must not reopen before confirm() clears ownership marker: off=%v reopening=%v", a.off, a.downloadJournal.reopening)
+	}
+	if err := offline.VerifyCopyOwner(from, rollbackToken); err != nil {
+		t.Fatalf("expected ownership marker to still exist at from before confirm() finishes: %v", err)
+	}
+
+	// Release confirm() and advance until phase 2 (removeOld) blocks.
+	confirmClosed = true
+	close(releaseConfirm)
+	for started := false; !started; {
+		select {
+		case apply := <-post:
+			apply()
+		case <-removeStarted:
+			started = true
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for returnOfflineRoot removeOld() to start")
+		}
+	}
+
+	// Phase 2 assertions: store at from reopens immediately while offlineCleaning + inflight keep move and quit gated.
+	runPosts(t, post, "清理阻塞期间原位置离线存储已重开", func() bool {
+		return !a.offlineMoving && a.offlineCleaning && a.off != nil && a.off.store != nil
+	})
+	if !a.offlineDirLocked() {
+		t.Fatal("expected offlineDirLocked() == true while returnOfflineRoot removeOld() is blocked")
+	}
+	if !a.quitBlocked() {
+		t.Fatal("expected quitBlocked() == true while returnOfflineRoot removeOld() is blocked")
+	}
+	if a.inflight.Load() <= 0 {
+		t.Fatalf("expected inflight > 0 while returnOfflineRoot removeOld() is blocked; got %d", a.inflight.Load())
+	}
+	if err := offline.VerifyCopyOwner(from, rollbackToken); err == nil {
+		t.Fatal("expected ownership marker at from to be cleared once confirm() succeeded")
+	}
+	pageData, err := a.off.store.Page(71, 0)
+	if err != nil || string(pageData) != "rollback-page-0" {
+		t.Fatalf("reading offline page at from during background cleanup: data=%q err=%v", pageData, err)
+	}
+	if err := a.pickOfflineDir(); err != nil {
+		t.Fatalf("gated pickOfflineDir returned unexpected error: %v", err)
+	}
+	if pickerCalls.Load() != 1 {
+		t.Fatalf("concurrent pickOfflineDir should be blocked during returnOfflineRoot cleanup; pickerCalls=%d", pickerCalls.Load())
+	}
+	if a.readyToQuit() {
+		t.Fatal("quit should be deferred while returnOfflineRoot removeOld() is running")
+	}
+	if quitCalled || a.quitting == quitDone {
+		t.Fatalf("quit must not finish while returnOfflineRoot cleanup is blocked: quitCalled=%v quitting=%v", quitCalled, a.quitting)
+	}
+
+	// Release removeOld() and verify cleanup finishes, gates release, and deferred quit completes via settleQuit().
+	removeClosed = true
+	close(releaseRemove)
+	runPosts(t, post, "清理完成后释放门控并完成挂起退出", func() bool {
+		return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0 && quitCalled && a.quitting == quitDone
+	})
+	if _, err := os.Stat(filepath.Join(to, "offline")); !os.IsNotExist(err) {
+		t.Fatalf("old copy at to/offline should be removed after cleanup finishes, stat err = %v", err)
+	}
+}
+
+// While returnOfflineRoot's background removeOld() is blocked, a second move back to `to` must be blocked;
+// once cleanup completes, storage view is refreshed and a subsequent move to `to` preserves all offline data.
+func TestReturnOfflineRootCrossVolumeCleanupRefreshesStorageAndAllowsSafeRetryMove(t *testing.T) {
+	from, to := t.TempDir(), t.TempDir()
+	addr := "https://offline.example"
+	acct := suwayomiAccount(addr)
+	st, err := offline.Open(from, acct, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutManga(offline.Manga{ID: 7, Title: "雨巷", Chapters: []offline.Chapter{{ID: 71, Order: 1, Name: "第 1 话"}}}, 1); err != nil {
+		t.Fatal(err)
+	}
+	w, err := st.Begin(7, 71)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Add([]byte("retry-safe-page-0")); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Commit(10); err != nil {
+		t.Fatal(err)
+	}
+
+	cleaned := make(chan struct{}, 1)
+	baseCrossMove := simulateCrossVolumeMove(t, cleaned)
+	removeStarted := make(chan struct{}, 1)
+	releaseRemove := make(chan struct{})
+	removeClosed := false
+	t.Cleanup(func() {
+		if !removeClosed {
+			close(releaseRemove)
+		}
+	})
+
+	var moveCalls atomic.Int32
+	moveOfflineRoot = func(srcRoot, dstRoot string) (func() (func() error, error), string, error) {
+		switch moveCalls.Add(1) {
+		case 1:
+			// Initial same-volume move from -> to.
+			if err := os.Rename(filepath.Join(srcRoot, "offline"), filepath.Join(dstRoot, "offline")); err != nil {
+				return nil, "", err
+			}
+			return nil, "", nil
+		case 2:
+			// Rollback move to -> from falls back to cross-volume copy with blocked removeOld().
+			confirm, tok, err := baseCrossMove(srcRoot, dstRoot)
+			if err != nil {
+				return nil, "", err
+			}
+			return func() (func() error, error) {
+				removeOld, err := confirm()
+				if err != nil || removeOld == nil {
+					return removeOld, err
+				}
+				return func() error {
+					removeStarted <- struct{}{}
+					<-releaseRemove
+					return removeOld()
+				}, nil
+			}, tok, nil
+		default:
+			// Subsequent retry move from -> to once config is writable again.
+			return offline.MoveRootOwned(srcRoot, dstRoot)
+		}
+	}
+	t.Cleanup(func() { moveOfflineRoot = offline.MoveRootOwned })
+
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writableCfgPath := filepath.Join(t.TempDir(), "config.json")
+	post := make(chan func(), 32)
+	var pickerCalls atomic.Int32
+	a := &app{
+		section:     sectionSettings,
+		settingsTab: "storage",
+		offlineRoot: from,
+		cfg:         &config{path: filepath.Join(blocker, "config.json"), Server: addr, OfflineDir: from},
+		off:         &offlineState{store: st},
+		post:        func(apply func()) { post <- apply },
+		shell: shell{
+			openFile: func(mygo.OpenDialogOptions) ([]string, error) {
+				pickerCalls.Add(1)
+				return []string{to}, nil
+			},
+		},
+	}
+	if err := a.pickOfflineDir(); err != nil {
+		t.Fatal(err)
+	}
+	runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
+
+	for started := false; !started; {
+		select {
+		case apply := <-post:
+			apply()
+		case <-removeStarted:
+			started = true
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for returnOfflineRoot removeOld() to start")
+		}
+	}
+	runPosts(t, post, "清理阻塞期间原位置可用且保持锁定", func() bool {
+		return !a.offlineMoving && a.offlineCleaning && a.off != nil && a.off.store != nil
+	})
+	scanBeforeCleanupDone := a.storage.scan
+
+	// Concurrent move to `to` must be blocked while removeOld() is still deleting to/offline.
+	if err := a.pickOfflineDir(); err != nil {
+		t.Fatalf("gated pickOfflineDir returned unexpected error: %v", err)
+	}
+	if pickerCalls.Load() != 1 {
+		t.Fatalf("concurrent pickOfflineDir should be blocked while cleanup is active; pickerCalls=%d", pickerCalls.Load())
+	}
+
+	removeClosed = true
+	close(releaseRemove)
+	runPosts(t, post, "清理完成并刷新存储视图", func() bool {
+		return !a.offlineMoving && !a.offlineCleaning && a.storage.scan > scanBeforeCleanupDone
+	})
+	// Wait for any background storage scan to settle before starting the retry move.
+	runPosts(t, post, "等待存储扫描结束", func() bool {
+		return !a.storage.scanning && a.inflight.Load() == 0
+	})
+
+	// Make config writable and retry moving from -> to; data must arrive intact at to/offline.
+	a.cfg.path = writableCfgPath
+	if err := a.pickOfflineDir(); err != nil {
+		t.Fatal(err)
+	}
+	runPosts(t, post, "二次迁移至原目标目录完成", func() bool {
+		return pickerCalls.Load() == 2 && !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0 && a.offlineRoot == to && a.off != nil && a.off.store != nil
+	})
+	pageData, err := a.off.store.Page(71, 0)
+	if err != nil || string(pageData) != "retry-safe-page-0" {
+		t.Fatalf("offline data should remain intact after retry move to %q: data=%q err=%v", to, pageData, err)
+	}
+}
+
+// When returnOfflineRoot's confirm() fails (ErrMoveOwnerMismatch, os.ErrNotExist, or another error),
+// removeOld() must never run so the unique offline copy is never deleted. For ownership mismatch or
+// missing destination at `from`, fall back to `to` and reopen there; for other errors, keep `from`
+// while preserving `to/offline`.
+func TestReturnOfflineRootCrossVolumeConfirmFailurePreservesTarget(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		confirmErr     error
+		wantRootTarget bool
+	}{
+		{name: "owner_mismatch", confirmErr: offline.ErrMoveOwnerMismatch, wantRootTarget: true},
+		{name: "not_exist", confirmErr: os.ErrNotExist, wantRootTarget: true},
+		{name: "generic_io_error", confirmErr: errors.New("disk io error"), wantRootTarget: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			from, to := t.TempDir(), t.TempDir()
+			addr := "https://offline.example"
+			acct := suwayomiAccount(addr)
+			st, err := offline.Open(from, acct, addr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := st.PutManga(offline.Manga{ID: 7, Title: "雨巷", Chapters: []offline.Chapter{{ID: 71, Order: 1, Name: "第 1 话"}}}, 1); err != nil {
+				t.Fatal(err)
+			}
+			if err := st.Record(offline.Progress{Chapter: 71, Page: 5, At: 100}, true); err != nil {
+				t.Fatal(err)
+			}
+
+			var moveCalls atomic.Int32
+			var removeOldCalls atomic.Int32
+			moveOfflineRoot = func(srcRoot, dstRoot string) (func() (func() error, error), string, error) {
+				if moveCalls.Add(1) == 1 {
+					if err := os.Rename(filepath.Join(srcRoot, "offline"), filepath.Join(dstRoot, "offline")); err != nil {
+						return nil, "", err
+					}
+					return nil, "", nil
+				}
+				// Rollback copy from to -> from; for non-fallback error keep from/offline copy intact so it can reopen.
+				if !tc.wantRootTarget {
+					if err := os.CopyFS(filepath.Join(dstRoot, "offline"), os.DirFS(filepath.Join(srcRoot, "offline"))); err != nil {
+						return nil, "", err
+					}
+				}
+				return func() (func() error, error) {
+					return func() error {
+						removeOldCalls.Add(1)
+						return os.RemoveAll(filepath.Join(srcRoot, "offline"))
+					}, tc.confirmErr
+				}, "tok", nil
+			}
+			t.Cleanup(func() { moveOfflineRoot = offline.MoveRootOwned })
+
+			blocker := filepath.Join(t.TempDir(), "file")
+			if err := os.WriteFile(blocker, nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			post := make(chan func(), 16)
+			a := &app{
+				offlineRoot: from,
+				cfg:         &config{path: filepath.Join(blocker, "config.json"), Server: addr, OfflineDir: from},
+				off:         &offlineState{store: st},
+				post:        func(apply func()) { post <- apply },
+				shell: shell{
+					openFile: func(mygo.OpenDialogOptions) ([]string, error) { return []string{to}, nil },
+				},
+			}
+			if err := a.pickOfflineDir(); err != nil {
+				t.Fatal(err)
+			}
+			runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
+			runPosts(t, post, "确认失败后完成恢复并重开存储", func() bool {
+				return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
+			})
+
+			if removeOldCalls.Load() != 0 {
+				t.Fatalf("removeOld must not run when confirm() returns %v; calls=%d", tc.confirmErr, removeOldCalls.Load())
+			}
+			if _, err := os.Stat(filepath.Join(to, "offline")); err != nil {
+				t.Fatalf("to/offline must be preserved when confirm() fails: %v", err)
+			}
+			wantRoot := from
+			if tc.wantRootTarget {
+				wantRoot = to
+			}
+			if a.offlineRoot != wantRoot || a.cfg.OfflineDir != wantRoot {
+				t.Fatalf("after confirm error %v: root=%q cfg=%q; want %q", tc.confirmErr, a.offlineRoot, a.cfg.OfflineDir, wantRoot)
+			}
+			if got := a.off.store.Pending(); len(got) != 1 || got[0].Page != 5 {
+				t.Fatalf("reopened store should preserve offline progress; got %+v", got)
+			}
+			if !a.readyToQuit() {
+				t.Fatal("quit should not remain blocked after confirm() error recovery finishes")
+			}
+		})
+	}
+}
+
+// When returnOfflineRoot's removeOld() fails, the error is logged without losing the authoritative
+// copy at `from`, offlineCleaning and inflight are released, and deferred quit completes cleanly.
+func TestReturnOfflineRootCrossVolumeRemoveOldFailureDegradesSafely(t *testing.T) {
+	from, to := t.TempDir(), t.TempDir()
+	addr := "https://offline.example"
+	acct := suwayomiAccount(addr)
+	st, err := offline.Open(from, acct, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutManga(offline.Manga{ID: 7, Title: "雨巷", Chapters: []offline.Chapter{{ID: 71, Order: 1, Name: "第 1 话"}}}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Record(offline.Progress{Chapter: 71, Page: 6, At: 150}, true); err != nil {
+		t.Fatal(err)
+	}
+
+	cleaned := make(chan struct{}, 1)
+	baseCrossMove := simulateCrossVolumeMove(t, cleaned)
+	removeStarted := make(chan struct{}, 1)
+	releaseRemove := make(chan struct{})
+	removeClosed := false
+	t.Cleanup(func() {
+		if !removeClosed {
+			close(releaseRemove)
+		}
+	})
+
+	var moveCalls atomic.Int32
+	moveOfflineRoot = func(srcRoot, dstRoot string) (func() (func() error, error), string, error) {
+		if moveCalls.Add(1) == 1 {
+			if err := os.Rename(filepath.Join(srcRoot, "offline"), filepath.Join(dstRoot, "offline")); err != nil {
+				return nil, "", err
+			}
+			return nil, "", nil
+		}
+		confirm, tok, err := baseCrossMove(srcRoot, dstRoot)
+		if err != nil {
+			return nil, "", err
+		}
+		return func() (func() error, error) {
+			if _, err := confirm(); err != nil {
+				return nil, err
+			}
+			return func() error {
+				removeStarted <- struct{}{}
+				<-releaseRemove
+				return errors.New("permission denied")
+			}, nil
+		}, tok, nil
+	}
+	t.Cleanup(func() { moveOfflineRoot = offline.MoveRootOwned })
+
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	post := make(chan func(), 16)
+	quitCalled := false
+	a := &app{
+		offlineRoot: from,
+		cfg:         &config{path: filepath.Join(blocker, "config.json"), Server: addr, OfflineDir: from},
+		off:         &offlineState{store: st},
+		post:        func(apply func()) { post <- apply },
+		shell: shell{
+			openFile: func(mygo.OpenDialogOptions) ([]string, error) { return []string{to}, nil },
+			quit:     func() { quitCalled = true },
+		},
+	}
+	if err := a.pickOfflineDir(); err != nil {
+		t.Fatal(err)
+	}
+	runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
+
+	for started := false; !started; {
+		select {
+		case apply := <-post:
+			apply()
+		case <-removeStarted:
+			started = true
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for returnOfflineRoot removeOld() to start")
+		}
+	}
+	runPosts(t, post, "清理失败前原位置已重开", func() bool {
+		return !a.offlineMoving && a.offlineCleaning && a.off != nil && a.off.store != nil
+	})
+	if a.readyToQuit() {
+		t.Fatal("quit should be deferred while removeOld() is still running")
+	}
+
+	removeClosed = true
+	close(releaseRemove)
+	runPosts(t, post, "清理失败后释放门控并完成退出", func() bool {
+		return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0 && quitCalled && a.quitting == quitDone
+	})
+	if a.offlineRoot != from || a.cfg.OfflineDir != from {
+		t.Fatalf("authoritative location must remain at from after removeOld failure: root=%q cfg=%q", a.offlineRoot, a.cfg.OfflineDir)
+	}
+	reopened, err := offline.Open(from, acct, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := reopened.Pending(); len(got) != 1 || got[0].Page != 6 {
+		t.Fatalf("authoritative copy at from must preserve progress after removeOld failure; got %+v", got)
+	}
+}
