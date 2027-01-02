@@ -484,8 +484,8 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 			delete(p.cardW, id)
 		}
 	})
-	title := m.name(msgs)
-	card := ui.Column().Key("card:"+id).Role(ui.RoleGroup).Label(title).Focusable().Style(
+	key := "card:" + id
+	card := ui.Column().Key(key).Role(ui.RoleGroup).Focusable().Style(
 		style.Position(style.Absolute), style.Height(home.CardH), style.Radius(chromeR),
 		style.Left(func() float32 {
 			if lifted() {
@@ -563,7 +563,22 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 			style.Overflow(style.Clip)),
 	)
 	a.homeHold(p, d, grid, card, m)
-	a.rowMenu(card, "card:"+id, msgs.HomeModuleActionsQuoted(title), func() []menuItem { cur(); return a.homeCardMenu(p, m, at, n) })
+	items := func() []menuItem {
+		k := cur()
+		return a.homeCardMenu(p, k.mod, at, n)
+	}
+	// A shelf can change its name without changing its ID. Update the labels
+	// together while keeping the card and its edit controls mounted.
+	var shelfTitle *ui.Memo[string]
+	if id == homeLaterID || strings.HasPrefix(id, homeShelfPrefix) {
+		shelfTitle = ui.NewMemo(func() string { return cur().mod.name(msgs) })
+		card.Label(shelfTitle)
+		a.rowMenu(card, key, func() string { return msgs.HomeModuleActionsQuoted(shelfTitle.Get()) }, items)
+	} else {
+		title := m.name(msgs)
+		card.Label(title)
+		a.rowMenu(card, key, msgs.HomeModuleActionsQuoted(title), items)
+	}
 	card.OnKey(func(k ui.KeyEvent) bool {
 		if k.Mods != moveMods() || k.Key != ui.KeyLeft && k.Key != ui.KeyRight {
 			return false
@@ -625,7 +640,7 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 			return a.homeSpan(id)
 		}, func(span home.Span) {
 			if span >= 0 {
-				a.homeEditChrome(d, grid, m, frame)
+				a.homeEditChrome(d, grid, m, frame, shelfTitle)
 			}
 		})
 	})
@@ -792,13 +807,12 @@ const (
 )
 
 // Edit controls overlay the card contents: remove in the top left and resize in the bottom right.
-func (a *app) homeEditChrome(d *homeDrag, grid ui.Element, m homeModule, frame *ui.Memo[*homeFrame]) {
+func (a *app) homeEditChrome(d *homeDrag, grid ui.Element, m homeModule, frame *ui.Memo[*homeFrame], shelfTitle *ui.Memo[string]) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	msgs := locales.In(c.Locale())
-	title := m.name(msgs)
 	def := a.homeDefaults()
-	rm := ui.ButtonBase().Key("homeRemove").Label(msgs.HomeRemoveModule(title)).Tooltip(msgs.HomeRemoveFromHome()).
+	rm := ui.ButtonBase().Key("homeRemove").Tooltip(msgs.HomeRemoveFromHome()).
 		Style(style.Position(style.Absolute), style.Left(homeRemoveAt), style.Top(homeRemoveAt), style.Width(homeRemoveD), style.Height(homeRemoveD),
 			style.Radius(homeRemoveD/2), style.Align(style.Center), style.Justify(style.Center), style.ZIndex(2))
 	removeHov := ui.NewSignal(false)
@@ -814,7 +828,7 @@ func (a *app) homeEditChrome(d *homeDrag, grid ui.Element, m homeModule, frame *
 	if t.Dark {
 		ink, glow = style.RGBA(255, 255, 255, 0.9), style.RGBA(0, 0, 0, 0.5)
 	}
-	handle := ui.ButtonBase().Key("homeResize").Label(msgs.HomeResizeModule(title, next)).Tooltip(msgs.HomeResizeTooltip(next)).
+	handle := ui.ButtonBase().Key("homeResize").Tooltip(msgs.HomeResizeTooltip(next)).
 		Style(style.Position(style.Absolute), style.Right(0), style.Bottom(0), style.Width(homeHandleD), style.Height(homeHandleD), style.ZIndex(2), style.Cursor(style.CursorResizeEW)).
 		Children(func() {
 			for _, g := range iconResizeGlow {
@@ -822,6 +836,14 @@ func (a *app) homeEditChrome(d *homeDrag, grid ui.Element, m homeModule, frame *
 			}
 			ui.Icon(iconResizeHandle).Style(style.Width(homeHandleD), style.Height(homeHandleD), style.TextColor(ink), style.Position(style.Absolute), style.Left(0), style.Top(0))
 		})
+	if shelfTitle != nil {
+		rm.Label(func() string { return msgs.HomeRemoveModule(shelfTitle.Get()) })
+		handle.Label(func() string { return msgs.HomeResizeModule(shelfTitle.Get(), next) })
+	} else {
+		title := m.name(msgs)
+		rm.Label(msgs.HomeRemoveModule(title))
+		handle.Label(msgs.HomeResizeModule(title, next))
+	}
 	handle.OnShortcut(0, ui.KeyLeft, act(func() { a.setHomeLayout(home.SetSpan(a.cfg.Home, def, m.id, home.Half)) }))
 	handle.OnShortcut(0, ui.KeyRight, act(func() { a.setHomeLayout(home.SetSpan(a.cfg.Home, def, m.id, home.Full)) }))
 	// While dragging, show the span that would be committed on release beside the handle.

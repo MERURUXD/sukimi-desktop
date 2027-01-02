@@ -144,10 +144,23 @@ func (a *app) rowMenuOpen(key any) func() bool {
 	return live(func() bool { return a.menu != nil && a.menu.key == key })
 }
 
-func (a *app) rowMenu(e ui.Element, key any, label string, items func() []menuItem) bool {
+// A retained row can be renamed. Read its label when opening the menu,
+// keeping ordinary rows free of a label callback.
+type rowMenuLabel interface {
+	string | func() string
+}
+
+func rowMenuName[L rowMenuLabel](label L) string {
+	if s, ok := any(label).(string); ok {
+		return s
+	}
+	return any(label).(func() string)()
+}
+
+func (a *app) rowMenu[L rowMenuLabel](e ui.Element, key any, label L, items func() []menuItem) bool {
 	e.OnPointer(func(ev ui.PointerEvent) {
 		if ev.Kind == ui.PointerPress && ev.Button == 1 {
-			a.openMenuAtPoint(ev.Window, key, label, items())
+			a.openMenuAtPoint(ev.Window, key, rowMenuName(label), items())
 			if a.menu != nil {
 				a.menu.trigger = e
 			}
@@ -160,8 +173,8 @@ func (a *app) rowMenu(e ui.Element, key any, label string, items func() []menuIt
 
 // rowMenuKeys binds only keyboard context-menu shortcuts (Menu / Shift+F10) on e,
 // anchoring the menu to focus and restoring focus there on close.
-func (a *app) rowMenuKeys(e, focus ui.Element, key any, label string, items func() []menuItem) {
-	openKey := act(func() { a.openMenuAt(focus, key, label, items(), true) })
+func (a *app) rowMenuKeys[L rowMenuLabel](e, focus ui.Element, key any, label L, items func() []menuItem) {
+	openKey := act(func() { a.openMenuAt(focus, key, rowMenuName(label), items(), true) })
 	e.OnShortcut(0, ui.KeyContextMenu, openKey)
 	e.OnShortcut(ui.Shift, ui.KeyF10, openKey)
 }
