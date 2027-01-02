@@ -20,6 +20,9 @@ func loadLibraryWithWorks(ctx context.Context, conn backend.Conn) (backend.Libra
 		return lib, backend.WorkLibrary{}, err
 	}
 	supported, err := works.WorksSupported(ctx)
+	if ctx.Err() != nil {
+		return backend.Library{}, backend.WorkLibrary{}, ctx.Err()
+	}
 	if err != nil || !supported {
 		lib, err := conn.Library(ctx)
 		return lib, backend.WorkLibrary{}, err
@@ -30,6 +33,9 @@ func loadLibraryWithWorks(ctx context.Context, conn backend.Conn) (backend.Libra
 	projection, err := works.LibraryWorks(ctx)
 	if err != nil {
 		return backend.Library{}, backend.WorkLibrary{}, err
+	}
+	if ctx.Err() != nil {
+		return backend.Library{}, backend.WorkLibrary{}, ctx.Err()
 	}
 	// Without grouped favorites this projection already contains every
 	// source entry. Only grouped cards need a separate list for edits.

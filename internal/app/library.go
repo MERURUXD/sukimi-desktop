@@ -235,14 +235,25 @@ func (a *app) loadLibrary() {
 		a.libraryPending = true
 		return
 	}
+	a.cancelLibraryLoad()
 	a.libraryQuery++
 	query := a.libraryQuery
 	downloads := a.beginDownloadPageRead()
 	progressRevision := a.progressSnapshot()
-	s, ctx, read := a.conn, a.sessionCtx, a.libraryRead
+	parent := a.sessionCtx
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithCancel(parent)
+	a.libraryCancel = cancel
+	s, read := a.conn, a.libraryRead
 	a.busy = true
 	a.later(func() func() {
+		defer cancel()
 		lib, works, err := loadLibraryWithWorks(ctx, s)
+		if ctx.Err() != nil {
+			return nil
+		}
 		if read != nil {
 			read.Store(true) // Even on failure: the first push connection then retries, as a reconnect does.
 		}

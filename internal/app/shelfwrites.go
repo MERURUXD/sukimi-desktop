@@ -720,6 +720,7 @@ func (a *app) sendShelfOverrides(b bookshelf, keys []shelfWriteKey, ids []int, o
 	}
 	s.saving = true
 	s.readSeq++ // Supersede any read in flight.
+	s.cancelLoad()
 	ctx := a.sessionCtx
 	device := a.shelfDevice()
 	a.later(func() func() {

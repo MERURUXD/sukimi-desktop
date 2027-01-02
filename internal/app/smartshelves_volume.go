@@ -232,6 +232,9 @@ func legacyShelfVolume(ctx context.Context, p backend.SmartShelfPreviews, device
 	var pending map[int64][]int
 	checked := make(map[string]*backend.SmartShelfPreview)
 	for _, r := range list {
+		if ctx.Err() != nil {
+			return nil
+		}
 		if r.UnverifiedDownloads != nil || len(r.Unknown) == 0 || !shelves.HasDownloadDependentRule(r.Rules) ||
 			r.BackgroundBlock == shelves.BlockMissingCategory || r.BackgroundBlock == shelves.BlockInvalidRule {
 			continue
