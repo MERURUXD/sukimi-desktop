@@ -14,15 +14,21 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func relLuminance(c s.Color) float64 {
-	ch := func(v uint8) float64 {
-		f := float64(v) / 255.0
+// Pixel contrast checks use the same 256 sRGB channel values across every frame.
+var linearChannel = func() (values [256]float64) {
+	for v := range values {
+		f := float64(v) / 255
 		if f <= 0.03928 {
-			return f / 12.92
+			values[v] = f / 12.92
+		} else {
+			values[v] = math.Pow((f+0.055)/1.055, 2.4)
 		}
-		return math.Pow((f+0.055)/1.055, 2.4)
 	}
-	return 0.2126*ch(c.R) + 0.7152*ch(c.G) + 0.0722*ch(c.B)
+	return values
+}()
+
+func relLuminance(c s.Color) float64 {
+	return 0.2126*linearChannel[c.R] + 0.7152*linearChannel[c.G] + 0.0722*linearChannel[c.B]
 }
 
 func contrastRatio(a, b s.Color) float64 {
@@ -31,6 +37,21 @@ func contrastRatio(a, b s.Color) float64 {
 		la, lb = lb, la
 	}
 	return (la + 0.05) / (lb + 0.05)
+}
+
+func TestPixelContrastMatchesDirectCalculation(t *testing.T) {
+	for i := range 256 {
+		v := uint8(i)
+		bg := s.RGB(v, 255-v, v^0x55)
+		for _, c := range []s.Color{s.RGB(v, 0, 0), s.RGB(0, v, 0), s.RGB(0, 0, v), bg} {
+			if got, want := relLuminance(c), luminance(c); got != want {
+				t.Fatalf("luminance of %v: got %v, want %v", c, got, want)
+			}
+			if got, want := contrastRatio(c, bg), contrast(c, bg); got != want {
+				t.Fatalf("contrast of %v on %v: got %v, want %v", c, bg, got, want)
+			}
+		}
+	}
 }
 
 func TestKitTokenContrast(t *testing.T) {

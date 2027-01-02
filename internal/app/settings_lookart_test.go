@@ -419,7 +419,8 @@ func TestLookPreviewsFollowSettings(t *testing.T) {
 	fullGlass(t)
 	useGlassStyle(t, glassRegular)
 	h := lookHarness(t)
-	h.tt.Resize(860, 1000)
+	const width = 860
+	h.tt.Resize(width, 1000)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1, ReduceMotion: true}) // Keep the backdrop still, so that only a setting moves pixels.
 	h.settle()
 	snap := func() *image.RGBA {
@@ -451,6 +452,8 @@ func TestLookPreviewsFollowSettings(t *testing.T) {
 	// The row of the material is between the preview and this one.
 	at := row(zh.SettingsGlassReflect()).Y
 	top, bottom := at-settingsRowMinH-lookGlassH, at-1.5*settingsRowMinH
+	// Shade the full band compared by diff, with a pixel to spare for rounding.
+	sampleGlassClips(t, padClip(ui.Rect{Y: top, W: width, H: bottom - top}, 1))
 	for _, label := range []string{zh.SettingsGlassReflect(), zh.SettingsTopBlur()} {
 		off := snap()
 		clickSwitch(h, label)

@@ -46,16 +46,69 @@ func zoomTestCover() *ui.Bitmap {
 
 // shownCover is the box of the cover as drawn.
 func shownCover(h *harness) image.Rectangle {
-	img := h.tt.Image()
+	return zoomInkBounds(h.tt.Image(), zoomTestInk)
+}
+
+func zoomInkBounds(img *image.RGBA, ink color.RGBA) image.Rectangle {
+	if img.Rect.Empty() {
+		return image.Rectangle{}
+	}
+	// colorGap < 12 checks each RGB channel independently. Only the first
+	// and last matching pixels in a row can extend the bounding box.
+	near := func(c uint8) (match [256]bool) {
+		for i := range match {
+			match[i] = absDiffU8(uint8(i), c) < 12
+		}
+		return match
+	}
+	red, green, blue := near(ink.R), near(ink.G), near(ink.B)
 	var box image.Rectangle
-	for y := range img.Rect.Dy() {
-		for x := range img.Rect.Dx() {
-			if colorGap(img.RGBAAt(x, y), zoomTestInk) < 12 {
-				box = box.Union(image.Rect(x, y, x+1, y+1))
+	for y := img.Rect.Min.Y; y < img.Rect.Max.Y; y++ {
+		start := img.PixOffset(img.Rect.Min.X, y)
+		row := img.Pix[start : start+4*img.Rect.Dx()]
+		left, right := img.Rect.Max.X, img.Rect.Min.X
+		for i := 0; i < len(row); i += 4 {
+			if blue[row[i+2]] && green[row[i+1]] && red[row[i]] {
+				x := img.Rect.Min.X + i/4
+				left, right = min(left, x), x+1
 			}
+		}
+		if left < right {
+			box = box.Union(image.Rect(left, y, right, y+1))
 		}
 	}
 	return box
+}
+
+func TestZoomInkBounds(t *testing.T) {
+	if got := zoomInkBounds(&image.RGBA{}, zoomTestInk); got != (image.Rectangle{}) {
+		t.Fatalf("empty image: got %v", got)
+	}
+	img := image.NewRGBA(image.Rect(-4, 2, 6, 8))
+	pixel := img.SubImage(image.Rect(-3, 3, -2, 4)).(*image.RGBA)
+	for _, ink := range []color.RGBA{zoomTestInk, {80, 130, 190, 255}} {
+		for i := range 256 {
+			v := uint8(i)
+			for _, c := range []color.RGBA{{v, ink.G, ink.B, 255}, {ink.R, v, ink.B, 255}, {ink.R, ink.G, v, 0}} {
+				pixel.SetRGBA(-3, 3, c)
+				var want image.Rectangle
+				if colorGap(c, ink) < 12 {
+					want = pixel.Rect
+				}
+				if got := zoomInkBounds(pixel, ink); got != want {
+					t.Fatalf("pixel %v, ink %v: got %v, want %v", c, ink, got, want)
+				}
+			}
+		}
+	}
+	img.SetRGBA(-3, 3, zoomTestInk)
+	img.SetRGBA(3, 3, zoomTestInk)
+	img.SetRGBA(1, 6, zoomTestInk)
+	img.SetRGBA(5, 4, zoomTestInk) // Outside the crop, in the row padding.
+	crop := img.SubImage(image.Rect(-4, 3, 5, 7)).(*image.RGBA)
+	if got, want := zoomInkBounds(crop, zoomTestInk), image.Rect(-3, 3, 4, 7); got != want {
+		t.Fatalf("cropped image: got %v, want %v", got, want)
+	}
 }
 
 func boxGap(a, b image.Rectangle) int {
