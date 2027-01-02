@@ -362,6 +362,7 @@ func (a *app) showDetail(m *manga) *detail {
 	if m.work != nil {
 		m = a.shelfWorkSource(m)
 	}
+	a.cancelDetailSnapRefresh(m.id)
 	d := &detail{m: m, loading: true}
 	a.loadTrackPanel(m.id)
 	if old := a.detail; old != nil {
@@ -534,6 +535,9 @@ func (a *app) dropDetail() *detail {
 			d.cancelLoad()
 		}
 		d.cancelWorkDetail()
+		if d.m != nil {
+			a.cancelMangaTracking(d.m.id)
+		}
 		a.persistDetail(d)
 		if a.similar != nil && a.similar.origin == d && !a.similarKept(a.section) {
 			a.clearSimilar()

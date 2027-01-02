@@ -323,32 +323,76 @@ func (a *app) syncPageBookmarks(d *detail) {
 	}
 }
 
+type detailSnapRefresh struct {
+	cancel context.CancelFunc
+	m      *manga
+	again  bool
+}
+
+func (a *app) cancelDetailSnapRefresh(id int) {
+	if id <= 0 || a.detailSnapRefreshes == nil {
+		return
+	}
+	if r := a.detailSnapRefreshes[id]; r != nil {
+		delete(a.detailSnapRefreshes, id)
+		if r.cancel != nil {
+			r.cancel()
+		}
+	}
+}
+
+func (a *app) resetDetailSnapRefreshes() {
+	for id, r := range a.detailSnapRefreshes {
+		if r != nil && r.cancel != nil {
+			r.cancel()
+		}
+		delete(a.detailSnapRefreshes, id)
+	}
+	a.detailSnapRefreshes = nil
+}
+
 // refreshDetailSnap refreshes the saved chapter list after leaving a reader that opened directly from a snapshot.
 // The reader kept its list stable, so otherwise the next visit from Updates or History would still use that old list.
-// If progress changed during the fetch, repeat it. The saved callback patches in progress writes that complete later.
+// Keep at most one refresh in flight per manga and coalesce re-entries or progress writes into a single retry.
 func (a *app) refreshDetailSnap(m *manga) {
-	if a.snaps == nil || !a.inLibrary(m) {
+	if m == nil || a.snaps == nil || a.conn == nil || a.sessionCtx == nil || !a.inLibrary(m) {
+		return
+	}
+	if cur := a.detailSnapRefreshes[m.id]; cur != nil {
+		cur.m = m
+		cur.again = true
 		return
 	}
 	bookmarkRevision := a.bookmarkSnapshot()
 	downloadRevision := a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
-	s, ctx, id := a.conn, a.sessionCtx, m.id
+	reqCtx, reqCancel := context.WithCancel(a.sessionCtx)
+	entry := &detailSnapRefresh{cancel: reqCancel, m: m}
+	if a.detailSnapRefreshes == nil {
+		a.detailSnapRefreshes = map[int]*detailSnapRefresh{}
+	}
+	a.detailSnapRefreshes[m.id] = entry
+	s, id := a.conn, m.id
 	a.later(func() func() {
-		r, err := s.MangaDetail(ctx, id, false)
-		if err != nil {
-			return nil
-		}
+		defer reqCancel()
+		r, err := s.MangaDetail(reqCtx, id, false)
 		return func() {
+			if a.detailSnapRefreshes[id] != entry {
+				return
+			}
+			delete(a.detailSnapRefreshes, id)
+			if err != nil {
+				return
+			}
 			// A detail or reader reopened this title while the fetch ran; let that instance handle its own snapshot.
-			if open := a.readerDetail(); a.detail != nil && a.detail.m.id == m.id || open != nil && open.m.id == m.id {
+			if open := a.readerDetail(); a.detail != nil && a.detail.member(id) != nil || open != nil && open.m != nil && open.m.id == id {
 				return
 			}
-			if a.progressChanges.mangas[m.id].revision > progressRevision {
-				a.refreshDetailSnap(m)
+			if entry.again || a.progressChanges.mangas[id].revision > progressRevision {
+				a.refreshDetailSnap(entry.m)
 				return
 			}
-			d := &detail{m: m}
+			d := &detail{m: entry.m}
 			d.fill(r)
 			a.restoreBookmarks(d, bookmarkRevision)
 			a.restoreDetailDownloads(d, downloadRevision)

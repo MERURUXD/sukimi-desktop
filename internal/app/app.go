@@ -382,10 +382,11 @@ type app struct {
 	// An empty cacheRoot keeps covers and page images off disk (tests and demos); nil snaps disables local snapshots.
 	cacheRoot string
 	// releaseMemory returns freed memory to the system shortly; nil in tests.
-	releaseMemory func()
-	storage       storageView
-	pageCache     pageCache
-	snaps         *localsnap.Store
+	releaseMemory       func()
+	storage             storageView
+	pageCache           pageCache
+	snaps               *localsnap.Store
+	detailSnapRefreshes map[int]*detailSnapRefresh
 	// libraryStale means the library still shows its saved snapshot and cannot be edited until fresh data arrives.
 	libraryStale bool
 	upscale      upscaleState
@@ -472,6 +473,7 @@ func (a *app) resetSession() {
 		a.detail.cancelLoad()
 		a.detail.cancelWorkDetail()
 	}
+	a.resetDetailSnapRefreshes()
 	a.authProblem, a.authNotice = nil, nil
 	a.atLoginErr = nil
 	// Retry actions in toasts carry work and chapter IDs from the old session.

@@ -544,6 +544,9 @@ func (a *app) leaveReader() {
 		}
 	}
 	a.reader, a.screen, a.lead = nil, a.home(), nil
+	if d != nil && !a.shows(d) {
+		d.cancelLoad()
+	}
 	a.pace = paceState{} // Release the closed reader and its pages.
 	a.holdOpenChapters()
 	a.syncAwake()
