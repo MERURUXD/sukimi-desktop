@@ -453,6 +453,7 @@ func (a *app) detailForReadingWith(m *manga, chapterID int, from string, lookup 
 	bookmarkRevision := a.bookmarkSnapshot()
 	downloadRevision := a.downloadSnapshot()
 	a.cancelReaderRequest()
+	a.cancelDetailSnapRefresh(m.id)
 	a.readerRequest++
 	request := a.readerRequest
 	reqCtx, reqCancel := context.WithCancel(a.sessionCtx)
