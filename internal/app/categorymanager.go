@@ -114,6 +114,7 @@ func (a *app) loadCategoryManager() {
 	}
 	m.waiting = false
 	query := m.query
+	a.cancelLibraryLoad()
 	a.libraryQuery++
 	libraryQuery, downloadRevision := a.libraryQuery, a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()

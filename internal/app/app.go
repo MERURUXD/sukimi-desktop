@@ -444,11 +444,14 @@ func (a *app) cancelReaderRequest() {
 }
 
 // cancelLibraryLoad cancels any in-flight library load request and clears its tracked handle.
-func (a *app) cancelLibraryLoad() {
-	if a.libraryCancel != nil {
-		a.libraryCancel()
-		a.libraryCancel = nil
+// It reports whether an active load was canceled.
+func (a *app) cancelLibraryLoad() bool {
+	if a.libraryCancel == nil {
+		return false
 	}
+	a.libraryCancel()
+	a.libraryCancel = nil
+	return true
 }
 
 // stopSession cancels the active session context and retires session-owned upscale workers.

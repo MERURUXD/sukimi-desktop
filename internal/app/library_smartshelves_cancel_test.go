@@ -46,6 +46,8 @@ type refreshCancelStubConn struct {
 	peakActiveRPC atomic.Int64
 
 	worksSupportedFn func(ctx context.Context, call int64) (bool, error)
+	chaptersOfFn     func(ctx context.Context, manga []int) ([]backend.ChapterOf, error)
+	markChaptersFn   func(ctx context.Context, ids []int, read bool) ([]backend.Unread, error)
 }
 
 func newRefreshCancelStubConn() *refreshCancelStubConn {
@@ -321,6 +323,32 @@ func (c *refreshCancelStubConn) SmartShelvesForDevice(ctx context.Context, _ []i
 
 func (c *refreshCancelStubConn) PreviewSmartShelfForDevice(context.Context, int64, string, []backend.SmartShelfRule, []int) (backend.SmartShelfPreview, error) {
 	return backend.SmartShelfPreview{}, backend.ErrNotSupported
+}
+
+func (c *refreshCancelStubConn) ChaptersOf(ctx context.Context, manga []int) ([]backend.ChapterOf, error) {
+	if c.chaptersOfFn != nil {
+		return c.chaptersOfFn(ctx, manga)
+	}
+	out := make([]backend.ChapterOf, 0, len(manga))
+	for _, id := range manga {
+		out = append(out, backend.ChapterOf{ID: id*100 + 1, Manga: id, Read: false, LastPage: 3})
+	}
+	return out, nil
+}
+
+func (c *refreshCancelStubConn) MarkChapters(ctx context.Context, ids []int, read bool) ([]backend.Unread, error) {
+	if c.markChaptersFn != nil {
+		return c.markChaptersFn(ctx, ids, read)
+	}
+	return []backend.Unread{{Manga: 1, Count: 0}}, nil
+}
+
+func (c *refreshCancelStubConn) Categories(ctx context.Context) ([]backend.CategoryDetail, error) {
+	return nil, ctx.Err()
+}
+
+func (c *refreshCancelStubConn) TrackedMangas(context.Context, []int) ([]int, error) {
+	return nil, nil
 }
 
 func waitEntered(t *testing.T, ch <-chan struct{}, name string) {
@@ -652,5 +680,363 @@ func TestResetSessionCancelsInFlightLibraryAndSmartShelves(t *testing.T) {
 	}
 	if a.inflight.Load() != 0 {
 		t.Fatalf("inflight = %d, want 0", a.inflight.Load())
+	}
+}
+
+func drainUntil(t *testing.T, q *smartShelfQueue, done <-chan struct{}, label string) {
+	t.Helper()
+	timer := time.NewTimer(2 * time.Second)
+	defer timer.Stop()
+	for {
+		q.mu.Lock()
+		if len(q.tasks) > 0 {
+			batch := append([]func(){}, q.tasks...)
+			q.tasks = nil
+			q.mu.Unlock()
+			for _, fn := range batch {
+				fn()
+			}
+			continue
+		}
+		q.mu.Unlock()
+		select {
+		case <-done:
+			return
+		case <-q.ready:
+		case <-timer.C:
+			t.Fatalf("timed out waiting for %s", label)
+		}
+	}
+}
+
+func TestInitialLibraryLoadCanceledByWriteReplaysOnceAndPopulatesLibrary(t *testing.T) {
+	t.Run("single_write_replays_once_and_subsequent_idle_write_does_not_reload", func(t *testing.T) {
+		conn := newRefreshCancelStubConn()
+		conn.setVersion(2)
+
+		firstEntered := make(chan struct{})
+		firstCanceled := make(chan struct{})
+		writeEntered := make(chan struct{})
+		releaseWrite := make(chan struct{})
+		var releaseOnce sync.Once
+		unlockWrite := func() { releaseOnce.Do(func() { close(releaseWrite) }) }
+		t.Cleanup(unlockWrite)
+		var markCalls atomic.Int64
+
+		conn.worksSupportedFn = func(ctx context.Context, call int64) (bool, error) {
+			if call == 1 {
+				close(firstEntered)
+				<-ctx.Done()
+				conn.ctxCanceled.Add(1)
+				close(firstCanceled)
+				return false, ctx.Err()
+			}
+			return true, nil
+		}
+		conn.markChaptersFn = func(ctx context.Context, ids []int, read bool) ([]backend.Unread, error) {
+			if markCalls.Add(1) == 1 {
+				close(writeEntered)
+				<-releaseWrite
+			}
+			return []backend.Unread{{Manga: 1, Count: 0}}, nil
+		}
+
+		a, q := newSmartShelfTestApp(t, conn)
+		a.libraryRead = new(atomic.Bool)
+
+		// Initial load enters in-flight state.
+		a.loadLibrary()
+		<-firstEntered
+		if a.libraryLoaded || a.libraryRead.Load() {
+			t.Fatalf("initial load should still be in flight: loaded=%v read=%v", a.libraryLoaded, a.libraryRead.Load())
+		}
+
+		// Normal library write cancels the in-flight initial load.
+		a.markLibrary([]int{1}, true)
+		select {
+		case <-firstCanceled:
+		case <-time.After(2 * time.Second):
+			t.Fatal("initial loadLibrary was not canceled by markLibrary")
+		}
+		<-writeEntered
+
+		// Drain canceled load's callback while write is still in flight.
+		deadline := time.Now().Add(200 * time.Millisecond)
+		for a.inflight.Load() > 1 && time.Now().Before(deadline) {
+			q.drainOne(t)
+		}
+		if a.libraryRead.Load() {
+			t.Fatal("canceled initial load prematurely set libraryRead=true")
+		}
+		if a.libraryLoaded || len(a.mangas) != 0 {
+			t.Fatalf("canceled initial load mutated library state: loaded=%v mangas=%d", a.libraryLoaded, len(a.mangas))
+		}
+		if !a.libraryWriting || !a.libraryPending {
+			t.Fatalf("expected libraryWriting=true and libraryPending=true during write, got writing=%v pending=%v", a.libraryWriting, a.libraryPending)
+		}
+		if conn.libraryWorksCalls.Load() != 0 || conn.libraryCalls.Load() != 0 {
+			t.Fatalf("canceled initial load continued downstream: LibraryWorks=%d Library=%d", conn.libraryWorksCalls.Load(), conn.libraryCalls.Load())
+		}
+
+		// Finish the write: endLibraryWrite must replay exactly one effective loadLibrary.
+		unlockWrite()
+		q.drainAll(t, a)
+
+		if !a.libraryLoaded || !a.libraryRead.Load() {
+			t.Fatalf("library stayed unloaded after write replay: loaded=%v read=%v", a.libraryLoaded, a.libraryRead.Load())
+		}
+		if len(a.mangas) != 300 || a.mangaByID(1) == nil || a.mangaByID(1).unread != 2 {
+			t.Fatalf("replayed library did not populate expected entries: count=%d manga1=%v", len(a.mangas), a.mangaByID(1))
+		}
+		if conn.worksSupportedCalls.Load() != 2 || conn.libraryWorksCalls.Load() != 1 || conn.libraryCalls.Load() != 1 {
+			t.Fatalf("unexpected RPC counts after single replay: WorksSupported=%d LibraryWorks=%d Library=%d (want 2, 1, 1)",
+				conn.worksSupportedCalls.Load(), conn.libraryWorksCalls.Load(), conn.libraryCalls.Load())
+		}
+		if a.libraryPending || a.libraryWriting || a.libraryCancel != nil {
+			t.Fatalf("unexpected residual state after replay: pending=%v writing=%v cancelNil=%v", a.libraryPending, a.libraryWriting, a.libraryCancel == nil)
+		}
+
+		// A subsequent normal write when no load is in flight must not trigger a redundant library reload.
+		a.markLibrary([]int{1}, false)
+		q.drainAll(t, a)
+		if conn.worksSupportedCalls.Load() != 2 || conn.libraryWorksCalls.Load() != 1 || conn.libraryCalls.Load() != 1 {
+			t.Fatalf("idle write triggered redundant library reload: WorksSupported=%d LibraryWorks=%d Library=%d (want 2, 1, 1)",
+				conn.worksSupportedCalls.Load(), conn.libraryWorksCalls.Load(), conn.libraryCalls.Load())
+		}
+	})
+
+	t.Run("coalesces_multiple_load_requests_during_write", func(t *testing.T) {
+		conn := newRefreshCancelStubConn()
+		conn.setVersion(3)
+
+		firstEntered := make(chan struct{})
+		writeEntered := make(chan struct{})
+		releaseWrite := make(chan struct{})
+
+		conn.worksSupportedFn = func(ctx context.Context, call int64) (bool, error) {
+			if call == 1 {
+				close(firstEntered)
+				<-ctx.Done()
+				conn.ctxCanceled.Add(1)
+				return false, ctx.Err()
+			}
+			return true, nil
+		}
+		conn.markChaptersFn = func(ctx context.Context, ids []int, read bool) ([]backend.Unread, error) {
+			close(writeEntered)
+			<-releaseWrite
+			return []backend.Unread{{Manga: 1, Count: 0}}, nil
+		}
+
+		a, q := newSmartShelfTestApp(t, conn)
+		a.libraryRead = new(atomic.Bool)
+
+		a.loadLibrary()
+		<-firstEntered
+		a.markLibrary([]int{1}, true)
+		<-writeEntered
+
+		// Multiple loadLibrary calls while writing must coalesce into the single pending replay.
+		a.loadLibrary()
+		a.loadLibrary()
+		a.loadLibrary()
+		if conn.worksSupportedCalls.Load() != 1 {
+			t.Fatalf("loadLibrary dispatched RPC during write: WorksSupported=%d (want 1)", conn.worksSupportedCalls.Load())
+		}
+
+		close(releaseWrite)
+		q.drainAll(t, a)
+
+		if !a.libraryLoaded || !a.libraryRead.Load() || len(a.mangas) != 300 {
+			t.Fatalf("coalesced replay did not load library: loaded=%v read=%v mangas=%d", a.libraryLoaded, a.libraryRead.Load(), len(a.mangas))
+		}
+		if conn.worksSupportedCalls.Load() != 2 || conn.libraryWorksCalls.Load() != 1 || conn.libraryCalls.Load() != 1 {
+			t.Fatalf("coalescing failed: WorksSupported=%d LibraryWorks=%d Library=%d (want 2, 1, 1)",
+				conn.worksSupportedCalls.Load(), conn.libraryWorksCalls.Load(), conn.libraryCalls.Load())
+		}
+	})
+
+	t.Run("stale_completed_result_before_write_does_not_write_back", func(t *testing.T) {
+		conn := newRefreshCancelStubConn()
+		conn.setVersion(1)
+
+		writeEntered := make(chan struct{})
+		releaseWrite := make(chan struct{})
+		conn.markChaptersFn = func(ctx context.Context, ids []int, read bool) ([]backend.Unread, error) {
+			close(writeEntered)
+			<-releaseWrite
+			return []backend.Unread{{Manga: 1, Count: 0}}, nil
+		}
+
+		a, q := newSmartShelfTestApp(t, conn)
+		a.libraryRead = new(atomic.Bool)
+
+		// Start initial load #1 and wait until its RPC finishes and queues its UI apply callback,
+		// WITHOUT running that UI callback yet.
+		a.loadLibrary()
+		deadline := time.Now().Add(2 * time.Second)
+		for conn.libraryCalls.Load() < 1 && time.Now().Before(deadline) {
+			time.Sleep(2 * time.Millisecond)
+		}
+		if conn.libraryCalls.Load() != 1 {
+			t.Fatal("initial load #1 did not finish RPC")
+		}
+		// Wait until load #1 has posted its apply callback to q.
+		select {
+		case <-q.ready:
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for load #1 to post apply callback")
+		}
+
+		// Write starts before load #1's UI callback executes, superseding query #1.
+		conn.setVersion(5)
+		a.markLibrary([]int{1}, true)
+		<-writeEntered
+
+		// Run the queued stale apply callback from load #1: it must be ignored.
+		q.drainOne(t)
+		if a.libraryLoaded || len(a.mangas) != 0 {
+			t.Fatalf("stale load #1 wrote back after write superseded it: loaded=%v mangas=%d", a.libraryLoaded, len(a.mangas))
+		}
+
+		// Finish write: replay load #2 must populate fresh version 5.
+		close(releaseWrite)
+		q.drainAll(t, a)
+		if !a.libraryLoaded || len(a.mangas) != 300 || a.mangaByID(1).unread != 5 {
+			t.Fatalf("expected fresh version 5 after replay, got loaded=%v mangas=%d manga1=%v", a.libraryLoaded, len(a.mangas), a.mangaByID(1))
+		}
+	})
+
+	t.Run("multiple_writes_interrupting_replay_and_session_switch_do_not_leak_retry", func(t *testing.T) {
+		conn := newRefreshCancelStubConn()
+		conn.setVersion(4)
+
+		call1Entered := make(chan struct{})
+		call2Entered := make(chan struct{})
+		call2Canceled := make(chan struct{})
+		call4Entered := make(chan struct{})
+		write3Entered := make(chan struct{})
+		releaseWrite3 := make(chan struct{})
+		var markCalls atomic.Int64
+
+		conn.worksSupportedFn = func(ctx context.Context, call int64) (bool, error) {
+			switch call {
+			case 1:
+				close(call1Entered)
+				<-ctx.Done()
+				conn.ctxCanceled.Add(1)
+				return false, ctx.Err()
+			case 2:
+				close(call2Entered)
+				<-ctx.Done()
+				conn.ctxCanceled.Add(1)
+				close(call2Canceled)
+				return false, ctx.Err()
+			case 4:
+				close(call4Entered)
+				<-ctx.Done()
+				conn.ctxCanceled.Add(1)
+				return false, ctx.Err()
+			default:
+				return true, nil
+			}
+		}
+		conn.markChaptersFn = func(ctx context.Context, ids []int, read bool) ([]backend.Unread, error) {
+			if markCalls.Add(1) == 3 {
+				close(write3Entered)
+				<-releaseWrite3
+			}
+			return []backend.Unread{{Manga: 1, Count: 0}}, nil
+		}
+
+		a, q := newSmartShelfTestApp(t, conn)
+		a.libraryRead = new(atomic.Bool)
+
+		// Write #1 cancels initial load #1; when write #1 finishes, replay #2 starts and blocks.
+		a.loadLibrary()
+		<-call1Entered
+		a.markLibrary([]int{1}, true)
+		drainUntil(t, q, call2Entered, "replay #2 to enter WorksSupported")
+
+		// Write #2 interrupts in-flight replay #2; when write #2 finishes, replay #3 completes once.
+		a.markLibrary([]int{1}, false)
+		select {
+		case <-call2Canceled:
+		case <-time.After(2 * time.Second):
+			t.Fatal("replay #2 was not canceled by write #2")
+		}
+		q.drainAll(t, a)
+		if !a.libraryLoaded || !a.libraryRead.Load() || len(a.mangas) != 300 {
+			t.Fatalf("replay #3 did not populate library: loaded=%v read=%v mangas=%d", a.libraryLoaded, a.libraryRead.Load(), len(a.mangas))
+		}
+		if conn.worksSupportedCalls.Load() != 3 || conn.libraryWorksCalls.Load() != 1 || conn.libraryCalls.Load() != 1 {
+			t.Fatalf("unexpected RPC counts after interrupted replay: WorksSupported=%d LibraryWorks=%d Library=%d (want 3, 1, 1)",
+				conn.worksSupportedCalls.Load(), conn.libraryWorksCalls.Load(), conn.libraryCalls.Load())
+		}
+
+		// Session switch during a write that canceled an in-flight load must NOT trigger a retry in the new session.
+		a.loadLibrary() // call 4
+		<-call4Entered
+		a.markLibrary([]int{1}, true) // write #3: cancels call 4, sets libraryPending=true, blocks on releaseWrite3
+		<-write3Entered
+		if !a.libraryPending {
+			t.Fatal("expected libraryPending=true before session switch")
+		}
+
+		a.resetSession()
+		if a.libraryPending || a.libraryWriting || a.libraryCancel != nil {
+			t.Fatalf("resetSession did not clear library write/pending state: pending=%v writing=%v cancelNil=%v",
+				a.libraryPending, a.libraryWriting, a.libraryCancel == nil)
+		}
+
+		// Release old session's write #3 and drain: old callback must be dropped by gen check.
+		close(releaseWrite3)
+		q.drainAll(t, a)
+		if conn.worksSupportedCalls.Load() != 4 {
+			t.Fatalf("old session write triggered library reload after resetSession: WorksSupported=%d (want 4)", conn.worksSupportedCalls.Load())
+		}
+
+		// A fresh write in the new session (with no in-flight load) must not inherit any retry from the old session.
+		a.markLibrary([]int{1}, true)
+		q.drainAll(t, a)
+		if conn.worksSupportedCalls.Load() != 4 {
+			t.Fatalf("new session write inherited stale retry: WorksSupported=%d (want 4)", conn.worksSupportedCalls.Load())
+		}
+	})
+}
+
+func TestLoadCategoryManagerCancelsInFlightLibraryLoad(t *testing.T) {
+	conn := newRefreshCancelStubConn()
+	firstEntered := make(chan struct{})
+	firstCanceled := make(chan struct{})
+	conn.worksSupportedFn = func(ctx context.Context, call int64) (bool, error) {
+		if call == 1 {
+			close(firstEntered)
+			<-ctx.Done()
+			conn.ctxCanceled.Add(1)
+			close(firstCanceled)
+			return false, ctx.Err()
+		}
+		return true, nil
+	}
+
+	a, q := newSmartShelfTestApp(t, conn)
+	a.shelfDefs.loaded = true
+	a.libraryLoaded = true
+	a.loadLibrary()
+	<-firstEntered
+
+	a.loadCategoryManager()
+	select {
+	case <-firstCanceled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("loadCategoryManager did not cancel in-flight loadLibrary")
+	}
+	if a.libraryCancel != nil {
+		t.Fatal("loadCategoryManager left libraryCancel non-nil")
+	}
+	q.drainAll(t, a)
+	if conn.libraryWorksCalls.Load() != 0 {
+		t.Fatalf("canceled loadLibrary continued to LibraryWorks: %d", conn.libraryWorksCalls.Load())
 	}
 }

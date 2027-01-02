@@ -263,6 +263,7 @@ func (a *app) loadLibrary() {
 		if err != nil {
 			return func() {
 				if query == a.libraryQuery {
+					a.libraryCancel = nil
 					a.busy = false
 					if d := a.similarInfo; d != nil && d.recheckWork {
 						a.loadSimilarLinks() // Confirm against the last known library if the new snapshot failed.
@@ -281,6 +282,7 @@ func (a *app) loadLibrary() {
 			if query != a.libraryQuery {
 				return
 			}
+			a.libraryCancel = nil
 			wasStale := a.libraryStale
 			a.busy, a.libraryLoaded, a.libraryErr = false, true, nil
 			a.acceptShelfWorks(works)
