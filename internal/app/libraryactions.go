@@ -58,8 +58,10 @@ func (a *app) startLibraryWrite() bool {
 	if !a.startLibraryAction() {
 		return false
 	}
-	if a.busy && a.similarInfo != nil && a.similarInfo.recheckWork {
-		a.libraryPending = true // A regrouping is waiting for the snapshot this write supersedes.
+	if a.cancelLibraryLoad() || a.busy && a.similarInfo != nil && a.similarInfo.recheckWork {
+		// Replay the superseded library load once the write finishes so an in-flight initial load,
+		// remote-change refresh, or pending work regrouping is never silently dropped.
+		a.libraryPending = true
 	}
 	a.libraryQuery++
 	a.cancelReaderRequest()

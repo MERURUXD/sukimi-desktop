@@ -62,12 +62,20 @@ type smartShelvesState struct {
 
 	// readSeq discards out-of-order reads. A write moves it too, as it makes reads in flight outdated.
 	readSeq        uint64
+	loadCancel     context.CancelFunc
 	verifiedDuring uint64 // Shelf read during which a full inventory started and finished.
 	storeRev       uint64 // A store swap invalidates device drafts independently of saved shelf reads.
 
 	// workDuration resolves a primary manga ID to an estimated remaining reading
 	// duration. Defaults to unknown until reading-speed estimation (#374) is wired.
 	workDuration shelves.WorkDurationFunc
+}
+
+func (s *smartShelvesState) cancelLoad() {
+	if s != nil && s.loadCancel != nil {
+		s.loadCancel()
+		s.loadCancel = nil
+	}
 }
 
 func (a *app) ensureSmartShelves() *smartShelvesState {
@@ -166,10 +174,16 @@ func (a *app) loadSmartShelves() {
 		return
 	}
 
+	s.cancelLoad()
 	s.state = smartShelvesLoading
 	s.err = nil
 	s.readSeq++
-	ctx := a.sessionCtx
+	parent := a.sessionCtx
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithCancel(parent)
+	s.loadCancel = cancel
 	readSeq := s.readSeq
 	checkSupport := !s.supportKnown
 	device := a.shelfDevice()
@@ -177,8 +191,12 @@ func (a *app) loadSmartShelves() {
 	previews := s.previews
 
 	a.later(func() func() {
+		defer cancel()
 		if checkSupport {
 			supported, err := server.SmartShelvesSupported(ctx)
+			if ctx.Err() != nil {
+				return nil
+			}
 			if err != nil {
 				return func() {
 					if a.smartShelves != s || readSeq != s.readSeq {
@@ -200,20 +218,35 @@ func (a *app) loadSmartShelves() {
 				}
 			}
 		}
+		if ctx.Err() != nil {
+			return nil
+		}
 		p, _ := server.(backend.SmartShelfPreviews)
 		if p != nil && checkSupport {
 			previews, _ = p.SmartShelfPreviewSupported(ctx)
+			if ctx.Err() != nil {
+				return nil
+			}
 		}
 		if checkSupport && device.server != nil {
 			device.limit, _ = device.server.SmartShelfDeviceLimit(ctx)
+			if ctx.Err() != nil {
+				return nil
+			}
 		}
 		got, missingVolume, err := device.readWithVolume(ctx, server, 0)
+		if ctx.Err() != nil {
+			return nil
+		}
 		var legacyVolume map[int64][]int
 		if err == nil && checkLegacyVolume && device.limit > 0 {
 			if !previews {
 				p = nil
 			}
 			legacyVolume = legacyShelfVolume(ctx, p, device, got)
+			if ctx.Err() != nil {
+				return nil
+			}
 		}
 		return func() {
 			if a.smartShelves != s || readSeq != s.readSeq {
@@ -433,6 +466,7 @@ func (a *app) reorderSmartShelves(items []backend.SmartShelfOrder, done func([]b
 func (a *app) mutateSmartShelves(s *smartShelvesState, reload bool, write func(context.Context) error, apply, done func(error)) {
 	s.saving = true
 	s.readSeq++ // Supersede any read in flight.
+	s.cancelLoad()
 	ctx := a.sessionCtx
 	a.later(func() func() {
 		err := write(ctx)

@@ -235,14 +235,25 @@ func (a *app) loadLibrary() {
 		a.libraryPending = true
 		return
 	}
+	a.cancelLibraryLoad()
 	a.libraryQuery++
 	query := a.libraryQuery
 	downloads := a.beginDownloadPageRead()
 	progressRevision := a.progressSnapshot()
-	s, ctx, read := a.conn, a.sessionCtx, a.libraryRead
+	parent := a.sessionCtx
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithCancel(parent)
+	a.libraryCancel = cancel
+	s, read := a.conn, a.libraryRead
 	a.busy = true
 	a.later(func() func() {
+		defer cancel()
 		lib, works, err := loadLibraryWithWorks(ctx, s)
+		if ctx.Err() != nil {
+			return nil
+		}
 		if read != nil {
 			read.Store(true) // Even on failure: the first push connection then retries, as a reconnect does.
 		}
@@ -252,6 +263,7 @@ func (a *app) loadLibrary() {
 		if err != nil {
 			return func() {
 				if query == a.libraryQuery {
+					a.libraryCancel = nil
 					a.busy = false
 					if d := a.similarInfo; d != nil && d.recheckWork {
 						a.loadSimilarLinks() // Confirm against the last known library if the new snapshot failed.
@@ -270,6 +282,7 @@ func (a *app) loadLibrary() {
 			if query != a.libraryQuery {
 				return
 			}
+			a.libraryCancel = nil
 			wasStale := a.libraryStale
 			a.busy, a.libraryLoaded, a.libraryErr = false, true, nil
 			a.acceptShelfWorks(works)

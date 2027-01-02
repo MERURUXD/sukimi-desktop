@@ -134,6 +134,9 @@ func (d *shelfDevice) readWithVolume(ctx context.Context, server backend.SmartSh
 	if err != nil {
 		return nil, false, err
 	}
+	if ctx.Err() != nil {
+		return nil, false, ctx.Err()
+	}
 	if !needsShelfDevice(list, id) {
 		return list, false, nil
 	}
@@ -141,6 +144,9 @@ func (d *shelfDevice) readWithVolume(ctx context.Context, server backend.SmartSh
 	ids, err := d.chapters(id == 0)
 	if err != nil || len(ids) == 0 {
 		return list, missing, err
+	}
+	if ctx.Err() != nil {
+		return nil, false, ctx.Err()
 	}
 	got, err := d.server.SmartShelvesForDevice(ctx, ids)
 	if err != nil {

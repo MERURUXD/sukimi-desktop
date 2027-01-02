@@ -143,6 +143,7 @@ type app struct {
 	stripsUnder          *ui.Signal[int] // Cover strips scrolled under the sidebar.
 	trackSheet           *trackSheet
 	libraryQuery         int
+	libraryCancel        context.CancelFunc
 	libraryListed        int // The libraryQuery whose snapshot was last accepted.
 	removeConfirm        *librarySelection
 	removedLibrary       map[int]bool
@@ -442,6 +443,17 @@ func (a *app) cancelReaderRequest() {
 	a.readerReqDetail = nil
 }
 
+// cancelLibraryLoad cancels any in-flight library load request and clears its tracked handle.
+// It reports whether an active load was canceled.
+func (a *app) cancelLibraryLoad() bool {
+	if a.libraryCancel == nil {
+		return false
+	}
+	a.libraryCancel()
+	a.libraryCancel = nil
+	return true
+}
+
 // stopSession cancels the active session context and retires session-owned upscale workers.
 // Safe to call when no session has been initialized, repeatedly, or from quit fallback paths.
 func (a *app) stopSession() {
@@ -460,6 +472,10 @@ func (a *app) stopSession() {
 // state. The caller handles the connection and the next account.
 func (a *app) resetSession() {
 	a.cancelReaderRequest()
+	a.cancelLibraryLoad()
+	if a.smartShelves != nil {
+		a.smartShelves.cancelLoad()
+	}
 	if a.browse != nil {
 		a.browse.open.cancelRequest()
 	}
