@@ -7,9 +7,14 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// download marks the named chapters of source k as downloaded on the server.
+// download simulates the server's downloaded flags on source k's detail.
 func (u *unifiedHarness) download(k int, names ...string) {
 	u.t.Helper()
+	// The initial Shiki inventory is empty and would clear these flags if it arrived later.
+	u.until("initial download inventory", func() bool {
+		q := u.a.downloads
+		return q != nil && q.collection.byChapter != nil && !q.collection.loading && !q.collection.again
+	})
 	md := u.a.detail.member(u.ids[k])
 	act(func() {
 		for _, name := range names {
