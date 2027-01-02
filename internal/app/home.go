@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"slices"
 	"strconv"
 
@@ -13,10 +14,11 @@ import (
 )
 
 type homePage struct {
-	reads   []homeRead
-	anyRead bool // Distinguish no reading history from no current resume targets.
-	loaded  bool
-	loading bool
+	reads        []homeRead
+	anyRead      bool // Distinguish no reading history from no current resume targets.
+	loaded       bool
+	loading      bool
+	recentCancel context.CancelFunc
 	// Bump recentRev whenever Recent Reads is replaced by a response or snapshot, so widgets can distinguish data changes from gen invalidation.
 	recentRev int
 	err       catalogError
@@ -117,20 +119,59 @@ func (a *app) newHomePage(monthSeen bool) *homePage {
 	return p
 }
 
+// cancelInFlight cancels all active Home requests and clears their handles.
+func (p *homePage) cancelInFlight() {
+	if p == nil {
+		return
+	}
+	if p.recentCancel != nil {
+		p.recentCancel()
+		p.recentCancel = nil
+	}
+	if p.week.cancel != nil {
+		p.week.cancel()
+		p.week.cancel = nil
+	}
+	if p.stats.cancel != nil {
+		p.stats.cancel()
+		p.stats.cancel = nil
+	}
+	if p.stats.worksCancel != nil {
+		p.stats.worksCancel()
+		p.stats.worksCancel = nil
+	}
+}
+
+func (a *app) homeReqCtx() (context.Context, context.CancelFunc) {
+	base := a.sessionCtx
+	if base == nil {
+		base = context.Background()
+	}
+	return context.WithCancel(base)
+}
+
 func (a *app) loadHome(p *homePage) {
+	if p.recentCancel != nil {
+		p.recentCancel()
+		p.recentCancel = nil
+	}
 	p.gen++
 	gen := p.gen
 	p.loading, p.stale = true, false
 	a.loadWeek(p)
-	s, ctx := a.conn, a.sessionCtx
+	reqCtx, reqCancel := a.homeReqCtx()
+	p.recentCancel = reqCancel
+	s := a.conn
 	a.later(func() func() {
-		r, err := s.RecentReads(ctx)
+		defer reqCancel()
+		r, err := s.RecentReads(reqCtx)
 		return func() {
+			defer a.settleQuit() // Quit can wait for this fetch because widgets use its result.
 			if gen != p.gen {
 				return
 			}
+			p.recentCancel = nil
 			p.loading = false
-			defer a.settleQuit() // Quit can wait for this fetch because widgets use its result.
 			if err != nil {
 				p.err = detailOf(err)
 				return

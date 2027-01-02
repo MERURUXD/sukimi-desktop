@@ -598,9 +598,11 @@ func (a *app) savedAt(u backend.Unread, ids []int, past int64, change func(*chap
 func (a *app) homeStale() {
 	if p := a.homePage; p != nil {
 		p.stale = true
-		if p.loading || p.week.loading {
+		p.cancelInFlight()
+		if p.loading || p.week.loading || p.stats.loading {
 			p.gen++
-			p.loading, p.week.loading = false, false
+			p.stats.seq++
+			p.loading, p.week.loading, p.stats.loading = false, false, false
 		}
 	}
 }

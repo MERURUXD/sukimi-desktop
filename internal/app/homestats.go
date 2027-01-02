@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"math"
 	"slices"
@@ -60,16 +61,18 @@ var (
 var statsPage = 1000
 
 type homeStats struct {
-	reads   []statRead
-	gen     int // The Home generation for which this history was requested.
-	seq     int
-	loaded  bool
-	loading bool
-	err     error
-	rev     int
-	sum     home.Stats
-	sumKey  statsKey
-	sumRev  int // Advances when sum is rebuilt.
+	reads       []statRead
+	gen         int // The Home generation for which this history was requested.
+	seq         int
+	loaded      bool
+	loading     bool
+	cancel      context.CancelFunc
+	worksCancel context.CancelFunc
+	err         error
+	rev         int
+	sum         home.Stats
+	sumKey      statsKey
+	sumRev      int // Advances when sum is rebuilt.
 	// sumReads caches the last summary inputs after mapping works to representative members; sumLibrary records the library revision.
 	// Do not rebuild a year's summary for a library-only refresh that did not change the grouped reads or their source IDs.
 	sumReads   []home.StatRead
@@ -104,16 +107,30 @@ func (a *app) homeLazy(p *homePage) {
 
 func (a *app) loadStats(p *homePage) {
 	st := &p.stats
+	if st.cancel != nil {
+		st.cancel()
+		st.cancel = nil
+	}
+	if st.worksCancel != nil {
+		st.worksCancel()
+		st.worksCancel = nil
+	}
 	st.seq++
 	st.gen, st.loading = p.gen, true
 	seq, since := st.seq, home.StatsSince(a.now)
-	s, ctx := a.conn, a.sessionCtx
+	reqCtx, reqCancel := a.homeReqCtx()
+	st.cancel = reqCancel
+	s := a.conn
 	a.later(func() func() {
+		defer reqCancel()
 		var reads []statRead
 		var err error
 		for cursor := ""; ; {
+			if err = reqCtx.Err(); err != nil {
+				break
+			}
 			var page backend.Page[backend.Read]
-			page, err = s.History(ctx, backend.ReadsQuery{Cursor: cursor, Limit: statsPage, Since: since})
+			page, err = s.History(reqCtx, backend.ReadsQuery{Cursor: cursor, Limit: statsPage, Since: since})
 			if err != nil {
 				break
 			}
@@ -135,6 +152,7 @@ func (a *app) loadStats(p *homePage) {
 			if seq != st.seq {
 				return
 			}
+			st.cancel = nil
 			st.loading = false
 			if err != nil {
 				st.err = err
@@ -157,6 +175,10 @@ var errStatsIncomplete = errors.New("reading stats are incomplete")
 // Fetch titles and covers for works absent from the library, such as those read while browsing, and cache them as strays.
 func (a *app) loadStatWorks(p *homePage, seq int) {
 	st := &p.stats
+	if st.worksCancel != nil {
+		st.worksCancel()
+		st.worksCancel = nil
+	}
 	var ids []int
 	for _, r := range st.reads {
 		if a.statManga(r.Manga) == nil && !slices.Contains(ids, r.Manga) {
@@ -166,11 +188,18 @@ func (a *app) loadStatWorks(p *homePage, seq int) {
 	if len(ids) == 0 {
 		return
 	}
-	s, ctx := a.conn, a.sessionCtx
+	reqCtx, reqCancel := a.homeReqCtx()
+	st.worksCancel = reqCancel
+	s := a.conn
 	a.later(func() func() {
-		found, err := s.MangaSummaries(ctx, ids)
+		defer reqCancel()
+		found, err := s.MangaSummaries(reqCtx, ids)
 		return func() {
-			if err != nil || seq != st.seq {
+			if seq != st.seq {
+				return
+			}
+			st.worksCancel = nil
+			if err != nil {
 				return
 			}
 			for _, n := range found {

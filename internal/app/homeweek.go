@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"math"
 	"reflect"
@@ -104,6 +105,7 @@ type homeWeek struct {
 	seq       int
 	loaded    bool
 	loading   bool
+	cancel    context.CancelFunc
 	err       error
 	monthSeen bool // Once the month view or widget needs the month range, retain that earlier fetch boundary.
 
@@ -234,17 +236,27 @@ func (w *homeWeek) work(id int, title, cover, source string) {
 
 func (a *app) loadWeek(p *homePage) {
 	w := &p.week
+	if w.cancel != nil {
+		w.cancel()
+		w.cancel = nil
+	}
 	w.seq++
 	gen, seq, start, asOf := p.gen, w.seq, home.Since(a.now, w.monthSeen), home.WeekStart(a.now)
 	w.loading, w.want, w.asOf = true, start, asOf
-	s, ctx := a.conn, a.sessionCtx
+	reqCtx, reqCancel := a.homeReqCtx()
+	w.cancel = reqCancel
+	s := a.conn
 	a.later(func() func() {
+		defer reqCancel()
 		var ups []home.Update
 		var err error
 		works := map[int]weekWork{}
 		for cursor := ""; ; {
+			if err = reqCtx.Err(); err != nil {
+				break
+			}
 			var page backend.Page[backend.Update]
-			page, err = s.Updates(ctx, backend.UpdatesQuery{Cursor: cursor, Limit: weekPage, Since: start})
+			page, err = s.Updates(reqCtx, backend.UpdatesQuery{Cursor: cursor, Limit: weekPage, Since: start})
 			if err != nil {
 				break
 			}
@@ -271,6 +283,7 @@ func (a *app) loadWeek(p *homePage) {
 			if gen != p.gen || seq != w.seq {
 				return
 			}
+			w.cancel = nil
 			w.loading = false
 			if err != nil {
 				w.err = err

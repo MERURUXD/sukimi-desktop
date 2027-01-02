@@ -533,7 +533,10 @@ func (a *app) resetSession() {
 		a.stats.cancelSlice()
 		a.stats = nil
 	}
-	a.homePage = nil
+	if a.homePage != nil {
+		a.homePage.cancelInFlight()
+		a.homePage = nil
+	}
 	a.barHomeID, a.barChapterID = 0, 0
 	a.search, a.searchInput, a.downloads = nil, "", nil
 	a.downloadJournal.reopening = nil
