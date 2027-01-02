@@ -24047,6 +24047,18 @@ func (msgs Messages) SettingsOfflineMoveRollbackSaveFailed() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineMoveRollbackSaveFailed", nil)
 }
 
+// SettingsOfflineMoveReturnSaveFailed says "回滚到原位置失败且无法保存设置，完整离线副本仍保留在 {path}…"
+// in the language the app shows.
+func SettingsOfflineMoveReturnSaveFailed(path string) string {
+	return Catalog.Say("settingsOfflineMoveReturnSaveFailed", map[string]any{"path": path})
+}
+
+// SettingsOfflineMoveReturnSaveFailed says "回滚到原位置失败且无法保存设置，完整离线副本仍保留在 {path}…"
+// in the language of msgs.
+func (msgs Messages) SettingsOfflineMoveReturnSaveFailed(path string) string {
+	return Catalog.Format(msgs.locale, "settingsOfflineMoveReturnSaveFailed", map[string]any{"path": path})
+}
+
 // SettingsOfflineDamagedWork says "《{title}》的离线清单已损坏，暂时看不到。文件都保留在 {folder}"
 // in the language the app shows.
 func SettingsOfflineDamagedWork(title string, folder string) string {
