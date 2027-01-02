@@ -105,9 +105,10 @@ func newBookmarkHarness(t *testing.T, titles []string, marks []bookmarkMark) *bo
 			t.Fatal(err)
 		}
 	}
-	b.harness = newHarnessAt(t, "NONE", nil, "", nil, bookmarkNow())
 	inner := b.s.Shiki.Handler()
-	b.url = startMemServer(t, b.downable(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { b.serve(w, r, inner, at) })))
+	b.harness = newHarnessAt(t, "NONE", nil, "", func(_ http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { b.serve(w, r, inner, at) })
+	}, bookmarkNow())
 	t.Cleanup(b.s.Shiki.CloseStreams)
 	return b
 }
