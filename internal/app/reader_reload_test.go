@@ -697,8 +697,11 @@ func TestReloadChapterStripPreservesIntraPageScrollOffset(t *testing.T) {
 			h.post(act(func() { h.a.show(3) }))
 			h.until("strip settled at ch2 page 1 top", func() bool {
 				first, last := r.list.Visible()
+				// The shorter images can still be taller than placeholders.
+				// Measure the original heights before testing that they shrink.
 				return r.here().id == ch2 && r.index == 3 && first == 3 && last >= 3 &&
-					r.pages[3].image != nil && r.list.state().Y() > 0
+					r.pages[3].image != nil && r.list.state().Y() > 0 &&
+					(!tc.shrinkCh1Height || r.pages[1].aspect > 0 && r.pages[2].aspect > 0)
 			})
 			h.tt.Frame()
 			h.tt.Frame()
