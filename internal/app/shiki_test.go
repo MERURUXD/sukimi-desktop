@@ -754,7 +754,7 @@ func main() {}
 			return
 		}
 		outPath := filepath.Join(dir, "plugin.wasm")
-		cmd := exec.Command("go", "build", "-buildmode=c-shared", "-o", outPath, ".")
+		cmd := exec.Command("go", "build", "-buildvcs=false", "-buildmode=c-shared", "-o", outPath, ".")
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "GOOS=wasip1", "GOARCH=wasm", "CGO_ENABLED=0")
 		if output, err := cmd.CombinedOutput(); err != nil {
