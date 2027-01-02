@@ -170,7 +170,7 @@ func (a *app) stableUpdateRow(m locales.Messages) {
 func (a *app) devUpdateSettings(m locales.Messages) {
 	settingsSection("", "", func() {
 		opts := [][2]string{{updateChannelDev, m.SettingsUpdateChannelDev()}, {updateChannelOff, m.SettingsUpdateChannelOff()}}
-		a.settingPickTip("update-channel", m.SettingsUpdateChannel(), staticTip("update-channel", m.SettingsUpdateChannelHint()),
+		a.settingPickTip("update-channel", m.SettingsUpdateChannel(), nil,
 			func() [][2]string { return opts }, live(func() string { return a.cfg.updateChannel() }),
 			live(func() bool { u := a.updater(); return u.phase == updDownloading || u.phase == updReady }), a.setUpdateChannel)
 		settingsShow(live(a.devUpdates), func() {

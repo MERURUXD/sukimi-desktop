@@ -91,7 +91,7 @@ func (a *app) offlineSettings() {
 			return strconv.Itoa(offlineDefaultGB)
 		}
 		a.settingTextLive("offline-limit", m.SettingsOfflineLimit(), "", limit,
-			textOpts{number: true, unit: "GB", tip: staticTip("offline-limit", m.SettingsOfflineLimitHint())}, func(v string) error {
+			textOpts{number: true, unit: "GB"}, func(v string) error {
 				n, err := strconv.Atoi(v)
 				if err != nil || n < 1 {
 					return catalogError(locales.Messages.SettingsOfflineLimitError)

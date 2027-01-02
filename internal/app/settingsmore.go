@@ -384,7 +384,7 @@ func (a *app) extensionSettings() {
 		count   int
 		change  backend.StoreKeyChange
 	}
-	settingsSectionTip(m.SettingsExtensionStores(), staticTip("extension-stores", m.SettingsTrustedRepositories()), func() {
+	settingsSection(m.SettingsExtensionStores(), "", func() {
 		ui.DynamicOn(live(func() extViewKey {
 			rem := ""
 			if e.remove != nil {

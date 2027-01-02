@@ -36,17 +36,18 @@ func TestStorageListsBookmarkImages(t *testing.T) {
 	h.openSettings(zh.SettingsTabStorage())
 	h.until("usage", func() bool { return h.a.storage.usage != nil })
 	st := &h.a.storage
-	if n := st.usage[originals]; n < 5<<20 || n > 5<<20+8<<10 {
-		t.Fatalf("originals: %d", n)
+	// The one bookmarks row counts the other halves of spreads too.
+	if n := st.usage[originals]; n < 6<<20 || n > 6<<20+16<<10 {
+		t.Fatalf("originals and other halves: %d", n)
 	}
-	if n := st.usage[mates]; n < 1<<20 || n > 1<<20+8<<10 {
-		t.Fatalf("other halves: %d", n)
+	if _, ok := st.usage[mates]; ok {
+		t.Fatal("the other halves must not be counted a second time")
 	}
 	var total int64
 	for _, n := range st.usage {
 		total += n
 	}
-	both := sizeText(zh, st.usage[originals]+st.usage[mates])
+	both := sizeText(zh, st.usage[originals])
 	h.until("overview", func() bool { return h.tt.HasText(both) && h.tt.HasText(sizeText(zh, total)) })
 	shot := func(name string) {
 		if dir := os.Getenv("SUKIMI_STORAGE_SHOTS"); dir != "" {
@@ -61,7 +62,7 @@ func TestStorageListsBookmarkImages(t *testing.T) {
 	shot("overview")
 	h.click(zh.SettingsStorageBookmarks())
 	h.until("bookmark images", func() bool {
-		return h.tt.HasText(st.hint(zh, originals)) && h.tt.HasText(st.hint(zh, mates))
+		return h.tt.HasText(st.hint(zh, originals))
 	})
 	shot("bookmarks")
 

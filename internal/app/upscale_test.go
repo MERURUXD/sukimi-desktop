@@ -1124,15 +1124,14 @@ func TestSettingsCoreMLInstallsAndSwitchesModels(t *testing.T) {
 	h.a.upscale.manager = upscale.NewManagerWith(h.a.upscalePluginRoot(), srv.Client(), []upscale.EngineSpec{span, waifu})
 	h.openSettings(zh.SettingsTabRead())
 	if !h.tt.HasText(zh.SettingsUpscaleModelIJaNaiV3SPAN()) || !h.tt.HasText(zh.SettingsUpscaleModelWaifu2xV3Art()) ||
-		h.tt.HasText(zh.SettingsUpscaleEngineCoreMLWaifuHint()) || h.tt.HasText(zh.SettingsUpscaleModelAnimeSharpV4()) {
-		t.Fatal("Core ML settings should show two separate models with the compilation notice inside the info tip")
+		h.tt.HasText(zh.SettingsUpscaleModelAnimeSharpV4()) {
+		t.Fatal("Core ML settings should show two separate models")
 	}
-	waifuTip := zh.SettingsTipAria(zh.SettingsUpscaleModelWaifu2xV3Art())
-	scrollInto(h, waifuTip)
-	h.click(waifuTip)
-	h.until("coreml compilation notice shown inside tip", func() bool { return h.tt.HasText(zh.SettingsUpscaleEngineCoreMLWaifuHint()) })
-	h.tt.Key(0, ui.KeyEscape)
-	h.until("coreml tip closed", func() bool { return !settingTipOpen("upscale-engine-coreml-waifu") })
+	for _, name := range []string{zh.SettingsUpscaleModelIJaNaiV3SPAN(), zh.SettingsUpscaleModelWaifu2xV3Art()} {
+		if _, ok := h.tt.AccessNamed(zh.SettingsTipAria(name)); ok {
+			t.Fatalf("Core ML engine %q should not carry an info tip", name)
+		}
+	}
 	install := func(spec upscale.EngineSpec) {
 		t.Helper()
 		button := zh.SettingsUpscaleInstall(sizeText(zh, spec.ArchiveBytes))

@@ -137,11 +137,8 @@ func (a *app) scanStorage() {
 	a.later(func() func() {
 		defer cancel()
 		sizes := map[string]int64{}
-		add := func(path string, skip ...string) bool {
-			if ctx.Err() != nil {
-				return false
-			}
-			n := storageUsageWalk(ctx, walk, path, skip...)
+		// publish records n as the size of the row that shows path.
+		publish := func(path string, n int64) bool {
 			if ctx.Err() != nil {
 				return false
 			}
@@ -158,6 +155,13 @@ func (a *app) scanStorage() {
 			})
 			return true
 		}
+		count := func(path string, skip ...string) int64 {
+			if ctx.Err() != nil {
+				return -1
+			}
+			return storageUsageWalk(ctx, walk, path, skip...)
+		}
+		add := func(path string, skip ...string) bool { return publish(path, count(path, skip...)) }
 		ok := true
 		if ok && local != "" {
 			downloads, cache := filepath.Join(local, "downloads"), filepath.Join(local, "cache", "images")
@@ -166,11 +170,18 @@ func (a *app) scanStorage() {
 		if ok && offline != "" {
 			ok = add(filepath.Join(offline, "offline"))
 		}
-		for _, path := range bookmarks {
-			if !ok {
-				break
+		// One row covers the originals and the other halves of spreads.
+		if ok && len(bookmarks) > 0 {
+			var total int64
+			for _, path := range bookmarks {
+				n := count(path)
+				if n < 0 {
+					total = -1
+					break
+				}
+				total += n
 			}
-			ok = add(path)
+			ok = publish(bookmarks[0], total)
 		}
 		if ok && images != "" {
 			ok = add(filepath.Join(images, "covers")) && add(filepath.Join(images, "pages"))
@@ -361,7 +372,7 @@ func (a *app) storageBody(m locales.Messages, row func(title, path, root string,
 		}
 	case pageBookmarkStorage:
 		if root := a.bookmarkMediaRoot(); root != "" {
-			settingsSectionTip(m.SettingsStorageBookmarks(), staticTip("storage-bookmarks", m.SettingsStorageBookmarksHint()), func() {
+			settingsSection(m.SettingsStorageBookmarks(), "", func() {
 				settingsDynamicOn(live(func() bookmarkMediaBannerKey {
 					return a.bookmarkMediaBanner(m)
 				}), func(b bookmarkMediaBannerKey) {
@@ -375,7 +386,6 @@ func (a *app) storageBody(m locales.Messages, row func(title, path, root string,
 					settingsProblem(b.text, nil)
 				})
 				row(m.SettingsStorageOriginals(), bookmarkmedia.Root(root), root, nil)
-				row(m.SettingsStorageMates(), bookmarkMateRoot(root), root, nil)
 			})
 		}
 	case pageImageStorage:
@@ -433,7 +443,6 @@ func (a *app) storageParts(m locales.Messages) (parts []storagePart) {
 	if root := a.bookmarkMediaRoot(); root != "" {
 		parts = append(parts, storagePart{page: pageBookmarkStorage, label: m.SettingsStorageBookmarks(), leaves: []storageLeaf{
 			{bookmarkmedia.Root(root), m.SettingsStorageOriginals()},
-			{bookmarkMateRoot(root), m.SettingsStorageMates()},
 		}})
 	}
 	if root := a.imageRoot(); root != "" {

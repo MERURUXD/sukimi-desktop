@@ -1,7 +1,9 @@
 package app
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -504,8 +506,8 @@ func (a *app) nsfwMarksUnready(m locales.Messages, showLoading bool) {
 func (a *app) nsfwMarksPage() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	ui.Dynamic(func() {
-		epoch.Get()
+	// Rebuild only when what the page shows changes: a rebuild on every click would discard an open info tip.
+	ui.DynamicOn(live(a.nsfwMarksPageKey), func(string) {
 		if !a.marksReady(marks.NSFW) {
 			settingsSection("", "", func() { a.nsfwMarksUnready(m, true) })
 			return
@@ -540,6 +542,25 @@ func (a *app) nsfwMarksPage() {
 			})
 		}
 	})
+}
+
+// nsfwMarksPageKey sums up everything nsfwMarksPage reads while building. Category switches read their values live.
+func (a *app) nsfwMarksPageKey() string {
+	if !a.marksReady(marks.NSFW) {
+		l := a.marks.loads[marks.NSFW]
+		return fmt.Sprint("unready", a.marks.noUser, l != nil && l.busy, l != nil && l.err != nil)
+	}
+	cats, sources := a.nsfwTargets()
+	k := a.nsfwMarks()
+	var b strings.Builder
+	for _, cat := range cats {
+		fmt.Fprintf(&b, "c%d %q;", cat.id, cat.name)
+	}
+	for _, sr := range sources {
+		mark, set := k.Sources[sr.id]
+		fmt.Fprintf(&b, "s%v %q %q %v %v %v %v;", sr.id, sr.name, sr.lang, sr.rating, set, mark, a.nsfwKeyPending(marks.NSFWSourceKey(sr.id)))
+	}
+	return b.String()
 }
 
 func (a *app) nsfwSourceSetting(m locales.Messages, sr source, key string) {

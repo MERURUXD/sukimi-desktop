@@ -466,12 +466,8 @@ func (a *app) koSyncSettings(s *syncView, section func(settingsGroup, *settingTi
 	m := locales.In(c.Locale())
 	title := settingsGroupKOReader
 	ko := s.snap.KoSyncStatus
-	var tip *settingTip
-	if !ko.IsLoggedIn {
-		tip = staticTip("ko-sync", m.SettingsKOIntro())
-	}
 	connFn := live(func() bool { return s.reloading() || s.connecting || s.err != nil })
-	section(title, tip, func() {
+	section(title, nil, func() {
 		if ko.IsLoggedIn {
 			who, addr := m.SettingsKOConnected(), ""
 			if ko.Username != nil {

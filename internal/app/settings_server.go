@@ -180,7 +180,7 @@ func (a *app) serverConfSettings() {
 				func(p *backend.ServerSettingsPatch, n *int) { p.UpdateSourcesAtOnce = n })
 		})
 		settingsSection("", "", func() {
-			oneToTen("server-downloads-at-once", m.SettingsServerDownloadsAtOnce(), staticTip("server-downloads-at-once", m.SettingsServerDownloadsAtOnceHint()), func() int { return f.settings.DownloadsAtOnce },
+			oneToTen("server-downloads-at-once", m.SettingsServerDownloadsAtOnce(), nil, func() int { return f.settings.DownloadsAtOnce },
 				func(p *backend.ServerSettingsPatch, n *int) { p.DownloadsAtOnce = n })
 			count("server-downloads-cap", locales.Messages.SettingsServerDownloadsCap, "", staticTip("server-downloads-cap", m.SettingsServerDownloadsCapHint()), m.SettingsMegabyteUnit(), func() int { return f.settings.DownloadsMaxMiB },
 				func(p *backend.ServerSettingsPatch, n *int) { p.DownloadsMaxMiB = n })

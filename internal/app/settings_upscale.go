@@ -154,7 +154,7 @@ func (a *app) upscaleStorageRows(m locales.Messages) {
 		return strconv.Itoa(upscaleCacheLimitDefaultMB)
 	}
 	a.settingTextLive("upscale-cache-limit", m.SettingsUpscaleCacheLimit(), "", limit,
-		textOpts{number: true, unit: "MB", tip: staticTip("upscale-cache-limit", m.SettingsUpscaleCacheLimitHint())}, func(v string) error {
+		textOpts{number: true, unit: "MB"}, func(v string) error {
 			n, err := strconv.Atoi(v)
 			if err != nil || n < 1 || n > 1<<30 {
 				return catalogError(locales.Messages.SettingsUpscaleCacheLimitError)
@@ -187,9 +187,9 @@ func (a *app) readerEnhanceHint(m locales.Messages) string {
 func upscaleEngineLabel(m locales.Messages, id upscale.EngineID) (name, hint string) {
 	switch id {
 	case upscale.EngineCoreML:
-		return m.SettingsUpscaleModelIJaNaiV3SPAN(), m.SettingsUpscaleEngineCoreMLHint()
+		return m.SettingsUpscaleModelIJaNaiV3SPAN(), ""
 	case upscale.EngineCoreMLWaifu:
-		return m.SettingsUpscaleModelWaifu2xV3Art(), m.SettingsUpscaleEngineCoreMLWaifuHint()
+		return m.SettingsUpscaleModelWaifu2xV3Art(), ""
 	case upscale.EngineSpan:
 		return m.SettingsUpscaleModelIJaNaiV3SPAN(), ""
 	case upscale.EngineWaifu:

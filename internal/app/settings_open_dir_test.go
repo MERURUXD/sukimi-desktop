@@ -169,7 +169,6 @@ func TestSettingsOpenDirectoryStorageLazySubdirs(t *testing.T) {
 		path string
 	}{
 		{zh.SettingsStorageOriginals(), bookmarkmedia.Root(h.a.bookmarkMediaRoot())},
-		{zh.SettingsStorageMates(), bookmarkMateRoot(h.a.bookmarkMediaRoot())},
 	} {
 		if _, err := os.Stat(tc.path); !errors.Is(err, fs.ErrNotExist) {
 			t.Fatalf("precondition: %q should not exist yet, got err=%v", tc.path, err)

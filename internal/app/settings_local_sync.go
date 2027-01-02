@@ -233,7 +233,7 @@ func (a *app) localSyncSettings() {
 	}
 	s := a.localSync
 	m := locales.In(ui.Current().Locale())
-	settingsSectionTip(m.SettingsSyncYomiTitle(), staticTip("syncyomi-scope", m.SettingsSyncYomiScope()), func() {
+	settingsSection(m.SettingsSyncYomiTitle(), "", func() {
 		ui.DynamicOn(live(func() localSyncPhase { return s.phase }), func(phase localSyncPhase) {
 			switch phase {
 			case syncLoading:

@@ -208,16 +208,12 @@ func (a *app) accountDownloadSettings() {
 			skipReup:  s.v.AutoDownloadIgnoreReuploads,
 		}
 	}), func(k accDLKey) {
-		deleteHint := m.SettingsDeleteAfterReadHint()
-		if k.policy {
-			deleteHint = m.SettingsDeleteAfterReadKeptHint()
-		}
 		busy := live(func() bool { return s.saving != "" || s.reloading() || s.err != nil })
 		v := s.v
 		group := settingsGroupServerDownloads
 		a.accountSection(s, group, func() {
 			settingsLink("settings-view-download-queue", m.SettingsViewDownloadQueue(), "", "", func() { a.goTo(sectionDownload) })
-			settingSwitchTip("settings-delete-after-read", m.SettingsDeleteAfterRead(), staticTip("delete-after-read", deleteHint),
+			settingSwitchKey("settings-delete-after-read", m.SettingsDeleteAfterRead(), "",
 				live(func() bool { return s.v.DeleteAfterRead }), busy, func(on bool) {
 					a.saveAccountSettings(group, backend.SettingsPatch{DeleteAfterRead: &on})
 				})

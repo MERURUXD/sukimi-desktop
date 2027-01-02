@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -376,5 +377,23 @@ func TestSettingTipShots(t *testing.T) {
 			t.Fatal(err)
 		}
 		_ = f.Close()
+	}
+}
+
+// Clicking a tip redraws the window; the NSFW sources page must not rebuild and drop the popover it just opened.
+func TestNSFWSourcesTipStaysOpen(t *testing.T) {
+	h := libraryUIHarness(t)
+	openSettingsTab(h, "look")
+	h.until("sources and marks", func() bool {
+		_, sources := h.a.nsfwTargets()
+		return len(sources) > 0 && h.a.marksReady(marks.NSFW)
+	})
+	act(func() { h.a.openSettingsPage(pageNSFWMarks) })()
+	h.settle()
+
+	h.click(zh.SettingsTipAria(zh.LibraryAllSourceNSFW()))
+	h.tt.Frame()
+	if !settingTipOpen("nsfw-sources") || !h.tt.HasText(zh.LibraryAllSourceNSFWHint()) {
+		t.Fatalf("the sources tip did not stay open: %q", h.tt.Texts())
 	}
 }

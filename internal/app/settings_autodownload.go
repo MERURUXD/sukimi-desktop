@@ -68,7 +68,7 @@ func downloadScopeSummary(m locales.Messages, s backend.DownloadScope) string {
 // downloadPolicyRows follow the automatic download switch. They do not depend
 // on it: read-ahead works on its own and obeys the scope's exclusions.
 func (a *app) downloadPolicyRows(m locales.Messages) {
-	settingRowWith(m.SettingsDownloadAhead(), "", settingOpts{tip: staticTip("download-ahead", m.SettingsDownloadAheadHint())}, func() {
+	settingRow(m.SettingsDownloadAhead(), "", func() {
 		stepper(stepperOpts{
 			key: "step-download-ahead", max: downloadAheadMax, value: live(a.cfg.downloadAhead), roll: &digitRoll{},
 			label: live(func() string {
@@ -168,7 +168,7 @@ func (a *app) downloadScopePage() {
 			a.downloadPolicy().clearSaveErr(dlScopeTargetManual)
 			a.loadDownloadPolicy()
 		}
-		settingsBusySectionTip(m.ShelfManual(), staticTip("download-scope", m.SettingsDownloadScopeNote()), manualSaving, func() {
+		settingsBusySection(m.ShelfManual(), "", manualSaving, func() {
 			if k.loadErr != nil {
 				settingsProblem(settingsErrorMessage(m, k.loadErr), a.loadDownloadPolicy)
 			}
@@ -334,7 +334,7 @@ func (a *app) smartUpdatesRow(m locales.Messages) {
 		if !k.known {
 			return // Hidden until the server is known to have it.
 		}
-		settingSwitchTip("settings-smart-updates", m.SettingsSmartUpdates(), staticTip("smart-updates", m.SettingsSmartUpdatesHint()),
+		settingSwitchKey("settings-smart-updates", m.SettingsSmartUpdates(), "",
 			live(func() bool {
 				s := smart()
 				if s.saving {
