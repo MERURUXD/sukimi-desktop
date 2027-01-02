@@ -151,7 +151,9 @@ func (a *app) openBookmarkPage(entering bool) {
 	switch g.state {
 	case bookmarkGalleryUnloaded:
 	case bookmarkGalleryReady, bookmarkGalleryEmpty:
-		if !g.stale {
+		// A refresh can see a successful removal before its reply starts the glide.
+		// Leave the list stale until the last removal finishes and the view checks again.
+		if !g.stale || g.removeOps > 0 {
 			return
 		}
 	case bookmarkGalleryFailed:
@@ -169,7 +171,7 @@ func (a *app) openBookmarkPage(entering bool) {
 
 func (a *app) retryBookmarkPage() {
 	if g := a.bookmarkGallery; g != nil && g.state == bookmarkGalleryFailed {
-		a.loadBookmarkGallery(g.filter, g.errMore)
+		a.loadBookmarkGallery(g.filter, g.errMore && !g.stale)
 	}
 }
 
