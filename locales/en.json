@@ -2137,6 +2137,7 @@
   "settingsOfflineMoveFailed": "Couldn’t move device downloads. {detail}",
   "settingsOfflineMoveOpenedFailed": "The downloads were moved but couldn’t be opened. You can switch back in Settings › Storage. {detail}",
   "settingsOfflineMoveRollbackSaveFailed": "The offline folder was restored to its previous location, but the setting could not be saved. Next launch may still point to the new folder; check Settings › Storage.",
+  "settingsOfflineMoveReturnSaveFailed": "Couldn’t restore the previous offline folder or save settings. The complete offline copy is still kept in {path}. Next launch may still point to the previous location; once settings can be saved, reselect the save location in Settings › Storage.",
   "settingsOfflineDamagedWork": "The offline catalog for “{title}” is damaged, so it's hidden for now. Its files are still in {folder}.",
   "settingsOfflineDamagedUnknown": "The offline catalog for one manga is damaged, so it's hidden for now. Its files are still in {folder}.",
   "settingsOfflineDamagedQueue": "Reading activity waiting to sync is damaged and can't be sent. The original file was renamed to {file}.",

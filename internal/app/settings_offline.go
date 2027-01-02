@@ -577,8 +577,13 @@ func (a *app) finishReturnOfflineRoot(from, prev, to string, owner backend.Accou
 			if err != nil && (errors.Is(err, offline.ErrMoveOwnerMismatch) || errors.Is(err, os.ErrNotExist)) {
 				log.Printf("Returned offline directory is no longer valid; keeping %q: %v", to, err)
 				a.offlineRoot, a.cfg.OfflineDir = to, to
-				a.saveConfig()
+				saved := a.saveConfig()
 				a.refreshStorageIfShown()
+				if !saved {
+					log.Printf("Could not save the retained offline path %q; configuration still points at %q", to, from)
+					m := a.messages()
+					a.fail(m.SettingsOfflineMoveReturnSaveFailed(to))
+				}
 				a.reopenAfterMove(owner, true)
 				a.settleQuit()
 				return

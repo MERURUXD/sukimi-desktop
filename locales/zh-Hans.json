@@ -3106,6 +3106,7 @@
   "settingsOfflineMoveFailed": "无法移动本机下载。{detail}",
   "settingsOfflineMoveOpenedFailed": "本机下载已移到新位置，但无法打开。{detail}。可在「设置 › 存储」中改回原位置",
   "settingsOfflineMoveRollbackSaveFailed": "离线目录已恢复到原位置，但无法保存设置，下次启动可能仍指向新位置。可在「设置 › 存储」中重新确认",
+  "settingsOfflineMoveReturnSaveFailed": "回滚到原位置失败且无法保存设置，完整离线副本仍保留在 {path}。下次启动可能仍指向原位置，请解决保存问题后在「设置 › 存储」中重新选择保存位置",
   "settingsOfflineDamagedWork": "《{title}》的离线清单已损坏，暂时看不到。文件都保留在 {folder}",
   "settingsOfflineDamagedUnknown": "有一部作品的离线清单已损坏，暂时看不到。文件都保留在 {folder}",
   "settingsOfflineDamagedQueue": "未回传的阅读记录已损坏，无法回传。原文件已改名为 {file}",

@@ -2409,3 +2409,183 @@ func TestReturnOfflineRootCrossVolumeRemoveOldFailureDegradesSafely(t *testing.T
 		t.Fatalf("authoritative copy at from must preserve progress after removeOld failure; got %+v", got)
 	}
 }
+
+// When an unsaved same-volume move triggers returnOfflineRoot, rollback falls back to a cross-volume
+// copy, confirm() reports an invalid return target (ErrMoveOwnerMismatch or os.ErrNotExist), and the
+// second saveConfig() also fails:
+//   - The complete offline copy (including sentinel files) must remain intact at `to` without cleanup.
+//   - The user must receive a localized, actionable error notice explicitly naming `to` and never a
+//     false migration-success notice.
+//   - Move/cleanup and quit gates must release cleanly, and normal settings recovery (persisting the
+//     retained path and moving back once config is writable) must succeed.
+func TestReturnOfflineRootCrossVolumeConfirmFailureSecondSaveFailed(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		locale     string
+		confirmErr error
+	}{
+		{name: "owner_mismatch_zh", locale: "zh-Hans", confirmErr: offline.ErrMoveOwnerMismatch},
+		{name: "not_exist_en", locale: "en", confirmErr: os.ErrNotExist},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			from, to := t.TempDir(), t.TempDir()
+			addr := "https://offline.example"
+			acct := suwayomiAccount(addr)
+			st, err := offline.Open(from, acct, addr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := st.PutManga(offline.Manga{ID: 7, Title: "雨巷", Chapters: []offline.Chapter{{ID: 71, Order: 1, Name: "第 1 话"}}}, 1); err != nil {
+				t.Fatal(err)
+			}
+			w, err := st.Begin(7, 71)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := w.Add([]byte("sentinel-page-0")); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.Commit(10); err != nil {
+				t.Fatal(err)
+			}
+			if err := st.Record(offline.Progress{Chapter: 71, Page: 8, At: 200}, true); err != nil {
+				t.Fatal(err)
+			}
+			const sentinelContent = "complete-offline-copy-sentinel"
+			if err := os.WriteFile(filepath.Join(from, "offline", "sentinel.txt"), []byte(sentinelContent), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			var moveCalls atomic.Int32
+			var removeOldCalls atomic.Int32
+			moveOfflineRoot = func(srcRoot, dstRoot string) (func() (func() error, error), string, error) {
+				switch moveCalls.Add(1) {
+				case 1:
+					// Initial same-volume move from -> to succeeds; saveConfig() failure then triggers returnOfflineRoot.
+					if err := os.Rename(filepath.Join(srcRoot, "offline"), filepath.Join(dstRoot, "offline")); err != nil {
+						return nil, "", err
+					}
+					return nil, "", nil
+				case 2:
+					// Rollback to -> from falls back to copy mode, and confirm() reports invalid return destination.
+					return func() (func() error, error) {
+						return func() error {
+							removeOldCalls.Add(1)
+							return os.RemoveAll(filepath.Join(srcRoot, "offline"))
+						}, tc.confirmErr
+					}, "rollback-token", nil
+				default:
+					// Normal recovery move after config becomes writable again.
+					return offline.MoveRootOwned(srcRoot, dstRoot)
+				}
+			}
+			t.Cleanup(func() { moveOfflineRoot = offline.MoveRootOwned })
+
+			// Force both the initial saveConfig() and the rollback-fallback saveConfig() to fail.
+			blocker := filepath.Join(t.TempDir(), "blocker-file")
+			if err := os.WriteFile(blocker, nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			post := make(chan func(), 16)
+			pickTarget := to
+			a := &app{
+				offlineRoot: from,
+				cfg:         &config{path: filepath.Join(blocker, "config.json"), Server: addr, OfflineDir: from},
+				off:         &offlineState{store: st},
+				post:        func(apply func()) { post <- apply },
+				shell: shell{
+					locale:   func() string { return tc.locale },
+					openFile: func(mygo.OpenDialogOptions) ([]string, error) { return []string{pickTarget}, nil },
+				},
+			}
+			if err := a.pickOfflineDir(); err != nil {
+				t.Fatal(err)
+			}
+			runPosts(t, post, "开始离线目录迁移", func() bool { return a.offlineMoving })
+			runPosts(t, post, "双次保存失败后保留有效目标并释放门控", func() bool {
+				return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0 && a.off != nil && a.off.store != nil
+			})
+
+			// 1. Complete copy and sentinel file must remain intact at `to` and never be cleaned up.
+			if removeOldCalls.Load() != 0 {
+				t.Fatalf("removeOld must not run when confirm() returns %v; calls=%d", tc.confirmErr, removeOldCalls.Load())
+			}
+			gotSentinel, err := os.ReadFile(filepath.Join(to, "offline", "sentinel.txt"))
+			if err != nil || string(gotSentinel) != sentinelContent {
+				t.Fatalf("sentinel file at %q = %q (err=%v); want %q", to, gotSentinel, err, sentinelContent)
+			}
+			if a.offlineRoot != to || a.cfg.OfflineDir != to {
+				t.Fatalf("runtime location after keeping target: root=%q cfg=%q; want %q", a.offlineRoot, a.cfg.OfflineDir, to)
+			}
+			if pageData, err := a.off.store.Page(71, 0); err != nil || string(pageData) != "sentinel-page-0" {
+				t.Fatalf("reopened store at %q page data = %q (err=%v); want sentinel-page-0", to, pageData, err)
+			}
+			if got := a.off.store.Pending(); len(got) != 1 || got[0].Page != 8 {
+				t.Fatalf("reopened store at %q pending = %+v; want page 8", to, got)
+			}
+
+			// 2. Actionable localized error toast must name the retained path `to` and must not claim success.
+			m := a.messages()
+			wantNotice := m.SettingsOfflineMoveReturnSaveFailed(to)
+			if !strings.Contains(wantNotice, to) {
+				t.Fatalf("localized recovery notice %q does not include retained path %q", wantNotice, to)
+			}
+			sawRecoveryNotice := false
+			for _, toast := range a.toasts {
+				if toast.Type == toastDone {
+					t.Errorf("unexpected success toast after double save failure: %+v", toast)
+				}
+				if toast.Type == toastError && toast.Title == wantNotice {
+					sawRecoveryNotice = true
+				}
+			}
+			if !sawRecoveryNotice {
+				t.Fatalf("expected localized recovery error toast %q; got %+v", wantNotice, a.toasts)
+			}
+
+			// 3. State and quit gates must be released.
+			if a.offlineDirLocked() {
+				t.Fatal("expected offlineDirLocked() == false after recovery completes")
+			}
+			if a.quitBlocked() {
+				t.Fatal("expected quitBlocked() == false after recovery completes")
+			}
+
+			// 4. Normal settings recovery once config becomes writable: saving persists `to`, and
+			//    picking `from` restores the original path via the standard flow.
+			writableCfgPath := filepath.Join(t.TempDir(), "config.json")
+			a.cfg.path = writableCfgPath
+			if !a.saveConfig() {
+				t.Fatal("expected saveConfig() to succeed once config path is writable")
+			}
+			if savedCfg := loadConfig(filepath.Dir(writableCfgPath)); savedCfg.OfflineDir != to {
+				t.Fatalf("persisted OfflineDir after retry save = %q; want %q", savedCfg.OfflineDir, to)
+			}
+
+			pickTarget = from
+			a.toasts = nil
+			if err := a.pickOfflineDir(); err != nil {
+				t.Fatalf("normal pickOfflineDir recovery returned error: %v", err)
+			}
+			runPosts(t, post, "恢复原路径设置完成", func() bool {
+				return !a.offlineMoving && !a.offlineCleaning && a.inflight.Load() == 0 && a.offlineRoot == from && a.off != nil && a.off.store != nil
+			})
+			if len(a.toasts) != 0 {
+				t.Fatalf("unexpected error toasts during normal recovery move: %+v", a.toasts)
+			}
+			if savedCfg := loadConfig(filepath.Dir(writableCfgPath)); savedCfg.OfflineDir != from {
+				t.Fatalf("persisted OfflineDir after restoring original path = %q; want %q", savedCfg.OfflineDir, from)
+			}
+			gotRestoredSentinel, err := os.ReadFile(filepath.Join(from, "offline", "sentinel.txt"))
+			if err != nil || string(gotRestoredSentinel) != sentinelContent {
+				t.Fatalf("sentinel file after restoring %q = %q (err=%v); want %q", from, gotRestoredSentinel, err, sentinelContent)
+			}
+			if got := a.off.store.Pending(); len(got) != 1 || got[0].Page != 8 {
+				t.Fatalf("pending progress after restoring %q = %+v; want page 8", from, got)
+			}
+			if !a.readyToQuit() {
+				t.Fatal("expected readyToQuit() == true after recovery completes")
+			}
+		})
+	}
+}
