@@ -60,7 +60,8 @@ func luminance(c style.Color) float64 {
 		}
 		return math.Pow((s+0.055)/1.055, 2.4)
 	}
-	return 0.2126*ch(c.R) + 0.7152*ch(c.G) + 0.0722*ch(c.B)
+	// Rounded per product to match relLuminance bit for bit (arm64 would otherwise fuse a multiply-add).
+	return float64(0.2126*ch(c.R)) + float64(0.7152*ch(c.G)) + float64(0.0722*ch(c.B))
 }
 
 func TestLoadStateErrorAlertsAndFocus(t *testing.T) {

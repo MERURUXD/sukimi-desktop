@@ -28,7 +28,8 @@ var linearChannel = func() (values [256]float64) {
 }()
 
 func relLuminance(c s.Color) float64 {
-	return 0.2126*linearChannel[c.R] + 0.7152*linearChannel[c.G] + 0.0722*linearChannel[c.B]
+	// The conversions round each product, so no compiler fuses a multiply-add here but not in luminance.
+	return float64(0.2126*linearChannel[c.R]) + float64(0.7152*linearChannel[c.G]) + float64(0.0722*linearChannel[c.B])
 }
 
 func contrastRatio(a, b s.Color) float64 {
