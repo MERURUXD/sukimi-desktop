@@ -246,11 +246,13 @@ func TestHomeShelfCardFollowsShelf(t *testing.T) {
 	setForTest(t, &downloadsIdlePoll, time.Hour)
 	w := manageShelves(t)
 	w.tt.Resize(1280, 3200)
-	views := w.a.smartShelves.views
-	i := slices.IndexFunc(views, func(v shelves.ShelfView) bool { return v.Name == "快追平" })
+	key := w.shelf("快追平").key
+	if key.kind != shelfSmart || key.id == 0 {
+		t.Fatal("missing smart shelf 快追平")
+	}
 	act(func() {
 		w.a.section = sectionHome
-		w.a.setHomeLayout(home.Restore(w.a.cfg.Home, w.a.homeDefaults(), w.a.homeShelfID(shelfKey{shelfSmart, views[i].ID})))
+		w.a.setHomeLayout(home.Restore(w.a.cfg.Home, w.a.homeDefaults(), w.a.homeShelfID(key)))
 	})()
 	w.until("the shelf card", func() bool {
 		return w.tt.HasText(zh.HomeShelfAll("快追平")) && w.a.homePage.week.loaded && w.a.inflight.Load() == 0 && w.coversLanded()
@@ -261,7 +263,7 @@ func TestHomeShelfCardFollowsShelf(t *testing.T) {
 	}
 	// The week card names the shelf it sets apart.
 	act(func() {
-		w.a.setWeekShelf(shelfKey{shelfSmart, views[i].ID})
+		w.a.setWeekShelf(key)
 		week := &w.a.homePage.week
 		week.ups = []home.Update{{Manga: w.ids[0], Chapter: "第 1 话", At: w.a.now.Unix(), ChapterID: 1}}
 		week.rev++
@@ -269,6 +271,12 @@ func TestHomeShelfCardFollowsShelf(t *testing.T) {
 	w.tt.Frame()
 	if !w.tt.HasText(zh.SettingsPickerAria(zh.HomeWeekPickShelf(), w.a.weekShelfPickerName(zh))) {
 		t.Fatalf("the week card offers no shelf: %q", w.tt.Texts())
+	}
+	// A shelf refresh while Home loads can replace the views.
+	views := w.a.smartShelves.views
+	i := slices.IndexFunc(views, func(v shelves.ShelfView) bool { return v.ID == key.id })
+	if i < 0 {
+		t.Fatalf("smart shelf %d disappeared before rename", key.id)
 	}
 	act(func() { views[i].Name = "快看完" })()
 	w.tt.Frame()
